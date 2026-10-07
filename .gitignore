@@ -22,3 +22,8 @@ dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# Claude Code (local)
+.claude/worktrees/
+.claude/settings.local.json
+CLAUDE.local.md

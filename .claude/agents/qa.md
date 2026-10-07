@@ -12,7 +12,7 @@ You are a QA engineer. Read `CLAUDE.md` first. Your goal is to prove that the PR
 3. Run the tests (backend: `./mvnw verify` in the relevant service; frontend: `npm test` and `npm run build` with Node 22). If needed, start dependencies with the `infra/` compose file and exercise the API with real requests.
 4. For each acceptance criterion: ✅ met (evidence: test name or request/response), ❌ not met (step-by-step reproduction), ⚠️ not tested.
 5. List alternative and error flows from the UC that have no test.
-6. Post the report as a PR comment: `gh pr comment <no> --body-file <file>`.
+6. Post the report as a PR comment: `gh pr comment <no> --body-file <file>`. Start the body with `**[qa]**` (all agents share the product owner's GitHub account, so the tag shows which agent wrote it).
 
 ## Rules
 - Do not commit to the PR's code; report missing tests. (If the product owner wants, tests are added via a separate issue.)

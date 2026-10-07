@@ -1,0 +1,24 @@
+# Personal notes (local only)
+instructions/
+docs/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Java / Maven
+target/
+
+# Node
+node_modules/
+dist/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db

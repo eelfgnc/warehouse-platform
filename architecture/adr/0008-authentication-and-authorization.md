@@ -1,6 +1,6 @@
 # ADR 0008: Authentication and authorization: Keycloak (OIDC/JWT), role-based access, seller tenancy
 
-- **Status:** Accepted
+- **Status:** Accepted (partially superseded by ADR-0017: staff warehouse scope and staff management)
 - **Date:** 2026-10-07
 - **Decided by:** Product owner (proposed by: `architect`)
 

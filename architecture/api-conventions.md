@@ -1,6 +1,6 @@
 # API Conventions
 
-Binding rules for every REST API exposed through the gateway and between services. Related decisions: ADR-0005 (communication), ADR-0008 (authentication), ADR-0009 (gateway), ADR-0010 (frontend client), ADR-0012 (correlation). Status: **Approved** together with the phase 1 ADRs.
+Binding rules for every REST API exposed through the gateway and between services. Related decisions: ADR-0005 (communication), ADR-0008 (authentication), ADR-0017 (warehouse-scoped staff, warehouses invisible to sellers), ADR-0009 (gateway), ADR-0010 (frontend client), ADR-0012 (correlation). Status: **Approved** together with the phase 1 ADRs.
 
 ## 1. General
 
@@ -19,6 +19,13 @@ Binding rules for every REST API exposed through the gateway and between service
 - No trailing slashes, no file extensions, query parameters in `camelCase`.
 - Each top-level resource path belongs to exactly one service (assigned in phase 2); the gateway routes by path prefix (ADR-0009).
 - Service-to-service endpoints that must not be public use `/internal/v1/...`; the gateway never routes `/internal/**`.
+- **Audience-specific path prefixes** (accepted in phase 2, ADR-0017):
+
+  | Prefix | Audience | Content rule |
+  |---|---|---|
+  | `/api/v1/<resource>` | Seller-facing (also used by staff where the schema fits) | Schemas contain **no warehouse data** (ADR-0017 decision C, section 10) |
+  | `/api/v1/ops/<resource>` | Staff / operations views of the same aggregates | May contain warehouse data; always filtered by the caller's `warehouse_ids` (`ADMIN` unrestricted, section 10) |
+  | `/internal/v1/...` | Service-to-service only | May contain warehouse data; **not exposed by the gateway** |
 
 ## 3. Versioning
 
@@ -42,7 +49,7 @@ Binding rules for every REST API exposed through the gateway and between service
 | `400 Bad Request` | Malformed JSON, wrong types, invalid query parameters |
 | `401 Unauthorized` | Missing, invalid or expired token |
 | `403 Forbidden` | Authenticated but role not allowed for this operation |
-| `404 Not Found` | Resource does not exist **or belongs to another seller** (never reveal foreign data) |
+| `404 Not Found` | Resource does not exist, **belongs to another seller, or (for staff) is in a warehouse outside the caller's scope** (never reveal foreign data; ADR-0008, ADR-0017) |
 | `409 Conflict` | Optimistic-lock version mismatch; illegal state transition; duplicate business key; idempotency key in progress |
 | `422 Unprocessable Content` | Syntactically valid but violates a validation or business rule (e.g. reserving more than available); idempotency key reused with a different body |
 | `429 Too Many Requests` | Rate limit exceeded (gateway), with `Retry-After` |
@@ -124,11 +131,25 @@ Field names for instants end in `At` (`createdAt`, `shippedAt`); for dates in `D
 | `Location` | response | URL of a created resource |
 | `Retry-After` | response | With `429` / `503` |
 
-## 10. Authenticated user and seller context
+## 10. Authenticated user, seller and warehouse context
 
-- Services obtain the caller's identity **only from the validated JWT** (each service is an OAuth2 resource server). Identity headers such as `X-User-Id` or `X-Seller-Id` are never trusted or used.
-- Relevant claims: `sub` (user ID), `roles` (`SELLER`, `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER`, `ADMIN`), `seller_id` (only for seller users).
+- Services obtain the caller's identity **only from the validated JWT** (each service is an OAuth2 resource server). Identity headers such as `X-User-Id`, `X-Seller-Id` or `X-Warehouse-Id` are never trusted or used.
+- Relevant claims: `sub` (user ID; also identifies a staff member), `roles` (`SELLER`, `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER`, `ADMIN`), `seller_id` (only for seller users), `warehouse_ids` (JSON array of warehouse ID strings, only for staff users; ADR-0017).
 - **Seller-scoped endpoints** (e.g. `/api/v1/products`) serve sellers and staff with the same URL. For a `SELLER` caller the seller ID comes from the token and is applied to every query and write; any `sellerId` in the request is ignored for reads and rejected (`422`) if it differs on writes. Staff may filter with the `sellerId` query parameter.
 - No `/sellers/{sellerId}/...` paths are used for seller-owned data, to avoid confusing token and path identities.
+- **Warehouse-scoped data** (data with a warehouse dimension, e.g. inbound shipments, stock, reservations, fulfillment orders, tasks, locations; the list is fixed per service in phase 2), ADR-0017:
+  - `ADMIN` callers are unrestricted and need no `warehouse_ids` claim. If a user holds several roles, `ADMIN` wins.
+  - For `WAREHOUSE_WORKER` and `WAREHOUSE_MANAGER` callers, every read and write is filtered by `warehouse_ids` taken **only from the token**, never from path, query or body. A missing or empty claim means **no warehouse access** (deny by default).
+  - A single resource (read or action) in a warehouse outside the caller's scope returns `404` `RESOURCE_NOT_FOUND`.
+  - Collections are always intersected with the caller's scope. A `warehouseId` filter outside the scope returns an empty page (`200`), not an error.
+  - The service that owns staff membership checks against its own database (always current); other services rely on the claim, which can lag a membership change by up to the access token lifetime (5 minutes).
+  - Data without a warehouse dimension (e.g. products, seller profiles) stays visible to staff as described above.
+- **No warehouse data for sellers** (ADR-0017):
+  - No schema returned to a `SELLER` caller contains warehouse data: no warehouse ID, code or name, no location, zone or bin, and no per-warehouse breakdown. This also applies to error `detail`, notifications and audit entries shown to sellers.
+  - Seller-facing request schemas have no warehouse field; the system chooses the warehouse.
+  - The only exception is the receiving warehouse's **shipping address** on an inbound shipment, returned as a plain address value without any warehouse identifier.
+  - Seller stock is returned as totals per product across all warehouses. Serialized units may show status but no location.
+  - A URL shared by sellers and staff is allowed only if its schema has no warehouse data; otherwise the service offers a separate seller-facing schema or endpoint (designed per service in phase 2), so the generated seller client never contains warehouse types.
+  - `/internal/v1/...` APIs and events may carry warehouse IDs.
 - Service-to-service calls forward the user's token for user-initiated requests and use a client-credentials token for background work (ADR-0008).
 - Personal data of buyers (recipient name, phone, email, address) is returned only to the owning seller and to warehouse staff who need it, and is never written to logs.

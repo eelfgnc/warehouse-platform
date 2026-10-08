@@ -1,0 +1,101 @@
+# inbound-service
+
+Runs the inbound shipment from the seller's announcement through **Receiving -> Inspection -> Put Away** (always in this order), and assigns the receiving warehouse.
+
+| Item | Value |
+|---|---|
+| Base package | `com.wfp.inbound` |
+| Host port (IDE) | 8083 |
+| Database / role | `inbound` / `inbound_app` |
+| Public path prefixes | `/api/v1/inbound-shipments` (seller view), `/api/v1/ops/inbound-shipments` (staff view) |
+
+Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANAGER`, Admin = `ADMIN`. Staff access is limited to shipments of warehouses in the caller's `warehouse_ids` (ADR-0017).
+
+## Responsibilities
+
+- Seller creates a shipment (expected lines: product + quantity; packages: count, optional carrier and tracking number) as a draft, edits it, submits it (= "on its way"), or cancels it before receiving.
+- **Assign the receiving warehouse** at creation (v1: the warehouse marked default-for-inbound in the warehouse read model) and show the seller its shipping address (`shipTo`) only.
+- Receiving: staff record the real count per line and the packages that arrived; the expected/received difference is kept and shown to the seller. The flow continues with the real count.
+- Inspection: every received unit is inspected. Per line, staff record the accepted and rejected quantity, rejection reasons, optional photos (attachment IDs) and the quarantine location for rejected items. For SERIALIZED products a **warehouse barcode is generated per unit** (accepted and rejected); a manufacturer serial number may be recorded.
+- Put away: staff place accepted items in storage locations, possibly in several parts. The shipment is completed when all accepted items are placed.
+- Validate products (active, belongs to the seller, tracking mode) and locations (active, in the shipment's warehouse, right type) against read models.
+
+## Not responsible for
+
+- Stock after put away, quarantined stock, quarantine decisions (inventory).
+- Task creation and assignment (warehouse; it reacts to this service's events).
+- Storing files (attachment).
+- Returns from buyers (deferred; would later extend this service).
+
+## Owned aggregates
+
+| Aggregate | Description |
+|---|---|
+| Inbound shipment | Number, seller, assigned warehouse, status (`DRAFT`, `SUBMITTED`, `RECEIVED`, `INSPECTED`, `COMPLETED`, `CANCELLED`), expected lines, packages, receipt (counts, who, when), inspection result per line (accepted/rejected, reasons, attachment IDs, generated unit barcodes with optional manufacturer serials), put-away records (location, quantity or units, who, when). |
+
+## REST API
+
+Seller view: the schema contains no warehouse data, only `shipTo` (plain address).
+
+| Method | Path | Description | Roles |
+|---|---|---|---|
+| GET | `/api/v1/inbound-shipments` | List own shipments, filter `status`, `q` (number), `createdFrom/To` | Seller, Admin (read, `sellerId` filter) |
+| POST | `/api/v1/inbound-shipments` | Create draft (lines, packages, expected arrival date). **Idempotency-Key required** | Seller |
+| GET | `/api/v1/inbound-shipments/{shipmentId}` | Details: `shipTo`, lines with expected/received/accepted/rejected/stored quantities, rejection reasons, photos, unit barcodes | Seller, Admin |
+| PUT | `/api/v1/inbound-shipments/{shipmentId}` | Replace lines/packages while `DRAFT` (with `version`) | Seller |
+| POST | `/api/v1/inbound-shipments/{shipmentId}/submit` | Mark as sent to the warehouse; validates products active, tracking mode | Seller |
+| POST | `/api/v1/inbound-shipments/{shipmentId}/cancel` | Cancel while `DRAFT` or `SUBMITTED` | Seller |
+
+Staff view (full schema incl. warehouse and locations):
+
+| Method | Path | Description | Roles |
+|---|---|---|---|
+| GET | `/api/v1/ops/inbound-shipments` | List, filter `status`, `warehouseId`, `sellerId`, `q`, `expectedArrivalFrom/To` | Worker, Manager, Admin |
+| GET | `/api/v1/ops/inbound-shipments/{shipmentId}` | Details incl. warehouse, quarantine and put-away locations | Worker, Manager, Admin |
+| POST | `/api/v1/ops/inbound-shipments/{shipmentId}/receive` | Record the receipt (received count per line, packages arrived). Only from `SUBMITTED`. **Idempotency-Key required** | Worker, Manager |
+| POST | `/api/v1/ops/inbound-shipments/{shipmentId}/inspect` | Record the inspection (per line accepted/rejected, reasons, attachment IDs, manufacturer serials; quarantine location). accepted + rejected must equal received. Returns generated unit barcodes for label printing. Only from `RECEIVED`. **Idempotency-Key required** | Worker, Manager |
+| POST | `/api/v1/ops/inbound-shipments/{shipmentId}/put-aways` | Record a (partial) put away: location per quantity or per unit barcode. Only from `INSPECTED`. **Idempotency-Key required** | Worker, Manager |
+| POST | `/api/v1/ops/inbound-shipments/{shipmentId}/cancel` | Cancel a submitted shipment that will not arrive | Manager, Admin |
+
+Task assignment is **not a lock** (product owner decision): any in-scope worker or manager may receive, inspect and put away; only the warehouse boundary is enforced, and the audit log records who did the work.
+
+## Events
+
+Published (topic `inbound.inbound-shipment.events`, key `shipmentId`):
+
+| Event | When |
+|---|---|
+| `InboundShipmentSubmitted` | Seller submits |
+| `InboundShipmentCancelled` | Seller or manager cancels |
+| `InboundShipmentReceived` | Receipt recorded |
+| `InboundShipmentInspected` | Inspection recorded |
+| `InboundPutAwayRecorded` | Each (partial) put away |
+| `InboundShipmentCompleted` | All accepted items placed, or inspection accepted nothing |
+
+Consumed:
+
+| Event | From | Reaction |
+|---|---|---|
+| `ProductCreated/Updated/Deactivated/Reactivated` | catalog | Product read model |
+| `WarehouseCreated/Updated/Deactivated` | warehouse | Warehouse read model (address, default-for-inbound, active) |
+| `LocationCreated/Updated/Deactivated` | warehouse | Location read model |
+
+## Dependencies
+
+| Type | Target | Purpose |
+|---|---|---|
+| Sync | attachment-service `POST /internal/v1/attachment-validations` | On inspect: attachment IDs exist and belong to the shipment's seller |
+| Async | catalog, warehouse | Read models |
+| Async consumers | warehouse (tasks), inventory (stock, quarantine), catalog (tracking-mode lock), attachment (link), activity (notifications) | — |
+
+Read models: product summary (catalog), warehouse summary and location summary (warehouse). Backfill via `/internal/v1/products`, `/internal/v1/warehouses`, `/internal/v1/locations`.
+
+## Critical actions (audit)
+
+`INBOUND_SHIPMENT_SUBMITTED`, `INBOUND_SHIPMENT_CANCELLED`, `INBOUND_RECEIPT_RECORDED`, `INSPECTION_COMPLETED`, `PUT_AWAY_RECORDED`. Audit events carry `warehouseId`.
+
+## Domain error codes
+
+`PRODUCT_INACTIVE`, `PRODUCT_NOT_FOUND`, `NO_RECEIVING_WAREHOUSE` (`422`; no active default-for-inbound warehouse is configured), `INSPECTION_QUANTITY_MISMATCH`, `PUT_AWAY_EXCEEDS_ACCEPTED`, `INVALID_LOCATION`, `INVALID_ATTACHMENT`, `UNKNOWN_UNIT_BARCODE`.
+
+Problem details for sellers never mention warehouses or locations.

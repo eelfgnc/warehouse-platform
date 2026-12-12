@@ -29,11 +29,11 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
   - The **seller decides** `DISPOSE` or `RETURN_TO_SELLER` (with a return recipient: name, phone, e-mail and address, all required). The decision is final.
   - Disposal is recorded here by staff.
   - Return-to-seller is shipped by fulfillment-service; this service marks the lot returned when the return order ships.
-- **Stock adjustments** by managers, with a reason. Available stock can never become negative.
+- **Stock adjustments** by managers, with a reason and a **required** staff-only `note` (never shown to sellers). An optional `sellerNote` (max 500) is the only adjustment text sellers see: in the notification and, for `DAMAGED`, as the quarantine lot's reason note (phase-4 decisions PO-1, PO-4). Available stock can never become negative.
   - `COUNT_CORRECTION`: QUANTITY products only.
-  - `LOST` / `FOUND`: for SERIALIZED products with barcodes; also allowed for QUANTITY products.
+  - `LOST` / `FOUND`: for SERIALIZED products with barcodes; also allowed for QUANTITY products. A `LOST` unit can be `FOUND` only in the warehouse where it was written off (`422 UNIT_WAREHOUSE_MISMATCH`, PO-7).
   - `DAMAGED`: moves the goods into a new quarantine lot, for the seller to decide.
-    - It needs a damage reason code and may carry photos (`attachmentIds`, validated synchronously with attachment-service).
+    - It needs a damage reason code (`sellerNote` required for `OTHER`) and may carry up to 10 photos (`attachmentIds`, validated synchronously with attachment-service).
     - It may name a `quarantineLocationId` (an active QUARANTINE location in the same warehouse); without one, the goods stay at their original location.
 - **Low-stock thresholds:** per seller and product, optional, compared with the seller's **total available stock of that product across all warehouses**.
   - `LowStockDetected` fires once on crossing below. It also fires **immediately** when a threshold is set or raised above the current total.
@@ -57,7 +57,7 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 | Inventory unit | One serialized unit: barcode, optional manufacturer serial, product, location, status, history. |
 | Reservation | Per fulfillment order: chosen warehouse, allocations (location + quantity or units), status `ACTIVE`, `CONSUMED`, `RELEASED`. Failed attempts are recorded with reason. |
 | Quarantine lot | Lot number (`QL-`). Rejected or damaged goods of one product: source (`INSPECTION` with shipment/line, or `ADJUSTMENT`), warehouse, location, quantity or units, reasons, attachment IDs, status (`AWAITING_DECISION`, `DISPOSAL_REQUESTED`, `RETURN_REQUESTED`, `DISPOSED`, `RETURNED`), decision, return recipient, return order ID. |
-| Stock adjustment | A manager's correction: product, location, quantity delta or units, reason code (+ damage reason code, attachment IDs and quarantine location for `DAMAGED`), note, actor. Append-only. |
+| Stock adjustment | A manager's correction: product, location, quantity delta or units, reason code (+ damage reason code, attachment IDs and quarantine location for `DAMAGED`), staff-only note (required), optional seller note, actor. Append-only. |
 | Low-stock threshold | Seller, product, threshold, current alert state (`OK`, `LOW`). |
 
 ## REST API
@@ -66,7 +66,7 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 
 | Method | Path | Description | Roles |
 |---|---|---|---|
-| GET | `/api/v1/stock-summaries` | Per-product totals (`onHand`, `available`, `reserved`, `quarantined`, `lowStock`, threshold). Filters `productId`, `lowStock`, `q` | Seller, Admin (`sellerId` filter) |
+| GET | `/api/v1/stock-summaries` | Per-product totals (`onHand`, `available`, `reserved`, `quarantined`, `lowStock`, threshold). Inactive products are listed too, with their `active` flag. Filters `productId`, `lowStock`, `q` | Seller, Admin (`sellerId` filter) |
 | GET | `/api/v1/stock-summaries/{productId}` | Totals for one product | Seller, Admin |
 | GET | `/api/v1/inventory-units` | Own serialized units: barcode, manufacturer serial, product, status (no location). Filters `productId`, `status`, `barcode` | Seller, Admin |
 | GET | `/api/v1/inventory-units/{unitId}` | Unit details and status history (no location) | Seller, Admin |
@@ -74,7 +74,7 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 | GET | `/api/v1/quarantine-lots/{lotId}` | Lot details | Seller, Admin |
 | POST | `/api/v1/quarantine-lots/{lotId}/decide` | Decide `DISPOSE` or `RETURN_TO_SELLER`. For `RETURN_TO_SELLER`, the return recipient's **name, phone, e-mail and address are all required** (`422 RETURN_RECIPIENT_REQUIRED` otherwise). The UI prefills them from the seller profile (contact name, phone, address) and the seller's `applicantEmail`. Only from `AWAITING_DECISION`; final. **Idempotency-Key required** | Seller |
 | GET | `/api/v1/low-stock-thresholds` | Own thresholds | Seller, Admin |
-| PUT | `/api/v1/low-stock-thresholds/{productId}` | Set or change threshold for a product | Seller |
+| PUT | `/api/v1/low-stock-thresholds/{productId}` | Set or change threshold for a product (also allowed for inactive products) | Seller |
 | DELETE | `/api/v1/low-stock-thresholds/{productId}` | Remove threshold | Seller |
 | GET | `/api/v1/stock-summaries/{productId}/adjustments` | Manager corrections of this product as changes to the product total: quantity delta, reason, time. No warehouse, location or actor | Seller, Admin |
 
@@ -89,9 +89,9 @@ Undecided quarantine lots are never acted on automatically. The seller gets a re
 | GET | `/api/v1/ops/inventory-units/{unitId}` | Unit details with location | Worker, Manager, Admin |
 | GET | `/api/v1/ops/quarantine-lots` | Lots with location. Filters `status`, `warehouseId`, `sellerId` | Worker, Manager, Admin |
 | GET | `/api/v1/ops/quarantine-lots/{lotId}` | Lot details | Worker, Manager, Admin |
-| POST | `/api/v1/ops/quarantine-lots/{lotId}/record-disposal` | Record that the goods were disposed. Only from `DISPOSAL_REQUESTED`. **Idempotency-Key required** | Worker, Manager |
+| POST | `/api/v1/ops/quarantine-lots/{lotId}/record-disposal` | Record that the goods were disposed, with an optional staff-only `note` (max 500). Only from `DISPOSAL_REQUESTED`. **Idempotency-Key required** | Worker, Manager |
 | GET | `/api/v1/stock-adjustments` | List adjustments. Filters `warehouseId`, `productId`, `sellerId`, `reason`, `createdFrom/To` | Manager, Admin |
-| POST | `/api/v1/stock-adjustments` | Create adjustment (location, product, delta or unit barcodes, reason, note). `COUNT_CORRECTION` is rejected for SERIALIZED. `DAMAGED` additionally takes `damageReasonCode`, optional `attachmentIds` (validated via attachment-service) and an optional `quarantineLocationId`, and moves the goods into a new quarantine lot. **Idempotency-Key required** | Manager |
+| POST | `/api/v1/stock-adjustments` | Create adjustment (location, product, delta or unit barcodes, reason, required staff-only `note`, optional `sellerNote`). `COUNT_CORRECTION` is rejected for SERIALIZED. `DAMAGED` additionally takes `damageReasonCode`, optional `attachmentIds` (max 10, validated via attachment-service) and an optional `quarantineLocationId`, and moves the goods into a new quarantine lot. **Idempotency-Key required** | Manager |
 | GET | `/api/v1/stock-adjustments/{adjustmentId}` | Details | Manager, Admin |
 
 ### Internal API
@@ -99,6 +99,7 @@ Undecided quarantine lots are never acted on automatically. The seller gets a re
 | Method | Path | Description | Caller |
 |---|---|---|---|
 | POST | `/internal/v1/availability-checks` | Read-only: can one warehouse ship all given lines for this seller? Returns `fulfillable` and per-product shortfalls without warehouse data | fulfillment (user token forwarded) |
+| GET | `/internal/v1/locations/{locationId}/occupancy` | Read-only: does the location hold any stock? Returns `locationId`, `occupied`, `stockItemCount` (stock items with `onHand > 0`), `inventoryUnitCount` (units located there), `quarantineLotCount` (lots there in `AWAITING_DECISION`, `DISPOSAL_REQUESTED`, or `RETURN_REQUESTED` not yet picked). Unknown location: `occupied = false`, all counts `0` (UC-INVENTORY-020, phase-4 decision PO-5) | warehouse (forwarded Manager/Admin token, or role `SERVICE`) |
 
 ## Events
 
@@ -127,12 +128,15 @@ Consumed:
 
 `FulfillmentOrderCreated` of type `RETURN_TO_SELLER` is ignored (no reservation; the goods are already set aside in the lot).
 
+An event that finds an unexpected state (e.g. a pick for an order without an `ACTIVE` reservation, a pack/ship for a unit in the wrong status) or an unknown enum value is not retried: it goes to the dead-letter topic and is logged at `ERROR` (phase-4 decision TL-9).
+
 ## Dependencies
 
 | Type | Target | Purpose |
 |---|---|---|
 | Sync outgoing | attachment `POST /internal/v1/attachment-validations` | Damage photos on a `DAMAGED` adjustment (never called within the availability check) |
 | Sync incoming | fulfillment -> `/internal/v1/availability-checks` | Pre-check at order creation |
+| Sync incoming | warehouse -> `/internal/v1/locations/{locationId}/occupancy` | Location deactivation is blocked while the location holds stock (`409 LOCATION_NOT_EMPTY` in warehouse-service) |
 | Async | catalog, warehouse, inbound, fulfillment | See consumed events |
 | Async consumers | fulfillment (reservation, quarantine decisions), warehouse (disposal tasks), attachment (links photos on `QuarantineLotCreated`), activity | — |
 
@@ -144,7 +148,7 @@ Read models: product summary (catalog); warehouse summary and location summary (
 
 ## Domain error codes
 
-`INSUFFICIENT_STOCK` (seller-safe detail: product-level only), `NEGATIVE_STOCK_NOT_ALLOWED`, `RESERVED_STOCK_PROTECTED`, `QUARANTINE_DECISION_ALREADY_MADE`, `RETURN_RECIPIENT_REQUIRED`, `LOT_NOT_AWAITING_DISPOSAL`, `UNKNOWN_UNIT_BARCODE`, `INVALID_LOCATION`, `COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED`, `DAMAGE_REASON_REQUIRED`, `REJECTION_NOTE_REQUIRED`, `INVALID_ATTACHMENT`.
+`INSUFFICIENT_STOCK` (seller-safe detail: product-level only), `NEGATIVE_STOCK_NOT_ALLOWED`, `RESERVED_STOCK_PROTECTED`, `QUARANTINE_DECISION_ALREADY_MADE`, `RETURN_RECIPIENT_REQUIRED`, `LOT_NOT_AWAITING_DISPOSAL`, `UNKNOWN_UNIT_BARCODE`, `INVALID_LOCATION`, `COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED`, `DAMAGE_REASON_REQUIRED`, `REJECTION_NOTE_REQUIRED`, `INVALID_ATTACHMENT`, `UNIT_WAREHOUSE_MISMATCH`.
 
 ## Notes
 

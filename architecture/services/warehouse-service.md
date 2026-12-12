@@ -20,7 +20,7 @@ Roles: Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANAGER`, Admin = `ADMI
     - accepts no new locations, members or task assignments;
     - is skipped by the start-of-day job;
     - keeps its existing data.
-- **Locations:** zones/bins per warehouse with a type (`RECEIVING`, `STORAGE`, `QUARANTINE`, `PACKING`, `SHIPPING`) and active flag. They can be deactivated and reactivated.
+- **Locations:** zones/bins per warehouse with a type (`RECEIVING`, `STORAGE`, `QUARANTINE`, `PACKING`, `SHIPPING`) and active flag. They can be deactivated and reactivated. A location that still holds stock cannot be deactivated (asked synchronously from inventory-service; phase-4 decision PO-5).
 - **Staff members** (ADR-0017 B): Admin creates worker and manager accounts (first name, last name, username, e-mail, role, warehouses), changes role and warehouse membership, and deactivates/reactivates them.
   - **Creation** calls Keycloak synchronously: record `PROVISIONING` first; then create the user with the marker attribute (staff member ID), role, `warehouse_ids` and a one-time temporary password; then set status `ACTIVE`.
   - A username clash with an unlinked account returns `409 USERNAME_TAKEN`; an e-mail clash returns `409 EMAIL_TAKEN`.
@@ -43,7 +43,7 @@ Roles: Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANAGER`, Admin = `ADMI
    - the start-of-day job;
    - recording an absence that covers today (that worker's `ASSIGNED` tasks are reassigned immediately);
    - deactivating a worker or removing them from the warehouse (their `ASSIGNED` tasks are reassigned immediately);
-   - `UNASSIGNED` tasks of a warehouse are retried when a worker is reactivated, a membership in that warehouse is added, or an absence is removed.
+   - `UNASSIGNED` tasks of a warehouse are retried when a worker is reactivated, a membership in that warehouse is added, an absence is removed, or a member's role changes from Manager to Worker.
 5. `IN_PROGRESS` tasks are never moved automatically. A manager can reassign any task of their warehouses to any active staff member of that warehouse (worker or manager, including themselves), at any time. A manually reassigned `IN_PROGRESS` task **stays `IN_PROGRESS`**.
 
 ## Not responsible for
@@ -64,7 +64,7 @@ Roles: Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANAGER`, Admin = `ADMI
 
 ## REST API
 
-Warehouse scope: Managers and Workers only see warehouses, locations, staff and tasks of warehouses they belong to (`404` / empty page otherwise). Admin is unrestricted.
+Warehouse scope: Managers and Workers only see warehouses, locations, staff and tasks of warehouses they belong to (`404` / empty page otherwise). Admin is unrestricted. An `INACTIVE` staff member has no scope even while their token is still valid (empty results, `403` on writes).
 
 ### Warehouses and locations
 
@@ -81,7 +81,7 @@ Warehouse scope: Managers and Workers only see warehouses, locations, staff and 
 | POST | `/api/v1/locations` | Create location in a warehouse in scope | Manager, Admin |
 | GET | `/api/v1/locations/{locationId}` | Details | Worker, Manager, Admin |
 | PUT | `/api/v1/locations/{locationId}` | Update code/type | Manager, Admin |
-| POST | `/api/v1/locations/{locationId}/deactivate` | Deactivate: no new put away, quarantine placement or reservation; existing stock is unaffected | Manager, Admin |
+| POST | `/api/v1/locations/{locationId}/deactivate` | Deactivate: no new put away, quarantine placement or reservation. Only if the location holds no stock: warehouse-service asks inventory-service (`GET /internal/v1/locations/{locationId}/occupancy`, caller's token forwarded); occupied → `409 LOCATION_NOT_EMPTY`, inventory unavailable → `503 SERVICE_UNAVAILABLE` | Manager, Admin |
 | POST | `/api/v1/locations/{locationId}/reactivate` | Reactivate | Manager, Admin |
 
 ### Staff members and absences
@@ -93,11 +93,11 @@ Warehouse scope: Managers and Workers only see warehouses, locations, staff and 
 | GET | `/api/v1/staff-members/me` | Own profile and warehouses | Worker, Manager |
 | GET | `/api/v1/staff-members/{staffMemberId}` | Details incl. Keycloak sync status | Manager (own warehouses), Admin |
 | PUT | `/api/v1/staff-members/{staffMemberId}` | Update first/last name, e-mail, role; username only while `PROVISIONING` | Admin |
-| PUT | `/api/v1/staff-members/{staffMemberId}/warehouses` | Replace warehouse membership | Admin only |
+| PUT | `/api/v1/staff-members/{staffMemberId}/warehouses` | Replace warehouse membership (at least one warehouse) | Admin only |
 | POST | `/api/v1/staff-members/{staffMemberId}/deactivate` | Deactivate, also from `PROVISIONING` (Keycloak disabled + sessions revoked via sync; unstarted tasks reassigned) | Admin |
 | POST | `/api/v1/staff-members/{staffMemberId}/reactivate` | Reactivate | Admin |
-| POST | `/api/v1/staff-members/{staffMemberId}/reset-password` | New one-time temporary password, shown once, change forced at next login | Admin |
-| POST | `/api/v1/staff-members/{staffMemberId}/retry-provisioning` | Retry a failed creation (returns a **new** one-time password) or a failed sync (no password) | Admin |
+| POST | `/api/v1/staff-members/{staffMemberId}/reset-password` | New one-time temporary password, shown once, change forced at next login; revokes existing sessions. Not for `INACTIVE` members (`409 INVALID_STATE_TRANSITION`) | Admin |
+| POST | `/api/v1/staff-members/{staffMemberId}/retry-provisioning` | Retry a pending creation (returns a **new** one-time password) or re-push the sync in any sync status, including a repair of a `SYNCED` member (no password). Audited | Admin |
 | GET | `/api/v1/staff-members/{staffMemberId}/absences` | List absences, filter `from`/`to` | Worker (self), Manager (own warehouses), Admin |
 | POST | `/api/v1/staff-members/{staffMemberId}/absences` | Record absence (date range) | Manager (own warehouses), Admin |
 | DELETE | `/api/v1/staff-members/{staffMemberId}/absences/{absenceId}` | Remove a future or current absence | Manager (own warehouses), Admin |
@@ -117,8 +117,8 @@ No "complete" or "cancel" endpoint: tasks complete or cancel through the domain 
 
 | Method | Path | Description | Caller |
 |---|---|---|---|
-| GET | `/internal/v1/warehouses` | Paginated warehouse snapshots (backfill) | inbound, inventory |
-| GET | `/internal/v1/locations` | Paginated location snapshots (backfill) | inbound, inventory |
+| GET | `/internal/v1/warehouses` | Paginated warehouse snapshots (backfill). Requires role `SERVICE` | inbound, inventory |
+| GET | `/internal/v1/locations` | Paginated location snapshots (backfill). Requires role `SERVICE` | inbound, inventory |
 
 ## Events
 
@@ -155,6 +155,7 @@ A result event for a task that is not yet started completes it anyway. The compl
 | Type | Target | Purpose |
 |---|---|---|
 | Sync outgoing | Keycloak Admin API | Staff user provisioning and desired-state sync (linked users only) |
+| Sync outgoing | inventory `GET /internal/v1/locations/{locationId}/occupancy` | Location deactivation: refuse if the location holds stock (`409 LOCATION_NOT_EMPTY`) |
 | Sync incoming | none (only backfill endpoints) | — |
 | Async consumers | inbound, inventory (warehouse/location read models); fulfillment (`TaskStarted` for picking); activity (task notifications) | — |
 
@@ -162,11 +163,11 @@ Read models: **task source context** (number, seller, short line summary) taken 
 
 ## Critical actions (audit)
 
-`WAREHOUSE_CREATED`, `WAREHOUSE_UPDATED`, `WAREHOUSE_DEACTIVATED`, `WAREHOUSE_REACTIVATED`, `DEFAULT_INBOUND_WAREHOUSE_CHANGED`, `LOCATION_CREATED`, `LOCATION_UPDATED`, `LOCATION_DEACTIVATED`, `LOCATION_REACTIVATED`, `STAFF_MEMBER_CREATED`, `STAFF_MEMBER_UPDATED`, `STAFF_ROLE_CHANGED`, `STAFF_MEMBERSHIP_CHANGED`, `STAFF_MEMBER_DEACTIVATED`, `STAFF_MEMBER_REACTIVATED`, `STAFF_PASSWORD_RESET`, `STAFF_ABSENCE_RECORDED`, `STAFF_ABSENCE_REMOVED`, `STAFF_KEYCLOAK_SYNC_FAILED` (after retries exhausted, system actor), `TASK_REASSIGNED` (manual). Automatic assignments are visible in the task history and events, not audited individually.
+`WAREHOUSE_CREATED`, `WAREHOUSE_UPDATED`, `WAREHOUSE_DEACTIVATED`, `WAREHOUSE_REACTIVATED`, `DEFAULT_INBOUND_WAREHOUSE_CHANGED`, `LOCATION_CREATED`, `LOCATION_UPDATED`, `LOCATION_DEACTIVATED`, `LOCATION_REACTIVATED`, `STAFF_MEMBER_CREATED`, `STAFF_MEMBER_UPDATED`, `STAFF_ROLE_CHANGED`, `STAFF_MEMBERSHIP_CHANGED`, `STAFF_MEMBER_DEACTIVATED`, `STAFF_MEMBER_REACTIVATED`, `STAFF_PASSWORD_RESET`, `STAFF_PROVISIONING_RETRIED` (Admin sync retry), `STAFF_ABSENCE_RECORDED`, `STAFF_ABSENCE_REMOVED`, `STAFF_KEYCLOAK_SYNC_FAILED` (after retries exhausted, system actor), `TASK_REASSIGNED` (manual). Automatic assignments are visible in the task history and events, not audited individually.
 
 ## Domain error codes
 
-`DUPLICATE_WAREHOUSE_CODE`, `DUPLICATE_LOCATION_CODE`, `DEFAULT_WAREHOUSE_REQUIRED`, `WAREHOUSE_INACTIVE`, `USERNAME_TAKEN` (`409`), `EMAIL_TAKEN` (`409`), `IDENTITY_PROVIDER_UNAVAILABLE` (`503`), `ASSIGNEE_NOT_IN_WAREHOUSE`, `ASSIGNEE_INACTIVE`, `TASK_NOT_ASSIGNED_TO_CALLER`, `TASK_ALREADY_STARTED`, `ABSENCE_OVERLAPS`.
+`DUPLICATE_WAREHOUSE_CODE` (`409`), `DUPLICATE_LOCATION_CODE` (`409`), `DEFAULT_WAREHOUSE_REQUIRED` (`422`), `WAREHOUSE_INACTIVE` (`422`), `LOCATION_NOT_EMPTY` (`409`), `USERNAME_TAKEN` (`409`), `EMAIL_TAKEN` (`409`), `IDENTITY_PROVIDER_UNAVAILABLE` (`503`), `ASSIGNEE_NOT_IN_WAREHOUSE` (`422`), `ASSIGNEE_INACTIVE` (`422`), `TASK_NOT_ASSIGNED_TO_CALLER` (`422`), `TASK_ALREADY_STARTED` (`409`), `ABSENCE_OVERLAPS` (`409`).
 
 ## Notes
 

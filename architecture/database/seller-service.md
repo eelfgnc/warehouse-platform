@@ -433,7 +433,7 @@ Outgoing: `seller.id` is the `seller_id` referenced by every other service (and 
 | `seller.SellerApplicationSubmitted.v1` | `seller_application` → `outbox_event` | `data`: `applicationId`, `applicantUserId`, `companyName`, `country` (= `address_country`), `submittedAt`. No `sellerid`. |
 | `seller.SellerApplicationApproved.v1` | `seller_application`, `seller` → `outbox_event` | `data`: `applicationId`, `applicantUserId`, `sellerId`, `companyName`, `approvedByUserId` (= `decided_by_user_id`), `approvedAt` (= `decided_at`). `sellerid` set. |
 | `seller.SellerApplicationRejected.v1` | `seller_application` → `outbox_event` | `data`: `applicationId`, `applicantUserId`, `reason`, `rejectedByUserId`, `rejectedAt`. No `sellerid`. |
-| `audit.AuditRecorded.v1` (5 actions) | `outbox_event` | `SELLER_APPLICATION_SUBMITTED/APPROVED/REJECTED`, `SELLER_PROFILE_UPDATED`, `SELLER_PROVISIONING_FAILED` (`actorId = system:seller-service`). |
+| `audit.AuditRecorded.v1` (6 actions) | `outbox_event` | `SELLER_APPLICATION_SUBMITTED/APPROVED/REJECTED`, `SELLER_PROFILE_UPDATED`, `SELLER_PROVISIONING_RETRIED` (Admin retry, written with the `ADMIN_RETRY` job; phase-4 decision TL-19), `SELLER_PROVISIONING_FAILED` (`actorId = system:seller-service`). |
 | Consumed events | none | No `processed_event`. |
 
 ## 9. Open questions

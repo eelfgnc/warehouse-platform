@@ -1,0 +1,95 @@
+# Release reservation on order cancellation
+
+## Use case info
+
+| Field | Value |
+|---|---|
+| Use case code | `UC-INVENTORY-015` |
+| Service(s) | `inventory-service` (consumer); producer fulfillment-service |
+| Actors | system (`system:inventory-service`) |
+| Goal | When a standard fulfillment order is cancelled, its active reservation is released and the stock becomes available again. |
+
+## Preconditions
+
+- fulfillment-service published `fulfillment.FulfillmentOrderCancelled.v1` (only standard orders are ever cancelled; before picking is confirmed).
+
+## Trigger
+
+Consumption of `fulfillment.FulfillmentOrderCancelled.v1`.
+
+## Main flow
+
+1. Inbox insert (duplicate → skip).
+2. Load the reservation of the order. If none exists or it is not `ACTIVE`, log and stop (no-op).
+3. Lock the product stock rows (ascending product ID), stock items and units of the allocations.
+4. For each allocation: `stock_item.reserved −= quantity`, product total `reserved −= quantity`; SERIALIZED units `RESERVED → AVAILABLE` (reservation reference cleared), history (`RELEASED`); ledger movement `RELEASE`.
+5. Reservation `status = RELEASED`, `releasedAt`, `releaseReason = ORDER_CANCELLED`.
+6. Low-stock evaluation (available increased; may write `LowStockResolved`).
+7. Write `inventory.InventoryReservationReleased.v1` and audit `RESERVATION_RELEASED`. Commit.
+
+```mermaid
+sequenceDiagram
+    participant K as Kafka
+    participant INV as inventory-service
+    participant DB as inventory DB
+    K--)INV: FulfillmentOrderCancelled
+    INV->>DB: processed_event; reservation ACTIVE?
+    alt active
+        INV->>DB: lock; reserved -= per allocation; units AVAILABLE; RELEASED
+        INV->>DB: low-stock check; outbox: InventoryReservationReleased + audit
+    else none / not active
+        INV->>INV: log, no-op
+    end
+```
+
+## Alternative flows
+
+- **A1 — Order cancelled while `ON_HOLD` (never reserved):** no reservation exists → no-op.
+- **A2 — Allocated location deactivated meanwhile:** the release still restores the counters at that location (stock there is simply not reservable again until reactivated).
+
+## Error flows
+
+- **E1 — Reservation already `CONSUMED` (picked):** anomaly; logged, no-op (fulfillment forbids cancelling after picking).
+- **E2 — Lock wait/deadlock:** retried.
+
+## Business rules
+
+- **BR-1:** Release restores exactly the allocated quantities/units; `reserved` never becomes negative.
+- **BR-2:** Release is idempotent (inbox + status check).
+- **BR-3:** Releasing makes stock available again for other orders; on-hold orders are **not** retried automatically (retry is a seller/admin action in fulfillment).
+
+## Validations
+
+| Field / operation | Rule | Error result |
+|---|---|---|
+| Reservation status | `ACTIVE` | Otherwise no-op |
+
+## Data created or changed
+
+- `reservation`, `stock_item`, `product_stock`, `inventory_unit` (+ history), `stock_movement`, `low_stock_threshold`, `outbox_event`, `processed_event`.
+
+## Events published / consumed
+
+- **Consumed:** `fulfillment.FulfillmentOrderCancelled.v1`.
+- **Published `inventory.InventoryReservationReleased.v1`:** `reservationId`, `fulfillmentOrderId`, `sellerId`, `warehouseId`, `reason` (`ORDER_CANCELLED`), `releasedAt`. No consumer in v1.
+- Possibly `inventory.LowStockResolved.v1`; audit `RESERVATION_RELEASED`.
+
+## Authorization
+
+- No user; system action.
+
+## Audit and traceability
+
+- Audit `RESERVATION_RELEASED`: actor `system:inventory-service`, `sellerId`, `warehouseId`, `details` = `{ fulfillmentOrderId, reason }`. Not seller-visible.
+
+## Open decisions
+
+- None.
+
+## Acceptance criteria
+
+- [ ] Cancelling an order with an active reservation of 5 units returns `reserved −5`, `available +5` on stock items and product total; the reservation is `RELEASED`.
+- [ ] SERIALIZED units of the reservation return to `AVAILABLE`.
+- [ ] A cancellation for an order without reservation writes nothing but the inbox row.
+- [ ] Duplicate delivery releases only once.
+- [ ] A product in state `LOW` that is back at its threshold produces `LowStockResolved`.

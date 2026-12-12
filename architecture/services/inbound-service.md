@@ -16,7 +16,8 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 - **Creating and submitting:**
   - The seller creates a shipment as a draft with expected lines and packages (count, optional carrier and tracking number).
   - **One line per product per shipment.** SERIALIZED lines hold at most 2,000 units (ADR-0018).
-  - `expectedArrivalDate` may be empty in a draft and is **required at submit**.
+  - `expectedArrivalDate` may be empty in a draft and is **required at submit**; it must be today or later.
+  - Staff never see `DRAFT` shipments; staff lists and actions cover `SUBMITTED` and later only.
   - The seller can edit the draft, submit it (= "on its way"), or cancel it before receiving.
   - Business number prefix `IN-` (ADR-0018).
 - **Receiving warehouse:**
@@ -62,7 +63,7 @@ Seller view: the schema contains no warehouse data, only `shipTo` (plain address
 | GET | `/api/v1/inbound-shipments/{shipmentId}` | Details: `shipTo`, lines with expected/received/accepted/rejected/stored quantities, rejection reasons, photos, unit barcodes | Seller, Admin |
 | PUT | `/api/v1/inbound-shipments/{shipmentId}` | Replace lines/packages while `DRAFT` (with `version`) | Seller |
 | POST | `/api/v1/inbound-shipments/{shipmentId}/submit` | Mark as sent to the warehouse. Validates that products are active, `expectedArrivalDate` is set, and the warehouse is active (otherwise it switches to the default). Snapshots the tracking mode per line; this snapshot is authoritative | Seller |
-| POST | `/api/v1/inbound-shipments/{shipmentId}/cancel` | Cancel while `DRAFT` or `SUBMITTED` | Seller |
+| POST | `/api/v1/inbound-shipments/{shipmentId}/cancel` | Cancel while `DRAFT` or `SUBMITTED` (`reason` optional) | Seller |
 
 Staff view (full schema incl. warehouse and locations):
 
@@ -73,7 +74,7 @@ Staff view (full schema incl. warehouse and locations):
 | POST | `/api/v1/ops/inbound-shipments/{shipmentId}/receive` | Record the receipt: received count per line, number of packages arrived, optional per-package flags. Only from `SUBMITTED`. **Idempotency-Key required** | Worker, Manager |
 | POST | `/api/v1/ops/inbound-shipments/{shipmentId}/inspect` | Record the inspection: per line accepted/rejected, reason codes (+ note for `OTHER`), optional per-unit reason, attachment IDs, manufacturer serials; quarantine location. accepted + rejected must equal received. Returns generated unit barcodes for label printing. Only from `RECEIVED`. **Idempotency-Key required** | Worker, Manager |
 | POST | `/api/v1/ops/inbound-shipments/{shipmentId}/put-aways` | Record a (partial) put away: location per quantity or per unit barcode. Only from `INSPECTED`. No `version` needed (row lock). **Idempotency-Key required** | Worker, Manager |
-| POST | `/api/v1/ops/inbound-shipments/{shipmentId}/cancel` | Cancel a submitted shipment that will not arrive | Manager, Admin |
+| POST | `/api/v1/ops/inbound-shipments/{shipmentId}/cancel` | Cancel a submitted shipment that will not arrive (`reason` required) | Manager, Admin |
 
 Task assignment is **not a lock** (product owner decision): any in-scope worker or manager may receive, inspect and put away; only the warehouse boundary is enforced, and the audit log records who did the work.
 

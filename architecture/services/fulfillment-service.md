@@ -60,8 +60,8 @@ Seller view (no warehouse, location or pick-list data):
 |---|---|---|---|
 | GET | `/api/v1/fulfillment-orders` | List own orders, filter `status`, `type`, `q` (number or external reference), `createdFrom/To` | Seller, Admin (`sellerId` filter) |
 | POST | `/api/v1/fulfillment-orders` | Create a standard order (recipient with required phone and e-mail, one line per product, free-text sales channel; pre-check against inventory). **Idempotency-Key required** | Seller |
-| GET | `/api/v1/fulfillment-orders/{orderId}` | Details: status, lines, recipient, carrier and tracking number once shipped, hold reason | Seller, Admin |
-| POST | `/api/v1/fulfillment-orders/{orderId}/cancel` | Cancel a standard order until picking has started | Seller |
+| GET | `/api/v1/fulfillment-orders/{orderId}` | Details: status, lines, recipient, carrier and tracking number once shipped, hold reason, `packingAttachmentIds` (packing photo IDs, seller-visible; phase 4 PO-2) | Seller, Admin |
+| POST | `/api/v1/fulfillment-orders/{orderId}/cancel` | Cancel a standard order until picking has started; `reason` optional | Seller |
 | POST | `/api/v1/fulfillment-orders/{orderId}/retry-reservation` | Retry an `ON_HOLD` order (pre-check again; status back to `AWAITING_RESERVATION`) | Seller, Admin |
 
 Staff view:
@@ -73,7 +73,8 @@ Staff view:
 | POST | `/api/v1/ops/fulfillment-orders/{orderId}/pick` | Confirm picking (per allocation: quantity, scanned barcodes). From `READY_FOR_PICKING` or `PICKING`. **Idempotency-Key required** | Worker, Manager |
 | POST | `/api/v1/ops/fulfillment-orders/{orderId}/pack` | Record packing (parcel weight, dimensions, up to 10 photo attachment IDs). From `PICKED` | Worker, Manager |
 | POST | `/api/v1/ops/fulfillment-orders/{orderId}/ship` | Mark shipped with carrier and tracking number. From `PACKED`. **Idempotency-Key required** | Worker, Manager |
-| POST | `/api/v1/ops/fulfillment-orders/{orderId}/cancel` | Cancel a standard order until picked. Return-to-seller orders: `409 CANCELLATION_NOT_ALLOWED` | Manager, Admin |
+| POST | `/api/v1/ops/fulfillment-orders/{orderId}/correct-tracking` | Correct carrier and tracking number of a `SHIPPED` order (`version` required); audited with old and new values; no business event in v1 (phase 4 PO-3, UC-FULFILLMENT-014) | Manager, Admin |
+| POST | `/api/v1/ops/fulfillment-orders/{orderId}/cancel` | Cancel a standard order until picked; `reason` **required** (phase 4 PO-4). Return-to-seller orders: `409 CANCELLATION_NOT_ALLOWED` | Manager, Admin |
 
 Task assignment is **not a lock** (product owner decision): any in-scope worker or manager may pick, pack and ship; only the warehouse boundary is enforced, and the audit log records who did the work. Shipping has no task; staff work from the list of `PACKED` orders of their warehouse.
 
@@ -117,7 +118,7 @@ Each request makes at most one synchronous call. Read models: product summary (c
 
 ## Critical actions (audit)
 
-`FULFILLMENT_ORDER_CREATED`, `FULFILLMENT_ORDER_CANCELLED`, `FULFILLMENT_ORDER_PUT_ON_HOLD`, `RESERVATION_RETRIED`, `ORDER_PICKED`, `ORDER_PACKED`, `ORDER_SHIPPED`, `RETURN_TO_SELLER_ORDER_CREATED`. Audit events carry `warehouseId` once known.
+`FULFILLMENT_ORDER_CREATED`, `FULFILLMENT_ORDER_CANCELLED`, `FULFILLMENT_ORDER_PUT_ON_HOLD`, `RESERVATION_RETRIED`, `ORDER_PICKED`, `ORDER_PACKED`, `ORDER_SHIPPED`, `ORDER_TRACKING_CORRECTED`, `RETURN_TO_SELLER_ORDER_CREATED`. Audit events carry `warehouseId` once known.
 
 ## Domain error codes
 

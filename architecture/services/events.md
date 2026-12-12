@@ -229,7 +229,7 @@ Topic `inbound.inbound-shipment.events`, key `shipmentId`, `sellerid` set. Commo
 - **Payload:**
   - `adjustmentId`, `sellerId`, `productId`, `sku`, `warehouseId`, `locationId`, `quantityDelta`, `units[]` (`Unit`);
   - `reasonCode` (`COUNT_CORRECTION`, `LOST`, `FOUND`, `DAMAGED`) and, for `DAMAGED`, a `damageReasonCode` from the rejection reason codes;
-  - `note`, `attachmentIds[]` (`DAMAGED` only), `quarantineLotId` (`DAMAGED` only);
+  - `sellerNote` (optional, max 500; the note written for the seller), `attachmentIds[]` (`DAMAGED` only), `quarantineLotId` (`DAMAGED` only). The manager's staff-only `note` is **not** carried in the event (phase-4 decision PO-1);
   - `adjustedByUserId`, `adjustedAt`.
 - **Note:** `COUNT_CORRECTION` is used for QUANTITY products only. SERIALIZED products use `LOST`/`FOUND` with barcodes.
 

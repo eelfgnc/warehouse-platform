@@ -282,7 +282,7 @@ The notification itself never changes, so it has no `updated_at` or `version`. P
 | `QUARANTINE_DECISION_REMINDER` | `scheduled_reminder` (14 days) | `SELLER` | `QUARANTINE_LOT` |
 | `QUARANTINE_LOT_DISPOSED` | `inventory.QuarantineLotDisposed.v1` | `SELLER` | `QUARANTINE_LOT` |
 | `LOW_STOCK` | `inventory.LowStockDetected.v1` | `SELLER` | `PRODUCT` |
-| `STOCK_ADJUSTED` | `inventory.StockAdjusted.v1` (product, `quantityDelta`, `reasonCode`, `note`; no warehouse or location) | `SELLER` | `PRODUCT` (not the staff-only adjustment) |
+| `STOCK_ADJUSTED` | `inventory.StockAdjusted.v1` (product, `quantityDelta`, `reasonCode`, `sellerNote` if present; never the staff-only `note` (phase-4 decision PO-1); no warehouse or location) | `SELLER` | `PRODUCT` (not the staff-only adjustment) |
 | `FULFILLMENT_ORDER_ON_HOLD` | `fulfillment.FulfillmentOrderPutOnHold.v1` | `SELLER` | `FULFILLMENT_ORDER` |
 | `FULFILLMENT_ORDER_SHIPPED` | `fulfillment.FulfillmentOrderShipped.v1` (carrier and tracking number in `body`; also `RETURN_TO_SELLER`) | `SELLER` | `FULFILLMENT_ORDER` |
 | `TASK_ASSIGNED` | `warehouse.TaskCreated.v1` with `assigneeUserId` set, and `warehouse.TaskAssigned.v1` (new assignee) | `USER assigneeUserId` | `TASK` |

@@ -46,12 +46,14 @@ Binding rules for every REST API exposed through the gateway and between service
 
 | Error status | When |
 |---|---|
-| `400 Bad Request` | Malformed JSON, wrong types, invalid query parameters |
+| `400 Bad Request` | Malformed JSON or wrong types (`MALFORMED_REQUEST`); invalid query parameters and missing/invalid required headers, e.g. a required `Idempotency-Key` (`VALIDATION_FAILED`) |
 | `401 Unauthorized` | Missing, invalid or expired token |
 | `403 Forbidden` | Authenticated but role not allowed for this operation |
 | `404 Not Found` | Resource does not exist, **belongs to another seller, or (for staff) is in a warehouse outside the caller's scope** (never reveal foreign data; ADR-0008, ADR-0017) |
-| `409 Conflict` | Optimistic-lock version mismatch; illegal state transition; duplicate business key; idempotency key in progress |
-| `422 Unprocessable Content` | Syntactically valid but violates a validation or business rule (e.g. reserving more than available); idempotency key reused with a different body |
+| `409 Conflict` | Optimistic-lock version mismatch; illegal state transition; duplicate business key; idempotency key in progress (`IDEMPOTENCY_KEY_IN_PROGRESS`) |
+| `413 Content Too Large` | Uploaded file exceeds the size limit (`FILE_TOO_LARGE`) |
+| `415 Unsupported Media Type` | Uploaded file type not allowed (`UNSUPPORTED_MEDIA_TYPE`) |
+| `422 Unprocessable Content` | Syntactically valid but violates a validation or business rule, including request-body field rules such as "required" (`VALIDATION_FAILED`; e.g. reserving more than available); idempotency key reused with a different body |
 | `429 Too Many Requests` | Rate limit exceeded (gateway), with `Retry-After` |
 | `500` / `503` | Unexpected error / dependency unavailable; no internal details in the body |
 
@@ -78,7 +80,7 @@ All errors are `application/problem+json` (Spring `ProblemDetail`):
 - `errors` is present only for validation problems (`400`/`422`), one entry per field (JSON path style).
 - `correlationId` is always present (section 9).
 - `detail` is human-readable English and never contains stack traces, SQL or other sellers' data.
-- Generic codes: `VALIDATION_FAILED`, `MALFORMED_REQUEST`, `UNAUTHENTICATED`, `ACCESS_DENIED`, `RESOURCE_NOT_FOUND`, `CONCURRENT_MODIFICATION`, `INVALID_STATE_TRANSITION`, `IDEMPOTENCY_KEY_REUSED`, `RATE_LIMITED`, `INTERNAL_ERROR`, `SERVICE_UNAVAILABLE`. Domain codes are defined per service in phase 2.
+- Generic codes: `VALIDATION_FAILED`, `MALFORMED_REQUEST`, `UNAUTHENTICATED`, `ACCESS_DENIED`, `RESOURCE_NOT_FOUND`, `CONCURRENT_MODIFICATION`, `INVALID_STATE_TRANSITION`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_KEY_IN_PROGRESS`, `RATE_LIMITED`, `INTERNAL_ERROR`, `SERVICE_UNAVAILABLE`. Domain codes are defined per service in phase 2.
 
 ## 6. Pagination, sorting, filtering
 
@@ -101,7 +103,8 @@ All errors are `application/problem+json` (Spring `ProblemDetail`):
 - **Idempotency keys:** `POST` requests that create resources or trigger actions **accept** an `Idempotency-Key` header (client-generated UUID). It is **required** where a duplicate would cause real harm — at least creating fulfillment orders and inbound shipments, and stock-changing actions (the list is fixed in phase 2).
   - The server stores key + caller + request hash + response for 24 hours.
   - Same key and same body: the original response is returned again (no second execution).
-  - Same key and different body: `422` `IDEMPOTENCY_KEY_REUSED`. Same key while the first request is still running: `409`.
+  - Same key and different body: `422` `IDEMPOTENCY_KEY_REUSED`. Same key while the first request is still running: `409` `IDEMPOTENCY_KEY_IN_PROGRESS`.
+  - A missing required key: `400` `VALIDATION_FAILED` (`errors[].field = "Idempotency-Key"`).
 - **Optimistic concurrency:** mutable resources expose an integer `version`. `PUT` and action requests that modify the resource include the `version` they are based on; a mismatch returns `409` `CONCURRENT_MODIFICATION`.
 
 ## 8. Data formats

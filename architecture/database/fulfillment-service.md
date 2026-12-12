@@ -218,7 +218,7 @@ The aggregate root. One order = one warehouse, one parcel, one carrier + trackin
 | `shipped_at` | `timestamptz` | NULL | — | Shipped |
 | `shipped_by` | `uuid` | NULL | — | User who marked the order shipped |
 | `cancelled_from_status` | `varchar(30)` | NULL | — | Status before cancellation (`previousStatus` in the event) |
-| `cancellation_reason` | `varchar(1000)` | NULL | — | Optional free-text reason given by the canceller (ADR-0018 limit; must not contain recipient data, UI hint) |
+| `cancellation_reason` | `varchar(1000)` | NULL | — | Free-text reason given by the canceller: optional for sellers, required for Manager/Admin cancellations (API rule, phase 4 PO-4); ADR-0018 limit; must not contain recipient data, UI hint |
 | `cancelled_at` | `timestamptz` | NULL | — | Cancelled |
 | `cancelled_by` | `uuid` | NULL | — | User who cancelled |
 | `cancelled_by_role` | `varchar(30)` | NULL | — | `SELLER`, `WAREHOUSE_MANAGER`, `ADMIN` (lets the seller view show "cancelled by warehouse" without a staff ID; ADR-0015 seller rule) |
@@ -499,6 +499,7 @@ stateDiagram-v2
 | `READY_FOR_PICKING`, `PICKING` | `PICKED` | `POST /ops/.../pick` | Worker/Manager in scope; exact match else `PICK_MISMATCH` | `picked_at`, `picked_by` |
 | `PICKED` | `PACKED` | `POST /ops/.../pack` | Worker/Manager in scope | parcel columns, `parcel_attachment`, `packed_*` |
 | `PACKED` | `SHIPPED` | `POST /ops/.../ship` | Worker/Manager in scope; `TRACKING_NUMBER_REQUIRED` | `carrier`, `tracking_number`, `shipped_*` |
+| `SHIPPED` | `SHIPPED` (no status change) | `POST /ops/.../correct-tracking` | Manager in scope or Admin; `version` required (phase 4 PO-3, UC-FULFILLMENT-014) | `carrier`, `tracking_number` |
 | see diagram | `CANCELLED` | `POST .../cancel` (seller view or ops view) | `STANDARD` only (`RETURN_TO_SELLER`: always `409 CANCELLATION_NOT_ALLOWED`); seller before `PICKING`, manager (in scope) / admin before `PICKED`; else `CANCELLATION_NOT_ALLOWED` | `cancelled_*` |
 
 Event handling of late or repeated messages (all after the inbox check):
@@ -512,7 +513,7 @@ Event handling of late or repeated messages (all after the inbox check):
 
 - Audit fields on the root: `created_at`, `created_by`, `updated_at`, `updated_by`, `version`. Child tables are immutable after insert and carry no own audit columns (they inherit the order's).
 - Per-step timestamps and actors (`picked_by`, `packed_by`, `shipped_by`, `cancelled_by`, `picking_started_by`) give the business history directly on the order; no separate status-history table in v1. The complete history is the audit log in activity-service.
-- Audit events (`audit.AuditRecorded.v1`) are written to `outbox_event` in the same transaction for: `FULFILLMENT_ORDER_CREATED`, `FULFILLMENT_ORDER_CANCELLED`, `RESERVATION_RETRIED`, `ORDER_PICKED`, `ORDER_PACKED`, `ORDER_SHIPPED` (human actor from the token), and `FULFILLMENT_ORDER_PUT_ON_HOLD` and `RETURN_TO_SELLER_ORDER_CREATED` (both system actions from event handlers: `actorId = "system:fulfillment-service"`, `actorRoles = ["SYSTEM"]`, ADR-0018 decision 2; the return order's audit `details` include the lot's `decidedByUserId` for context). `warehouseId` is set once known. `details` never contains recipient data (at most the country, order number, line count, carrier and tracking number).
+- Audit events (`audit.AuditRecorded.v1`) are written to `outbox_event` in the same transaction for: `FULFILLMENT_ORDER_CREATED`, `FULFILLMENT_ORDER_CANCELLED`, `RESERVATION_RETRIED`, `ORDER_PICKED`, `ORDER_PACKED`, `ORDER_SHIPPED`, `ORDER_TRACKING_CORRECTED` (human actor from the token), and `FULFILLMENT_ORDER_PUT_ON_HOLD` and `RETURN_TO_SELLER_ORDER_CREATED` (both system actions from event handlers: `actorId = "system:fulfillment-service"`, `actorRoles = ["SYSTEM"]`, ADR-0018 decision 2; the return order's audit `details` include the lot's `decidedByUserId` for context). `warehouseId` is set once known. `details` never contains recipient data (at most the country, order number, line count, carrier and tracking number).
 
 ## 7. References to other services' data (IDs only, no FKs)
 

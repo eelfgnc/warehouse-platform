@@ -668,6 +668,7 @@ stateDiagram-v2
     PENDING --> SYNCED: push succeeded and synced_revision = desired_revision
     PENDING --> FAILED: 10th attempt failed (audited)
     FAILED --> PENDING: retry-provisioning or a new local change
+    SYNCED --> PENDING: retry-provisioning (repair push, desired_revision + 1)
 ```
 
 Changes while `CREATE_PENDING` only increment `desired_revision`; the next creation pushes the current state and sets `synced_revision` to the revision it read.
@@ -721,7 +722,7 @@ For a task in an **active** warehouse `W` with local date `today` (from `W.time_
 | `POST /warehouses/{id}/reactivate` | `warehouse`, `task` (`UNASSIGNED` of the warehouse) | `warehouse`, `task` + `task_assignment` (`WORKER_AVAILABLE`), `outbox_event` (`WarehouseUpdated` active=true, task events, audit `WAREHOUSE_REACTIVATED`) |
 | `POST /warehouses/{id}/make-default-for-inbound` | `warehouse` (both rows locked) | `warehouse` ×2, `outbox_event` (2 × `WarehouseUpdated`, audit `DEFAULT_INBOUND_WAREHOUSE_CHANGED`) |
 | `GET /locations`, `GET /locations/{id}` | `location`, caller scope | — |
-| `POST /locations`, `PUT /locations/{id}`, `POST /locations/{id}/deactivate` | `location`, `warehouse` (active, scope) | `location`, `outbox_event` (`LocationCreated/Updated/Deactivated`, audit) |
+| `POST /locations`, `PUT /locations/{id}`, `POST /locations/{id}/deactivate` | `location`, `warehouse` (active, scope); deactivate first calls inventory `GET /internal/v1/locations/{id}/occupancy` (no local data; `409 LOCATION_NOT_EMPTY`) | `location`, `outbox_event` (`LocationCreated/Updated/Deactivated`, audit) |
 | `POST /locations/{id}/reactivate` | `location`, `warehouse` (active) | `location`, `outbox_event` (`LocationUpdated` active=true, audit `LOCATION_REACTIVATED`) |
 | `GET /staff-members`, `GET /staff-members/{id}` | `staff_member`, `staff_membership`, `keycloak_sync_job` | — |
 | `POST /staff-members` | `staff_member` (username, e-mail), `warehouse` (active) | Tx 1: `staff_member` (`PROVISIONING`), `staff_membership`, `keycloak_sync_job` (`CREATE_PENDING`), `idempotency_record` (`IN_PROGRESS`). Keycloak call. Tx 2: `staff_member` (`keycloak_user_id`, `ACTIVE`), `keycloak_sync_job` (`SYNCED`), `outbox_event` (audit `STAFF_MEMBER_CREATED`), `idempotency_record` (`COMPLETED`, without password). Failure: `keycloak_sync_job` error columns; idempotency row deleted. |
@@ -730,8 +731,8 @@ For a task in an **active** warehouse `W` with local date `today` (from `W.time_
 | `PUT /staff-members/{id}/warehouses` | `staff_membership`, `warehouse`, `task` | `staff_membership`, `staff_member.version`, `keycloak_sync_job`, `task` + `task_assignment` (`MEMBERSHIP_CHANGED` for removed warehouses; `WORKER_AVAILABLE` for added ones), `outbox_event` (task events, audit `STAFF_MEMBERSHIP_CHANGED`) |
 | `POST /staff-members/{id}/deactivate` | `staff_member`, `task` | `staff_member` (`INACTIVE`), `keycloak_sync_job` (if linked), `task` + `task_assignment` (`ASSIGNEE_DEACTIVATED`), `outbox_event` (task events, audit `STAFF_MEMBER_DEACTIVATED`) |
 | `POST /staff-members/{id}/reactivate` | `staff_member`, `task` | `staff_member` (`ACTIVE`, or `PROVISIONING` if never linked), `keycloak_sync_job`, `task` + `task_assignment` (`WORKER_AVAILABLE`), `outbox_event` (task events, audit `STAFF_MEMBER_REACTIVATED`) |
-| `POST /staff-members/{id}/reset-password` | `staff_member` (`keycloak_user_id`) | `outbox_event` (audit `STAFF_PASSWORD_RESET`, no password); synchronous Keycloak call; `idempotency_record` without password |
-| `POST /staff-members/{id}/retry-provisioning` | `staff_member`, `keycloak_sync_job` | `CREATE_PENDING`: as Tx 2 of creation, **new** one-time password returned (not stored); `FAILED`/`PENDING`: `keycloak_sync_job` (`PENDING`, `attempts = 0`, `next_attempt_at = now()`) |
+| `POST /staff-members/{id}/reset-password` | `staff_member` (`keycloak_user_id`, `status` not `INACTIVE`) | `outbox_event` (audit `STAFF_PASSWORD_RESET`, no password); synchronous Keycloak call; `idempotency_record` without password |
+| `POST /staff-members/{id}/retry-provisioning` | `staff_member`, `keycloak_sync_job` | `CREATE_PENDING`: as Tx 2 of creation, **new** one-time password returned (not stored); `FAILED`/`PENDING`/`SYNCED` (any sync status, phase-4 TL-16): `keycloak_sync_job` (`PENDING`, `attempts = 0`, `next_attempt_at = now()`; on `SYNCED` also `desired_revision + 1`), `outbox_event` (audit `STAFF_PROVISIONING_RETRIED`) |
 | `GET /staff-members/{id}/absences` | `staff_absence` | — |
 | `POST /staff-members/{id}/absences` | `staff_absence` (overlap), `task` | `staff_absence`; if it covers today in a task's warehouse: `task` + `task_assignment` (`ABSENCE`); `outbox_event` (task events, audit `STAFF_ABSENCE_RECORDED`) |
 | `DELETE /staff-members/{id}/absences/{absenceId}` | `staff_absence`, `task` | `staff_absence` (delete), `task` + `task_assignment` (`WORKER_AVAILABLE`), `outbox_event` (task events, audit `STAFF_ABSENCE_REMOVED`) |

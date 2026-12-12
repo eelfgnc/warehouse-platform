@@ -221,7 +221,7 @@ The read-model and technical tables (bottom) have no relationships to the busine
 | `inspected_by_user_id` | `uuid` | NULL | — | 〃 |
 | `quarantine_location_id` | `uuid` | NULL | — | Location (type `QUARANTINE`, same warehouse) for rejected items; required if anything was rejected. **Staff view only** |
 | `completed_at` | `timestamptz` | NULL | — | All accepted items placed, or nothing accepted |
-| `completed_by_user_id` | `uuid` | NULL | — | Actor of the completing command: the last put away, or the inspection if nothing was accepted (event `completedByUserId`) |
+| `completed_by_user_id` | `uuid` | NULL | — | Actor of the completing command: the last put away, or the inspection if nothing was accepted. Mapped to the event field `completedByUserId` **only when completed by a put away**; when the inspection accepted nothing the event omits it, as `events.md` defines (phase 4 TL-8) |
 | `cancelled_at` | `timestamptz` | NULL | — | Cancel time |
 | `cancelled_by_user_id` | `uuid` | NULL | — | Seller, manager or admin who cancelled |
 | `cancelled_from_status` | `varchar(20)` | NULL | — | `DRAFT` or `SUBMITTED` (event `previousStatus`) |
@@ -558,7 +558,7 @@ Owned IDs that other services adopt: `inbound_shipment.id` (task source, quarant
 | `InboundShipmentReceived` | header (`has_discrepancy`, `packages_received_count`, received_*), lines, packages (`receipt_flags` -> `packageFlags[]`) | `outbox_event` |
 | `InboundShipmentInspected` | lines, `inbound_unit` (by outcome, `reason_code`), `inbound_line_rejection`, `inbound_line_attachment`, header (`quarantine_location_id`, inspected_*) | `outbox_event` |
 | `InboundPutAwayRecorded` | `inbound_put_away`, `inbound_put_away_item`, `inbound_unit`, line `tracking_mode` | `outbox_event` |
-| `InboundShipmentCompleted` | lines (all quantities), header `completed_at`, `completed_by_user_id` (-> optional `completedByUserId`) | `outbox_event` |
+| `InboundShipmentCompleted` | lines (all quantities), header `completed_at`, `completed_by_user_id` (-> optional `completedByUserId`; omitted when the shipment completed at inspection, phase 4 TL-8) | `outbox_event` |
 | `ProductCreated/Updated/Deactivated/Reactivated` | `processed_event` | `product_summary` (if `version` newer), `processed_event` |
 | `WarehouseCreated/Updated/Deactivated` | `processed_event` | `warehouse_summary`, `processed_event` |
 | `LocationCreated/Updated/Deactivated` | `processed_event` | `location_summary`, `processed_event` |

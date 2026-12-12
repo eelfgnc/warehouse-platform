@@ -303,7 +303,7 @@ A warehouse is a candidate if every line's quantity is covered. The availability
 
 - Quarantined goods are **outside** `stock_item` entirely, so they can never be reserved (structural guarantee, not a status filter). A lot has its own `warehouse_id`, `location_id` and `quantity`; SERIALIZED lots additionally own their units (`inventory_unit.quarantine_lot_id`, status `QUARANTINED`).
 - Inspection: one lot per rejected shipment line (`UNIQUE (source_shipment_line_id)`), at the event's `quarantineLocationId`. Rejected units are created directly as `QUARANTINED`.
-- `DAMAGED` adjustment: decreases `stock_item.on_hand` (only from available stock) and creates a lot in the same transaction (`source_type = ADJUSTMENT`, `source_adjustment_id`). The adjustment's `damage_reason_code` (shared rejection reason codes) becomes the lot's single `quarantine_lot_reason` row (with the note, required for `OTHER`). Damage photos (`attachmentIds`, validated synchronously with attachment-service before the transaction) are stored once, as `quarantine_lot_attachment` rows of the new lot; `StockAdjusted.attachmentIds` is read from there. The lot is placed at `quarantine_location_id` if given (must be an active `QUARANTINE` location in the same warehouse, else `INVALID_LOCATION`), otherwise at the original location.
+- `DAMAGED` adjustment: decreases `stock_item.on_hand` (only from available stock) and creates a lot in the same transaction (`source_type = ADJUSTMENT`, `source_adjustment_id`). The adjustment's `damage_reason_code` (shared rejection reason codes) becomes the lot's single `quarantine_lot_reason` row; its `note` is the adjustment's **`seller_note`** (required for `OTHER`), never the staff-only `note` (phase-4 decision PO-1). Damage photos (`attachmentIds`, validated synchronously with attachment-service before the transaction) are stored once, as `quarantine_lot_attachment` rows of the new lot; `StockAdjusted.attachmentIds` is read from there. The lot is placed at `quarantine_location_id` if given (must be an active `QUARANTINE` location in the same warehouse, else `INVALID_LOCATION`), otherwise at the original location.
 - Decision (`DISPOSE` / `RETURN_TO_SELLER`) is stored on the lot with the return recipient; it is final (state machine + check constraint).
 - Return-to-seller: the lot learns `return_order_id` and `return_picked_at` from `FulfillmentOrderPicked` (type `RETURN_TO_SELLER`, `quarantineLotId`), carrier and tracking number and `RETURNED` from `FulfillmentOrderShipped`.
 - `product_stock.quarantined` is increased on lot creation and decreased when the lot becomes `DISPOSED` or `RETURNED`. Seller `onHand` therefore excludes quarantined goods (`onHand`, `reserved`, `available` describe sellable stock; `quarantined` is separate).
@@ -371,7 +371,7 @@ A warehouse is a candidate if every line's quantity is covered. The availability
 
 | Index | Columns | Serves |
 |---|---|---|
-| `uq_stock_item_location_product` | `(location_id, product_id)` | Put away / adjustment upsert; `GET /stock-items?locationId=` |
+| `uq_stock_item_location_product` | `(location_id, product_id)` | Put away / adjustment upsert; `GET /stock-items?locationId=`; location occupancy (`on_hand > 0`, UC-INVENTORY-020) |
 | `ix_stock_item_seller_product_wh` | `(seller_id, product_id, warehouse_id) INCLUDE (location_id, on_hand, reserved)` | Warehouse selection, availability pre-check, allocation |
 | `ix_stock_item_wh_product` | `(warehouse_id, product_id)` | `GET /stock-items?warehouseId=&productId=` (scope-filtered staff list) |
 | `ix_stock_item_product` | `(product_id)` | `GET /stock-items?productId=` (Admin, no warehouse filter) |
@@ -414,6 +414,7 @@ A warehouse is a candidate if every line's quantity is covered. The availability
 | `ix_inventory_unit_wh_status` | `(warehouse_id, status, product_id)` | `GET /ops/inventory-units` (scope + filters) |
 | `ix_inventory_unit_reservation` | `(current_reservation_id) WHERE current_reservation_id IS NOT NULL` | Release / pick by reservation |
 | `ix_inventory_unit_lot` | `(quarantine_lot_id) WHERE quarantine_lot_id IS NOT NULL` | Lot detail, disposal, return pick/ship |
+| `ix_inventory_unit_location` | `(location_id) WHERE location_id IS NOT NULL` | `GET /internal/v1/locations/{locationId}/occupancy` (UC-INVENTORY-020) |
 
 ### 4.4 `inventory_unit_history`: unit status history (owned, append-only)
 
@@ -566,6 +567,7 @@ Allocations are immutable once written; release and consumption change the `rese
 | `returned_at` | `timestamptz` | NULL | | Lot `RETURNED`. |
 | `disposed_at` | `timestamptz` | NULL | | Lot `DISPOSED`. |
 | `disposed_by` | `uuid` | NULL | | Staff `sub`. |
+| `disposal_note` | `varchar(500)` | NULL | | Optional staff-only note recorded with the disposal (phase-4 decision TL-20); never shown to sellers. NULL unless `DISPOSED`. |
 | `created_at`, `updated_at` | `timestamptz` | NOT NULL | `now()` | Audit. |
 | `created_by`, `updated_by` | `uuid` | NULL | | Audit: user `sub`; `NULL` for system actions (event handlers). |
 | `version` | `bigint` | NOT NULL | `0` | Optimistic version (checked against the client's `version` on decide / record-disposal). |
@@ -589,6 +591,7 @@ Allocations are immutable once written; release and consumption change the `rese
 | `ix_lot_seller_product` | `(seller_id, product_id)` | `GET /quarantine-lots?productId=` |
 | `ix_lot_wh_status` | `(warehouse_id, status, created_at)` | `GET /ops/quarantine-lots?status=AWAITING_DECISION` (managers), scope filter |
 | `ix_lot_return_order` | `(return_order_id) WHERE return_order_id IS NOT NULL` | Return pick/ship lookups (also by `quarantineLotId` via PK) |
+| `ix_lot_location_open` | `(location_id) WHERE status IN ('AWAITING_DECISION','DISPOSAL_REQUESTED','RETURN_REQUESTED')` | `GET /internal/v1/locations/{locationId}/occupancy` (UC-INVENTORY-020) |
 
 ### 4.11 `quarantine_lot_reason` (owned, append-only)
 
@@ -599,7 +602,7 @@ Allocations are immutable once written; release and consumption change the `rese
 | `seller_id` | `uuid` | NOT NULL | | Owning seller. |
 | `reason_code` | `varchar(20)` | NOT NULL | | Shared rejection reason code (events.md): from inspection, or the adjustment's `damage_reason_code`. |
 | `quantity` | `integer` | NOT NULL | | Quantity with this reason (`> 0`). |
-| `note` | `varchar(1000)` | NULL | | Free text; required for `OTHER`. |
+| `note` | `varchar(1000)` | NULL | | Free text shown to the seller; required for `OTHER`. Inspection lots: the rejection note; adjustment lots: the adjustment's `seller_note` (max 500), never the staff-only adjustment `note`. |
 
 - **Checks:** `reason_code IN ('DAMAGED','DEFECTIVE','WRONG_ITEM','EXPIRED','MISSING_PARTS','NOT_LABELED','OTHER')`; `quantity > 0`; `reason_code <> 'OTHER' OR note IS NOT NULL` (API error `REJECTION_NOTE_REQUIRED`).
 - Index `ix_lot_reason_lot (lot_id)`.
@@ -630,7 +633,8 @@ Holds inspection photos (from `InboundShipmentInspected`) and damage photos of `
 | `quantity_delta` | `integer` | NOT NULL | | Signed change of sellable stock (= change of the seller's `onHand` total). |
 | `reason_code` | `varchar(24)` | NOT NULL | | `COUNT_CORRECTION`, `LOST`, `FOUND`, `DAMAGED`. |
 | `damage_reason_code` | `varchar(20)` | NULL | | `DAMAGED` only: shared rejection reason code (events.md); becomes the lot's reason. |
-| `note` | `varchar(1000)` | NULL | | Manager's note (staff only); required when `damage_reason_code = 'OTHER'`. |
+| `note` | `varchar(1000)` | NOT NULL | | Manager's note (**staff only**, never shown to sellers or put in `StockAdjusted`); required for every adjustment (phase-4 decisions PO-1, PO-4). |
+| `seller_note` | `varchar(500)` | NULL | | Optional note written for the seller: carried as `StockAdjusted.sellerNote` (notification) and, for `DAMAGED`, copied to the lot reason's `note`. Required when `damage_reason_code = 'OTHER'` (PO-1). |
 | `quarantine_lot_id` | `uuid` | NULL | | FK -> `quarantine_lot.id` for `DAMAGED`. |
 | `quarantine_location_id` | `uuid` | NULL | | `DAMAGED` only, optional: active `QUARANTINE` location in the same warehouse the goods were moved to; `NULL` = the lot stays at `location_id`. Damage photos: see 4.12. |
 | `adjusted_at` | `timestamptz` | NOT NULL | | Business time. |
@@ -641,10 +645,10 @@ Holds inspection photos (from `InboundShipmentInspected`) and damage photos of `
   - `reason_code IN ('COUNT_CORRECTION','LOST','FOUND','DAMAGED')`; `quantity_delta <> 0`;
   - `reason_code NOT IN ('LOST','DAMAGED') OR quantity_delta < 0`; `reason_code <> 'FOUND' OR quantity_delta > 0`;
   - `(reason_code = 'DAMAGED') = (quarantine_lot_id IS NOT NULL)`;
-  - `(reason_code = 'DAMAGED') = (damage_reason_code IS NOT NULL)` (API error `DAMAGE_REASON_REQUIRED`); `damage_reason_code IN ('DAMAGED','DEFECTIVE','WRONG_ITEM','EXPIRED','MISSING_PARTS','NOT_LABELED','OTHER')`; `damage_reason_code IS DISTINCT FROM 'OTHER' OR note IS NOT NULL`;
+  - `(reason_code = 'DAMAGED') = (damage_reason_code IS NOT NULL)` (API error `DAMAGE_REASON_REQUIRED`); `damage_reason_code IN ('DAMAGED','DEFECTIVE','WRONG_ITEM','EXPIRED','MISSING_PARTS','NOT_LABELED','OTHER')`; `damage_reason_code IS DISTINCT FROM 'OTHER' OR seller_note IS NOT NULL` (API error `REJECTION_NOTE_REQUIRED`); `length(btrim(note)) > 0`;
   - `reason_code = 'DAMAGED' OR quarantine_location_id IS NULL`;
   - `reason_code <> 'COUNT_CORRECTION' OR tracking_mode = 'QUANTITY'` (API error `COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED`).
-- Domain rules enforced in the transaction (under the product lock): a negative delta may only consume `available` stock (`RESERVED_STOCK_PROTECTED` if it would touch reserved stock, `NEGATIVE_STOCK_NOT_ALLOWED` if beyond `on_hand`); location must be an active `STORAGE` location in scope (`INVALID_LOCATION`). SERIALIZED: `LOST`/`DAMAGED` take `AVAILABLE` units by barcode, `FOUND` takes known `LOST` barcodes (`UNKNOWN_UNIT_BARCODE` otherwise).
+- Domain rules enforced in the transaction (under the product lock): a negative delta may only consume `available` stock (`RESERVED_STOCK_PROTECTED` if it would touch reserved stock, `NEGATIVE_STOCK_NOT_ALLOWED` if beyond `on_hand`); location must be an active `STORAGE` location in scope (`INVALID_LOCATION`). SERIALIZED: `LOST`/`DAMAGED` take `AVAILABLE` units by barcode, `FOUND` takes known `LOST` barcodes (`UNKNOWN_UNIT_BARCODE` otherwise) whose `inventory_unit.warehouse_id` equals the target location's warehouse (`UNIT_WAREHOUSE_MISMATCH` otherwise, phase-4 decision PO-7).
 
 | Index | Columns | Serves |
 |---|---|---|
@@ -898,6 +902,8 @@ stateDiagram-v2
 | `FulfillmentOrderPacked` | Units in `unitIds[]` `PICKED -> PACKED`. |
 | `FulfillmentOrderShipped` | STANDARD: units `PACKED -> SHIPPED`. RETURN_TO_SELLER: units `-> RETURNED_TO_SELLER`; lot -> `RETURNED` with carrier/tracking; `product_stock.quarantined -=`; movement `QUARANTINE_RETURNED`; outbox `QuarantineLotReturned` + audit `QUARANTINE_RETURNED`. |
 
+An event that finds an unexpected state (no `ACTIVE` reservation for a standard pick, lot not `RETURN_REQUESTED`, a unit not in the expected status for pack/ship) or an unknown enum value is a **non-retryable** error: the message goes to the dead-letter topic, is logged at `ERROR`, and nothing is changed (phase-4 decision TL-9).
+
 ---
 
 ## 7. References to other services' data (IDs only, no FKs)
@@ -929,13 +935,14 @@ stateDiagram-v2
 | `GET /stock-items` | `stock_item`, `location_summary` (code), `product_summary` (sku) |
 | `GET /ops/inventory-units`, `/{unitId}` | `inventory_unit`, `inventory_unit_history`, `location_summary` |
 | `GET /ops/quarantine-lots`, `/{lotId}` | `quarantine_lot` (+ reasons, attachments, units), `location_summary` |
-| `POST /ops/quarantine-lots/{lotId}/record-disposal` | `quarantine_lot`, `inventory_unit` (+ history), `product_stock`, `stock_movement`, `idempotency_record`, `outbox_event` (`QuarantineLotDisposed`, audit `QUARANTINE_DISPOSED`) |
+| `POST /ops/quarantine-lots/{lotId}/record-disposal` | `quarantine_lot` (+ optional `disposal_note`), `inventory_unit` (+ history), `product_stock`, `stock_movement`, `idempotency_record`, `outbox_event` (`QuarantineLotDisposed`, audit `QUARANTINE_DISPOSED`) |
 | `GET /stock-adjustments`, `/{id}` | `stock_adjustment`, `stock_adjustment_unit` |
 | `POST /stock-adjustments` | `location_summary` + `product_summary` (validation), sync attachment validation (`DAMAGED` photos, before the transaction); `stock_adjustment` (+ units, `damage_reason_code`, `quarantine_location_id`), `stock_item`, `product_stock`, `inventory_unit` (+ history), for `DAMAGED`: `quarantine_lot` (+ reason from `damage_reason_code`, + attachments); `stock_movement`, `low_stock_threshold`, `idempotency_record`, `outbox_event` (`StockAdjusted`, `QuarantineLotCreated`, `LowStock*`, audits `STOCK_ADJUSTED`, `QUARANTINE_LOT_CREATED`) |
 | `POST /internal/v1/availability-checks` | `stock_item`, `location_summary`, `warehouse_summary`, `product_stock`, `product_summary` (read-only) |
+| `GET /internal/v1/locations/{locationId}/occupancy` | `stock_item` (`on_hand > 0`), `inventory_unit` (`location_id`), `quarantine_lot` (open lots not yet picked for return), `location_summary` (scope check for forwarded staff tokens); read-only |
 | `InventoryReserved` / `InventoryReservationFailed` | `reservation`, `reservation_line`, `reservation_allocation(_unit)`, `reservation_attempt`, `outbox_event` |
 | `InventoryReservationReleased` | `reservation`, `outbox_event` |
-| `StockAdjusted` | `stock_adjustment` (+ `stock_adjustment_unit`, `damage_reason_code`), `quarantine_lot_attachment` (`attachmentIds`), `outbox_event` |
+| `StockAdjusted` | `stock_adjustment` (+ `stock_adjustment_unit`, `damage_reason_code`, `seller_note` as `sellerNote`; the staff `note` is not published), `quarantine_lot_attachment` (`attachmentIds`), `outbox_event` |
 | `LowStockDetected`, `LowStockResolved` | `low_stock_threshold`, `product_stock`, `product_summary` (sku), `outbox_event` |
 | `QuarantineDispositionDecided` `returnRecipient` | `name` <- `return_recipient_name`, `phone` <- `return_recipient_phone`, `email` <- `return_recipient_email`, `address.line1/line2/city/postalCode/region/country` <- `return_address_*` (only for `RETURN_TO_SELLER`; fulfillment uses it as the order recipient) |
 | `QuarantineLotCreated/DispositionDecided/LotDisposed/LotReturned` | `quarantine_lot` (`lot_number`, `source_adjustment_id`, decision, return fields), `quarantine_lot_reason`, `quarantine_lot_attachment`, `inventory_unit` (units + `quarantine_reason_code`), `location_summary` (`locationCode`), `outbox_event` |
@@ -961,6 +968,11 @@ All phase 3 questions of this model were answered and are reflected above and in
 | Missing `product_summary` in a handler | Retryable error, then dead-letter topic; backfill repairs | 1, 3.4 step 2 |
 | Inbox retention | 30 days | 4.18 |
 | Actors | `uuid`; system actions `NULL`; `system:inventory-service` only in events | 1 |
+| Adjustment notes (phase 4, PO-1/PO-4) | `note` required and staff-only; optional `seller_note` (max 500) is the only seller-visible text, also the lot reason note of `DAMAGED` lots | 3.6, 4.11, 4.13 |
+| `FOUND` serialized unit (phase 4, PO-7) | Only in the warehouse where it was written off (`UNIT_WAREHOUSE_MISMATCH`) | 4.13 |
+| Location occupancy (phase 4, PO-5) | Internal read-only query for warehouse-service before a location is deactivated | 4.3, 4.10, 8 |
+| Disposal note (phase 4, TL-20) | Optional staff-only `disposal_note` | 4.10 |
+| Unexpected state in consumers (phase 4, TL-9) | Non-retryable: dead-letter topic + `ERROR` log | 6 |
 
 Remaining modelling note (no decision needed): the lot status list has no "picked" state; `return_picked_at` marks that return goods left the location while the lot stays `RETURN_REQUESTED` (5.3).
 

@@ -346,7 +346,7 @@ Lock handler details:
 | `audit.AuditRecorded.v1` (`PRODUCT_CREATED/UPDATED/DEACTIVATED/REACTIVATED`) | `outbox_event` (topic `audit.events`) | `actorId` is the user `sub` of the transaction; `sellerId` = `product.seller_id`; no `warehouseId`. |
 | `audit.AuditRecorded.v1` (`TRACKING_MODE_RESTORED`) | `outbox_event` (topic `audit.events`) | `actorId = "system:catalog-service"`, `actorRoles = ["SYSTEM"]`; in `product`, `updated_by = NULL`. |
 | consume `inbound.InboundShipmentSubmitted.v1` | `processed_event`, `product` (lock or restore), `outbox_event` | |
-| `ProductSnapshot` fields | `product` | `productId`=`id`, `sellerId`, `sku`, `name`, `trackingMode`, `active`, `trackingModeLocked`, `weightGrams`, `lengthMm`, `widthMm`, `heightMm`, `version`. `description` and `barcode` are not in the snapshot (see M1). |
+| `ProductSnapshot` fields | `product` | `productId`=`id`, `sellerId`, `sku`, `name`, `barcode` (optional), `trackingMode`, `active`, `trackingModeLocked`, `weightGrams`, `lengthMm`, `widthMm`, `heightMm`, `version`. `description` is not in the snapshot (see M1). |
 
 ---
 
@@ -354,7 +354,7 @@ Lock handler details:
 
 | # | Finding | Proposal |
 |---|---|---|
-| M1 | The service definition says all four events carry "the full product snapshot", but `ProductSnapshot` in events.md has no `description` or `barcode`. | No current consumer needs them. If one does later (for example barcode-based receiving), add `barcode` as an optional field (an additive change). No table impact. |
+| M1 | The service definition says all four events carry "the full product snapshot", but `ProductSnapshot` in events.md has no `description`. | **Resolved (phase-4-decisions.md TL-8):** events.md is the contract; `ProductSnapshot` includes the optional `barcode`, and `description` is not included. No table impact. |
 | M2 | The service definition header still names one database role (`catalog` / `catalog_app`), but ADR-0018 decision 7 requires two (`catalog_owner` for Flyway, `catalog_app` for the app). | Cosmetic; this model uses both roles. Update the service header when it is next edited. |
 
 ---

@@ -7,7 +7,7 @@ Outputs of the design phases. Each phase builds on the **approved** output of th
 | 1. Architecture decisions | [`adr/`](adr/) | `architect` | Done (approved by product owner) |
 | 2. Service design | [`services/`](services/): [`README.md`](services/README.md) (service map), [`events.md`](services/events.md) (event catalog) | `service-designer` | Done (approved by product owner) |
 | 3. Data model | [`database/`](database/) | `db-designer` | Done (approved by product owner); conventions in ADR-0018 |
-| 4. Use cases | [`use-cases/`](use-cases/) | `planner` | Not started |
+| 4. Use cases | [`use-cases/`](use-cases/): [`README.md`](use-cases/README.md) (module index), [`phase-4-decisions.md`](use-cases/phase-4-decisions.md) | `planner` | Draft (PR open) |
 
 Additional documents (created in phase 1):
 - [`overview.md`](overview.md): system context diagram

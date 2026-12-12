@@ -28,5 +28,6 @@ On every development round the orchestrator:
 3. Hands each issue to the matching development agent (`backend-dev` / `frontend-dev`) in its own worktree and sets the row to `in-progress`.
 4. The agent runs the tests; if they fail or a product decision is unclear, no PR is opened, the row becomes `blocked` and the blocker is noted.
 5. On success the agent opens a draft PR; the row becomes `in-review`. `reviewer` and `qa` review the PR.
-6. When the product owner merges the PR, the row becomes `done` with the PR number in the note; issues it unblocks become `ready`.
-7. If an issue is already satisfied, the evidence is posted as an issue comment and no unnecessary code change is made.
+6. **Review loop:** if the review or QA has blocking (🔴) or not-met (❌) findings, the orchestrator starts the same development agent in review-response mode with the PR number and fix round `n` (starting at 1), then runs `reviewer` (and `qa` if code changed) again. After round 3, if blocking findings remain, the row becomes `blocked` and the open points are escalated to the product owner.
+7. When the product owner merges the PR, the row becomes `done` with the PR number in the note; issues it unblocks become `ready`.
+8. If an issue is already satisfied, the evidence is posted as an issue comment and no unnecessary code change is made.

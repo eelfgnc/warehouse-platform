@@ -1,0 +1,37 @@
+version: 2
+updates:
+  # One Maven entry per project, so upgrades are separate PRs per service (ADR-0003).
+  # The Spring Boot drift check in CI flags services that fall behind each other.
+  - package-ecosystem: maven
+    directories:
+      - "/services/*"
+      - "/gateway"
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: "/frontend"
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories:
+      - "/services/*"
+      - "/gateway"
+      - "/frontend"
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]

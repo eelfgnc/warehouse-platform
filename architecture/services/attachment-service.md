@@ -6,7 +6,7 @@ Stores and serves photos and PDFs for any workflow and owns their metadata (ADR-
 |---|---|
 | Base package | `com.wfp.attachment` |
 | Host port (IDE) | 8087 |
-| Database / role | `attachment` / `attachment_app` |
+| Database / roles | `attachment`; roles `attachment_owner` (migrations) and `attachment_app` (runtime) (ADR-0018) |
 | Object storage | One bucket per environment; key `<sellerId>/<attachmentId>` (ADR-0011) |
 | Public path prefix | `/api/v1/attachments` |
 
@@ -14,10 +14,15 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 
 ## Responsibilities
 
-- Accept uploads (multipart; JPEG, PNG, WebP, PDF; max 10 MB) through the gateway. Compute checksum and size, store bytes via the S3 API, and keep metadata.
-- Serve metadata and content with tenancy enforcement (proxied download, ADR-0011).
-- Validate attachment references for other services (exist, same seller, not deleted).
-- Track whether an attachment is **linked**: domain events that reference attachment IDs mark them linked. Unlinked uploads older than 24 hours are deleted by a cleanup job.
+- Accept uploads (multipart; JPEG, PNG, WebP, PDF; max 10 MiB, ADR-0018) through the gateway. Compute checksum and size, store bytes via the S3 API, and keep metadata.
+- Serve metadata and content with tenancy enforcement (proxied download, ADR-0011). Sellers see the uploader's **role** only, never a staff user ID.
+- Validate attachment references for other services (exist, same seller, not deleted). Each successful validation records `lastValidatedAt`.
+- Track whether an attachment is **linked**: domain events that reference attachment IDs mark them linked, with reference types `INBOUND_SHIPMENT`, `FULFILLMENT_ORDER` and `QUARANTINE_LOT`.
+- **Cleanup job** deletes unlinked attachments:
+  - **validated but unlinked**: after **7 days** (covers a slow event path);
+  - **never validated**: after **24 hours**.
+
+  Each deletion writes an `ATTACHMENT_DELETED` audit event with the system actor `system:attachment-service` (ADR-0018).
 
 ## Not responsible for
 
@@ -28,14 +33,14 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 
 | Aggregate | Description |
 |---|---|
-| Attachment | ID, owning seller, original file name, content type, size, checksum, uploader (`sub`), created at, linked flag (with first referencing resource type and ID). Never carries warehouse data. |
+| Attachment | ID (UUIDv7), owning seller, original file name, content type, size, checksum, uploader (`sub` and role), created at, last validated at, linked flag (with first referencing resource type and ID). Never carries warehouse data. |
 
 ## REST API
 
 | Method | Path | Description | Roles |
 |---|---|---|---|
-| POST | `/api/v1/attachments` | Upload one file (multipart). Sellers upload for themselves; staff must pass `sellerId` (the seller whose shipment or order the photo belongs to) | Seller, Worker, Manager, Admin |
-| GET | `/api/v1/attachments/{attachmentId}` | Metadata | Seller (own), Worker, Manager, Admin |
+| POST | `/api/v1/attachments` | Upload one file (multipart). Sellers upload for themselves; staff must pass `sellerId` (the seller whose shipment, order or stock the photo belongs to). `Idempotency-Key` accepted (not required) | Seller, Worker, Manager, Admin |
+| GET | `/api/v1/attachments/{attachmentId}` | Metadata. Seller callers get the uploader role only; staff also get the uploader user ID | Seller (own), Worker, Manager, Admin |
 | GET | `/api/v1/attachments/{attachmentId}/content` | Download bytes (`Content-Type` and `Content-Disposition` set) | Seller (own), Worker, Manager, Admin |
 | DELETE | `/api/v1/attachments/{attachmentId}` | Delete an **unlinked** attachment (`409` if linked) | Uploader, Admin |
 
@@ -45,7 +50,7 @@ Attachments have no warehouse dimension, so staff can read any attachment by ID;
 
 | Method | Path | Description | Caller |
 |---|---|---|---|
-| POST | `/internal/v1/attachment-validations` | Body: `sellerId`, attachment IDs. Returns which are valid (exist, same seller, not deleted) | inbound, fulfillment (user token forwarded) |
+| POST | `/internal/v1/attachment-validations` | Body: `sellerId`, attachment IDs. Returns which are valid (exist, same seller, not deleted); records `lastValidatedAt` | inbound, fulfillment, inventory (user token forwarded) |
 
 ## Events
 
@@ -55,22 +60,23 @@ Consumed:
 
 | Event | From | Reaction |
 |---|---|---|
-| `InboundShipmentInspected` | inbound | Mark referenced attachment IDs linked |
-| `FulfillmentOrderPacked` | fulfillment | Mark referenced attachment IDs linked |
+| `InboundShipmentInspected` | inbound | Mark referenced attachment IDs linked (`INBOUND_SHIPMENT`) |
+| `FulfillmentOrderPacked` | fulfillment | Mark referenced attachment IDs linked (`FULFILLMENT_ORDER`) |
+| `QuarantineLotCreated` | inventory | Mark referenced attachment IDs linked (`QUARANTINE_LOT`; damage photos of `DAMAGED` adjustments) |
 
 ## Dependencies
 
 | Type | Target | Purpose |
 |---|---|---|
 | Sync outgoing | MinIO via S3 API | Store/read/delete bytes |
-| Sync incoming | inbound, fulfillment | Validation |
-| Async | inbound, fulfillment | Linking |
+| Sync incoming | inbound, fulfillment, inventory | Validation |
+| Async | inbound, fulfillment, inventory | Linking |
 
 Read models: none.
 
 ## Critical actions (audit)
 
-`ATTACHMENT_UPLOADED`, `ATTACHMENT_DELETED`.
+`ATTACHMENT_UPLOADED`, `ATTACHMENT_DELETED` (by user, or by the cleanup job with actor `system:attachment-service`).
 
 ## Domain error codes
 

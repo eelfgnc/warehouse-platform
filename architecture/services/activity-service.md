@@ -6,7 +6,7 @@ Records the platform-wide **audit log** (ADR-0015) and delivers **in-app notific
 |---|---|
 | Base package | `com.wfp.activity` |
 | Host port (IDE) | 8088 |
-| Database / role | `activity` / `activity_app` |
+| Database / roles | `activity`; roles `activity_owner` (migrations) and `activity_app` (runtime) (ADR-0018) |
 | Public path prefixes | `/api/v1/audit-entries` (seller view), `/api/v1/ops/audit-entries` (staff view), `/api/v1/notifications` |
 
 Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANAGER`, Admin = `ADMIN`.
@@ -17,10 +17,26 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 - **Audit queries:**
   - Admins see everything.
   - Managers see entries of their warehouses plus entries without a warehouse (ADR-0015 + ADR-0017 A4).
-  - Sellers see entries of their own data in a **seller view**: action, resource type and ID, time, actor **role only**. No actor ID or name, no `details`, no warehouse data (product owner decision + ADR-0017 C).
+  - Sellers see entries of their own data in a **seller view**, restricted to the **seller-visible allowlist** below. The view shows action, resource type and ID, time, and actor **role only**. No actor ID or name, no `details`, no warehouse data (product owner decision + ADR-0017 C).
   - Workers have no audit access.
 - **Notifications:** turn selected domain events into in-app notifications for an audience: a user (`sub`), a seller (all users of `sellerId`), all users with a role, or a role within a warehouse. Each user can list notifications, see the unread count and mark them read.
 - Notifications addressed to sellers never contain warehouse or location data.
+- **Retention:** notifications, their read marks and finished reminders are **purged after 90 days** by a daily job. Audit entries are kept indefinitely.
+
+### Seller-visible audit actions (allowlist)
+
+The allowlist is held in configuration (changeable without code changes). Entries whose action is not on it are never shown to sellers. Initial list:
+
+| Producer | Actions |
+|---|---|
+| seller | `SELLER_PROFILE_UPDATED` |
+| catalog | `PRODUCT_CREATED`, `PRODUCT_UPDATED`, `PRODUCT_DEACTIVATED`, `PRODUCT_REACTIVATED`, `TRACKING_MODE_RESTORED` |
+| inbound | `INBOUND_SHIPMENT_SUBMITTED`, `INBOUND_SHIPMENT_CANCELLED`, `INBOUND_RECEIPT_RECORDED`, `INSPECTION_COMPLETED`, `PUT_AWAY_RECORDED` |
+| inventory | `STOCK_ADJUSTED`, `QUARANTINE_LOT_CREATED`, `QUARANTINE_DECISION_MADE`, `QUARANTINE_DISPOSED`, `QUARANTINE_RETURNED`, `LOW_STOCK_THRESHOLD_CHANGED` |
+| fulfillment | `FULFILLMENT_ORDER_CREATED`, `FULFILLMENT_ORDER_CANCELLED`, `FULFILLMENT_ORDER_PUT_ON_HOLD`, `RESERVATION_RETRIED`, `ORDER_PICKED`, `ORDER_PACKED`, `ORDER_SHIPPED`, `RETURN_TO_SELLER_ORDER_CREATED` |
+| attachment | `ATTACHMENT_UPLOADED`, `ATTACHMENT_DELETED` |
+
+Not seller-visible (examples): `INVENTORY_RESERVED`, `RESERVATION_FAILED`, `RESERVATION_RELEASED`, `TASK_REASSIGNED`, all warehouse, location, staff and absence actions, `SELLER_APPLICATION_*`, `SELLER_PROVISIONING_FAILED`. System actors appear to sellers as role `SYSTEM`.
 
 ## Not responsible for
 
@@ -33,13 +49,14 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 | Aggregate | Description |
 |---|---|
 | Audit entry | Immutable copy of one `AuditRecorded` event: actor ID and roles, seller ID, warehouse ID (optional), action, resource type and ID, occurred at, trace ID, details. |
-| Notification | Audience, type, title, short text, link target (resource type + ID), created at, and per-user read state. |
+| Notification | Audience, type, title, short text, link target (resource type + ID), created at, and per-user read state. Purged after 90 days. |
+| Scheduled reminder | A pending reminder (v1: quarantine lot awaiting decision, due 14 days after creation), cancelled or finished. Purged 90 days after finishing. |
 
 ## REST API
 
 | Method | Path | Description | Roles |
 |---|---|---|---|
-| GET | `/api/v1/audit-entries` | Seller view of entries with the caller's `sellerId`. Filters `resourceType`, `resourceId`, `action`, `occurredFrom/To` | Seller |
+| GET | `/api/v1/audit-entries` | Seller view of allowlisted entries with the caller's `sellerId`. Filters `resourceType`, `resourceId`, `action`, `occurredFrom/To` | Seller |
 | GET | `/api/v1/ops/audit-entries` | Full entries. Filters `actorId`, `sellerId`, `warehouseId`, `resourceType`, `resourceId`, `action`, `occurredFrom/To` | Manager (scoped), Admin |
 | GET | `/api/v1/ops/audit-entries/{entryId}` | One entry with details | Manager (scoped), Admin |
 | GET | `/api/v1/notifications` | Caller's notifications (resolved from token: `sub`, `seller_id`, `roles`, `warehouse_ids`). Filter `read` | All roles |
@@ -61,14 +78,15 @@ Consumed: `audit.events` (all producers) and the following, for notifications:
 | `SellerApplicationApproved` / `SellerApplicationRejected` | seller | The applicant user |
 | `InboundShipmentReceived` (with differences) | inbound | Seller: counted quantities differ from announced |
 | `InboundShipmentCompleted` | inbound | Seller: stock available |
-| `QuarantineLotCreated` | inventory | Seller: "Decision needed for rejected items" |
+| `QuarantineLotCreated` | inventory | Seller: "Decision needed" (rejected at inspection or found damaged); schedules the 14-day reminder |
 | `QuarantineLotDisposed` | inventory | Seller |
 | `LowStockDetected` | inventory | Seller |
 | `StockAdjusted` | inventory | Seller: product total changed, with reason (no warehouse or location) |
 | `QuarantineDispositionDecided` | inventory | No notification; cancels the pending 14-day reminder of the lot |
 | `FulfillmentOrderPutOnHold` | fulfillment | Seller |
 | `FulfillmentOrderShipped` | fulfillment | Seller, with carrier and tracking number (also for return-to-seller orders) |
-| `TaskAssigned` | warehouse | The assignee |
+| `TaskCreated` (assignee set) | warehouse | The assignee |
+| `TaskAssigned` | warehouse | The new assignee |
 | `TaskCreated` (unassigned) / `TaskUnassigned` | warehouse | Managers of the task's warehouse: "Task without worker" |
 
 **Quarantine reminder:** when a `QuarantineLotCreated` is processed, a reminder is scheduled. If no `QuarantineDispositionDecided` for that lot arrives within **14 days**, the seller receives a "Decision still needed" notification (once). There is no other automatic action; managers see undecided lots in `GET /api/v1/ops/quarantine-lots?status=AWAITING_DECISION` (inventory-service).
@@ -88,4 +106,5 @@ None beyond the generic codes.
 
 ## Notes
 
-- `audit.AuditRecorded.v1` gets an optional `warehouseId` field (additive, see [`events.md`](events.md)), needed for warehouse-scoped manager queries (ADR-0017 A4).
+- `audit.AuditRecorded.v1` carries an optional `warehouseId` field (additive, see [`events.md`](events.md)), needed for warehouse-scoped manager queries (ADR-0017 A4).
+- System actors (`system:<service>`, role `SYSTEM`) follow ADR-0018.

@@ -6,7 +6,7 @@ Onboards sellers (application, admin approval or rejection, reapplication) and k
 |---|---|
 | Base package | `com.wfp.seller` |
 | Host port (IDE) | 8081 |
-| Database / role | `seller` / `seller_app` (ADR-0007) |
+| Database / roles | `seller`; roles `seller_owner` (migrations) and `seller_app` (runtime) (ADR-0007, ADR-0018) |
 | Keycloak client | `seller-service` (confidential, client credentials). It may only map the realm role `SELLER` and set the attribute `seller_id` (ADR-0017 B1) |
 | Public path prefixes | `/api/v1/seller-applications`, `/api/v1/sellers` |
 
@@ -14,7 +14,9 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 
 ## Responsibilities
 
-- Accept seller applications from self-registered, role-less users (company name, contact name, phone, country, address, optional tax number).
+- Accept seller applications from self-registered, role-less users: company name, contact name, phone, address, optional tax number.
+  - "Country" is the address country (a single value).
+  - The applicant's e-mail is taken as a snapshot from the token's `email` claim (`applicantEmail`) and shown to the Admin when reviewing.
 - Let Admins list, approve and reject applications (rejection with a reason). Rejected applicants may submit a new application.
 - On approval: create the **Seller** (new `sellerId`) and provision the Keycloak user. Provisioning sets the `seller_id` attribute and grants `SELLER`, following ADR-0017 B2b: record first, then a desired-state sync job in the same transaction, pushed with retries. Expose the provisioning status.
 - Keep the seller profile (contact data, address) and let the seller update it.
@@ -31,8 +33,8 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 
 | Aggregate | Description |
 |---|---|
-| Seller application | One application by one Keycloak user (`sub`). Holds the submitted company data and status `PENDING`, `APPROVED` or `REJECTED` (with reason, decider, time). A user may have several applications over time; at most one is `PENDING`, and none may be submitted after one was `APPROVED`. |
-| Seller | The approved seller company: `sellerId`, profile (company, contact, phone, country, address, tax number), linked Keycloak user ID, Keycloak provisioning status (`PENDING`, `SYNCED`, `FAILED` with retry). |
+| Seller application | One application by one Keycloak user (`sub`). Holds the submitted company data, the `applicantEmail` snapshot and status `PENDING`, `APPROVED` or `REJECTED` (with reason, decider, time). A user may have several applications over time; at most one is `PENDING`, and none may be submitted after one was `APPROVED`. |
+| Seller | The approved seller company: `sellerId`, profile (company, contact, phone, address incl. country, tax number), linked Keycloak user ID, Keycloak provisioning status (`PENDING`, `SYNCED`, `FAILED` with retry). Sellers have no lifecycle status in v1 (no suspension). |
 
 ## REST API
 
@@ -41,15 +43,15 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 | POST | `/api/v1/seller-applications` | Submit an application. The applicant ID comes from the token's `sub`. `409` if one is pending or the user is already a seller | Applicant (authenticated, no role) |
 | GET | `/api/v1/seller-applications/me` | The caller's latest application and its status (drives the "pending / rejected" page) | Applicant |
 | GET | `/api/v1/seller-applications` | List applications, filter `status`, `q`, `submittedFrom/To` | Admin |
-| GET | `/api/v1/seller-applications/{applicationId}` | Application details | Admin |
+| GET | `/api/v1/seller-applications/{applicationId}` | Application details incl. `applicantEmail` | Admin |
 | POST | `/api/v1/seller-applications/{applicationId}/approve` | Approve: creates the Seller and queues the Keycloak sync | Admin |
 | POST | `/api/v1/seller-applications/{applicationId}/reject` | Reject with a reason; the account stays enabled and role-less | Admin |
-| GET | `/api/v1/sellers` | List sellers (name, country, status), filter `q` | Admin, Manager, Worker |
+| GET | `/api/v1/sellers` | List sellers (name, country, provisioning status), filter `q`, `provisioningStatus` | Admin, Manager, Worker |
 | GET | `/api/v1/sellers/{sellerId}` | Seller profile | Admin, Manager, Worker |
 | GET | `/api/v1/sellers/me` | Own profile | Seller |
 | PUT | `/api/v1/sellers/me` | Update own profile (contact, phone, address, tax number). Company name changes are Admin-only | Seller |
 | PUT | `/api/v1/sellers/{sellerId}` | Update a seller profile | Admin |
-| POST | `/api/v1/sellers/{sellerId}/retry-provisioning` | Re-run a failed Keycloak sync immediately | Admin |
+| POST | `/api/v1/sellers/{sellerId}/retry-provisioning` | Re-run the Keycloak sync immediately. Allowed in any provisioning status; idempotent (pushes the full desired state) | Admin |
 
 The seller schemas contain no warehouse data (ADR-0017 C). The endpoint that accepts role-less tokens (`/seller-applications` POST and `/me`) is the only role-less endpoint in the system. All other endpoints require a role.
 

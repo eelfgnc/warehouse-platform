@@ -20,8 +20,26 @@ Contracts of all Kafka events (ADR-0005, ADR-0006). Each event is owned by its p
 - **Personal data:** recipient data appears only in `QuarantineDispositionDecided` (the seller's own return address). Order events carry the recipient country only.
 - Common value objects:
   - `Address` = `line1`, `line2`, `city`, `postalCode`, `region`, `country` (ISO 3166-1 alpha-2).
-  - `ProductSnapshot` = `productId`, `sellerId`, `sku`, `name`, `trackingMode`, `active`, `trackingModeLocked`, `weightGrams`, `lengthMm`, `widthMm`, `heightMm`, `version`.
+  - `ProductSnapshot` (the product fields consumers need, not the full product; e.g. no `description`) = `productId`, `sellerId`, `sku`, `name`, `barcode` (optional), `trackingMode`, `active`, `trackingModeLocked`, `weightGrams`, `lengthMm`, `widthMm`, `heightMm`, `version`.
   - `Unit` = `unitId`, `barcode`, `manufacturerSerial` (optional).
+- **IDs, numbers and actors (ADR-0018):**
+  - All IDs are UUIDv7.
+  - Business numbers use the prefixes `IN-` (inbound shipment), `FO-` (fulfillment order), `RS-` (return-to-seller order), `QL-` (quarantine lot) and `IU` (inventory unit barcode).
+  - Actions without a human actor use the actor `system:<service>` with role `SYSTEM`. All `...ByUserId` fields carry this value for system actions.
+
+### Rejection reason codes (single definition)
+
+Used by inbound-service (inspection rejections), inventory-service (quarantine lots, `DAMAGED` adjustments) and their events:
+
+| Code | Meaning |
+|---|---|
+| `DAMAGED` | Physically damaged |
+| `DEFECTIVE` | Does not work / manufacturing defect |
+| `WRONG_ITEM` | Not the announced product |
+| `EXPIRED` | Past its expiry date |
+| `MISSING_PARTS` | Incomplete |
+| `NOT_LABELED` | Missing or unreadable labels |
+| `OTHER` | Anything else; a `note` is **required** |
 
 ## Overview
 
@@ -40,7 +58,7 @@ Contracts of all Kafka events (ADR-0005, ADR-0006). Each event is owned by its p
 | `warehouse.LocationCreated.v1` | `warehouse.location.events` | warehouse | inbound, inventory |
 | `warehouse.LocationUpdated.v1` | `warehouse.location.events` | warehouse | inbound, inventory |
 | `warehouse.LocationDeactivated.v1` | `warehouse.location.events` | warehouse | inbound, inventory |
-| `warehouse.TaskCreated.v1` | `warehouse.task.events` | warehouse | activity |
+| `warehouse.TaskCreated.v1` | `warehouse.task.events` | warehouse | activity (assignee if set, managers if `UNASSIGNED`) |
 | `warehouse.TaskAssigned.v1` | `warehouse.task.events` | warehouse | activity |
 | `warehouse.TaskUnassigned.v1` | `warehouse.task.events` | warehouse | activity |
 | `warehouse.TaskStarted.v1` | `warehouse.task.events` | warehouse | fulfillment |
@@ -58,7 +76,7 @@ Contracts of all Kafka events (ADR-0005, ADR-0006). Each event is owned by its p
 | `inventory.StockAdjusted.v1` | `inventory.stock.events` | inventory | activity |
 | `inventory.LowStockDetected.v1` | `inventory.stock.events` | inventory | activity |
 | `inventory.LowStockResolved.v1` | `inventory.stock.events` | inventory | none in v1 |
-| `inventory.QuarantineLotCreated.v1` | `inventory.quarantine-lot.events` | inventory | activity |
+| `inventory.QuarantineLotCreated.v1` | `inventory.quarantine-lot.events` | inventory | activity, attachment |
 | `inventory.QuarantineDispositionDecided.v1` | `inventory.quarantine-lot.events` | inventory | warehouse, fulfillment, activity |
 | `inventory.QuarantineLotDisposed.v1` | `inventory.quarantine-lot.events` | inventory | warehouse, activity |
 | `inventory.QuarantineLotReturned.v1` | `inventory.quarantine-lot.events` | inventory | none in v1 |
@@ -116,7 +134,7 @@ Consumers keep the latest snapshot by `version`, ignoring older ones.
 | Type | When | Payload |
 |---|---|---|
 | `warehouse.WarehouseCreated.v1` | Created | `warehouseId`, `code`, `name`, `address` (`Address`), `timeZone`, `defaultForInbound`, `active`, `version`, `occurredAt` |
-| `warehouse.WarehouseUpdated.v1` | Any change incl. default-for-inbound flag | same snapshot |
+| `warehouse.WarehouseUpdated.v1` | Any change incl. default-for-inbound flag and reactivation | same snapshot |
 | `warehouse.WarehouseDeactivated.v1` | Deactivated | same snapshot (`active=false`) |
 
 When the default-for-inbound flag moves, two `WarehouseUpdated` events are published (old and new default) in the same transaction.
@@ -126,7 +144,7 @@ When the default-for-inbound flag moves, two `WarehouseUpdated` events are publi
 | Type | When | Payload |
 |---|---|---|
 | `warehouse.LocationCreated.v1` | Created | `locationId`, `warehouseId`, `code`, `type` (`RECEIVING`, `STORAGE`, `QUARANTINE`, `PACKING`, `SHIPPING`), `active`, `version`, `occurredAt` |
-| `warehouse.LocationUpdated.v1` | Code/type changed | same snapshot |
+| `warehouse.LocationUpdated.v1` | Code/type changed or reactivated | same snapshot |
 | `warehouse.LocationDeactivated.v1` | Deactivated | same snapshot (`active=false`) |
 
 ### Tasks: topic `warehouse.task.events`, key `taskId`, `sellerid` set
@@ -139,7 +157,7 @@ Common task fields:
 | Type | When | Additional payload |
 |---|---|---|
 | `warehouse.TaskCreated.v1` | Task created from a domain event (already includes the automatic assignment if a worker was found; otherwise `status=UNASSIGNED`) | `createdAt` |
-| `warehouse.TaskAssigned.v1` | Assignment changed after creation (manual, start-of-day, absence, deactivation) | `previousAssigneeUserId`, `assignedByUserId` (absent for system), `reason` (`MANUAL`, `START_OF_DAY`, `ABSENCE`, `ASSIGNEE_DEACTIVATED`, `MEMBERSHIP_CHANGED`), `assignedAt` |
+| `warehouse.TaskAssigned.v1` | Assignment changed after creation: manual, start-of-day, absence, deactivation, or a retry of an `UNASSIGNED` task after reactivation, membership added or absence removed | `previousAssigneeUserId` (optional), `assignedByUserId` (`system:warehouse-service` for automatic), `reason` (`MANUAL`, `START_OF_DAY`, `ABSENCE`, `ASSIGNEE_DEACTIVATED`, `MEMBERSHIP_CHANGED`, `WORKER_AVAILABLE`), `assignedAt`. `status` stays `IN_PROGRESS` when a started task is reassigned manually |
 | `warehouse.TaskUnassigned.v1` | Task lost its assignee and no worker is available | `previousAssigneeUserId`, `reason` (`NO_AVAILABLE_WORKER`), `occurredAt` |
 | `warehouse.TaskStarted.v1` | Assignee starts the task | `startedByUserId`, `startedAt` |
 | `warehouse.TaskCompleted.v1` | Result event received | `completedByUserId` (from the result event), `completedAt` |
@@ -161,7 +179,8 @@ Topic `inbound.inbound-shipment.events`, key `shipmentId`, `sellerid` set. Commo
 
 ### `inbound.InboundShipmentReceived.v1`
 - **When:** receipt recorded.
-- **Payload:** common fields, `lines[]` (`lineId`, `productId`, `sku`, `expectedQuantity`, `receivedQuantity`), `hasDiscrepancy`, `packagesReceived`, `receivedByUserId`, `receivedAt`.
+- **Payload:** common fields, `lines[]` (`lineId`, `productId`, `sku`, `expectedQuantity`, `receivedQuantity`), `hasDiscrepancy`, `packagesReceivedCount`, `packageFlags[]` (`packageId`, `flags[]`, e.g. `NOT_ARRIVED`, `DAMAGED_PACKAGING`; optional), `receivedByUserId`, `receivedAt`.
+- **Note:** `hasDiscrepancy` is true only if a line's received quantity differs from the expected quantity. Package count and package flags are informational.
 
 ### `inbound.InboundShipmentInspected.v1`
 - **When:** inspection recorded.
@@ -170,8 +189,8 @@ Topic `inbound.inbound-shipment.events`, key `shipmentId`, `sellerid` set. Commo
   - `lines[]`, each with:
     - `lineId`, `productId`, `sku`, `trackingMode`;
     - `acceptedQuantity`, `rejectedQuantity`;
-    - `acceptedUnits[]` (`Unit`), `rejectedUnits[]` (`Unit`);
-    - `rejections[]` (`reasonCode`, `quantity`, `note`);
+    - `acceptedUnits[]` (`Unit`), `rejectedUnits[]` (`Unit` + optional `reasonCode`);
+    - `rejections[]` (`reasonCode`, `quantity`, `note`; codes from [Rejection reason codes](#rejection-reason-codes-single-definition), `note` required for `OTHER`);
     - `attachmentIds[]`;
   - `quarantineLocationId` (if anything was rejected), `inspectedByUserId`, `inspectedAt`.
 - **Note:** units are present only for SERIALIZED products; their `unitId` and `barcode` are generated here and adopted by inventory.
@@ -182,7 +201,7 @@ Topic `inbound.inbound-shipment.events`, key `shipmentId`, `sellerid` set. Commo
 
 ### `inbound.InboundShipmentCompleted.v1`
 - **When:** all accepted items are put away, or the inspection accepted nothing.
-- **Payload:** common fields, `lines[]` (`productId`, `sku`, `expectedQuantity`, `receivedQuantity`, `acceptedQuantity`, `rejectedQuantity`, `putAwayQuantity`), `completedAt`.
+- **Payload:** common fields, `lines[]` (`productId`, `sku`, `expectedQuantity`, `receivedQuantity`, `acceptedQuantity`, `rejectedQuantity`, `putAwayQuantity`), `completedByUserId` (optional: actor of the last put away; absent if the inspection accepted nothing), `completedAt`.
 
 ---
 
@@ -207,10 +226,15 @@ Topic `inbound.inbound-shipment.events`, key `shipmentId`, `sellerid` set. Commo
 
 ### `inventory.StockAdjusted.v1`
 - **When:** a manager records an adjustment.
-- **Payload:** `adjustmentId`, `sellerId`, `productId`, `sku`, `warehouseId`, `locationId`, `quantityDelta`, `units[]` (`Unit`), `reasonCode` (`COUNT_CORRECTION`, `LOST`, `FOUND`, `DAMAGED`), `note`, `quarantineLotId` (if `DAMAGED`), `adjustedByUserId`, `adjustedAt`.
+- **Payload:**
+  - `adjustmentId`, `sellerId`, `productId`, `sku`, `warehouseId`, `locationId`, `quantityDelta`, `units[]` (`Unit`);
+  - `reasonCode` (`COUNT_CORRECTION`, `LOST`, `FOUND`, `DAMAGED`) and, for `DAMAGED`, a `damageReasonCode` from the rejection reason codes;
+  - `note`, `attachmentIds[]` (`DAMAGED` only), `quarantineLotId` (`DAMAGED` only);
+  - `adjustedByUserId`, `adjustedAt`.
+- **Note:** `COUNT_CORRECTION` is used for QUANTITY products only. SERIALIZED products use `LOST`/`FOUND` with barcodes.
 
 ### `inventory.LowStockDetected.v1`
-- **When:** the seller's total available stock of a product falls below its threshold (crossing only).
+- **When:** the seller's total available stock of a product falls below its threshold (crossing only). Setting or raising a threshold above the current total also fires it immediately.
 - **Payload:** `sellerId`, `productId`, `sku`, `totalAvailable`, `threshold`, `detectedAt`. No warehouse data.
 
 ### `inventory.LowStockResolved.v1`
@@ -220,17 +244,18 @@ Topic `inbound.inbound-shipment.events`, key `shipmentId`, `sellerid` set. Commo
 ### Quarantine lots: topic `inventory.quarantine-lot.events`, key `lotId`, `sellerid` set
 
 Common lot fields:
-- `lotId`, `sellerId`, `warehouseId`, `locationId`, `locationCode`;
-- `productId`, `sku`, `trackingMode`, `quantity`, `units[]` (`Unit`);
-- `sourceType` (`INSPECTION`, `ADJUSTMENT`), `sourceShipmentId`, `sourceShipmentNumber` (inspection only).
+- `lotId`, `lotNumber` (`QL-`), `sellerId`, `warehouseId`, `locationId`, `locationCode`;
+- `productId`, `sku`, `trackingMode`, `quantity`, `units[]` (`Unit` + optional `reasonCode`);
+- `sourceType` (`INSPECTION`, `ADJUSTMENT`), `sourceShipmentId` and `sourceShipmentNumber` (inspection only), `sourceAdjustmentId` (adjustment only).
 
 ### `inventory.QuarantineLotCreated.v1`
 - **When:** a lot is created from rejected inspection items or a `DAMAGED` adjustment.
-- **Payload:** common fields, `reasons[]` (`reasonCode`, `quantity`, `note`), `attachmentIds[]`, `createdAt`.
+- **Payload:** common fields, `reasons[]` (`reasonCode` from the rejection reason codes, `quantity`, `note`), `attachmentIds[]`, `createdAt`.
+- **Consumers:** activity (seller notification and 14-day reminder) and attachment (links `attachmentIds` with reference type `QUARANTINE_LOT`; relevant for `DAMAGED` adjustment photos).
 
 ### `inventory.QuarantineDispositionDecided.v1`
 - **When:** the seller decides.
-- **Payload:** common fields, `decision` (`DISPOSE`, `RETURN_TO_SELLER`), `returnRecipient` (`name`, `phone`, `email`, `address` (`Address`); only for `RETURN_TO_SELLER`), `decidedByUserId`, `decidedAt`.
+- **Payload:** common fields, `decision` (`DISPOSE`, `RETURN_TO_SELLER`), `returnRecipient` (only for `RETURN_TO_SELLER`; all fields **required**: `name`, `phone`, `email`, `address` (`Address`), matching the mandatory recipient fields of fulfillment orders), `decidedByUserId`, `decidedAt`.
 
 ### `inventory.QuarantineLotDisposed.v1`
 - **When:** staff record the disposal.
@@ -275,7 +300,7 @@ Topic `fulfillment.fulfillment-order.events`, key `orderId`, `sellerid` set. Com
 - **Payload:** common fields, `carrier`, `trackingNumber`, `unitIds[]`, `lines[]` (`productId`, `quantity`), `shippedByUserId`, `shippedAt`.
 
 ### `fulfillment.FulfillmentOrderCancelled.v1`
-- **When:** cancelled by the seller (before picking starts) or by a manager/admin (before picked).
+- **When:** a standard order is cancelled by the seller (before picking starts) or by a manager/admin (before picked). Return-to-seller (`RS-`) orders are never cancelled.
 - **Payload:** common fields, `previousStatus`, `reason`, `cancelledByUserId`, `cancelledAt`.
 
 ---
@@ -288,4 +313,5 @@ Topic `audit.events` (multi-producer by ADR-0015), key = `resourceId`.
 - **When:** a critical action listed in a service file is committed. The event is written to the outbox in the same transaction.
 - **Payload (ADR-0015):** `actorId`, `actorRoles`, `sellerId` (if seller-owned data), `action`, `resourceType`, `resourceId`, `occurredAt`, `traceId`, `details` (small object, no secrets, no unnecessary personal data).
 - **Addition agreed in phase 2:** optional `warehouseId`. Producers set it whenever the resource belongs to a warehouse; it is required for warehouse-scoped manager queries (ADR-0017 A4). It is additive and compatible within `v1` (ADR-0006).
-- **System actions** (e.g. reservations, automatic task assignment) use the producing service's client ID as `actorId` and the role `SYSTEM`.
+- **System actions** (e.g. reservations, automatic task assignment, attachment cleanup, tracking-mode restore) use `actorId` = `system:<service>` and `actorRoles` = `["SYSTEM"]` (ADR-0018).
+- **Seller visibility:** activity-service shows sellers only entries whose `action` is on its seller-visible allowlist (see `activity-service.md`). Producers do not need to mark entries.

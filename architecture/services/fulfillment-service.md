@@ -6,25 +6,37 @@ Runs outbound orders: **standard fulfillment orders** created by sellers after a
 |---|---|
 | Base package | `com.wfp.fulfillment` |
 | Host port (IDE) | 8086 |
-| Database / role | `fulfillment` / `fulfillment_app` |
+| Database / roles | `fulfillment`; roles `fulfillment_owner` (migrations) and `fulfillment_app` (runtime) (ADR-0018) |
 | Public path prefixes | `/api/v1/fulfillment-orders` (seller view), `/api/v1/ops/fulfillment-orders` (staff view) |
 
-Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANAGER`, Admin = `ADMIN`. Staff only see orders whose warehouse is in their `warehouse_ids`. Orders that have no warehouse yet (`AWAITING_RESERVATION`, `ON_HOLD`) are visible to the seller and Admins only.
+Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANAGER`, Admin = `ADMIN`. Staff only see orders whose warehouse is in their `warehouse_ids`. Orders that have no warehouse yet (`AWAITING_RESERVATION`, `ON_HOLD`) are visible to the seller and Admins only; in `/ops` lists they appear for `ADMIN` only.
 
 ## Responsibilities
 
-- Seller creates an order: recipient (name, phone, e-mail, address), lines (product + quantity), optional marketplace reference and sales channel. **No warehouse in the request.** A synchronous read-only pre-check against inventory refuses the order immediately (`422 INSUFFICIENT_STOCK`) if no single warehouse can ship it.
+- **Seller creates an order** (business number prefix `FO-`, ADR-0018). **No warehouse in the request.**
+  - Recipient: name, address, and **both phone and e-mail required**.
+  - Lines: product + quantity, **one line per product**.
+  - Optional marketplace reference: duplicates across orders are allowed.
+  - Optional sales channel: **free text**, max 100 characters.
+  - A synchronous read-only pre-check against inventory refuses the order immediately (`422 INSUFFICIENT_STOCK`) if no single warehouse can ship it.
 - Order lifecycle:
   - `AWAITING_RESERVATION` -> `READY_FOR_PICKING` (inventory reserved and chose the warehouse) or `ON_HOLD` (reservation failed in a race);
+  - a retry moves `ON_HOLD` -> `AWAITING_RESERVATION`;
   - then `PICKING` (picking task started) -> `PICKED` -> `PACKED` -> `SHIPPED`;
   - `CANCELLED` at any point allowed by the cancellation rules below.
 - One order = one warehouse, one parcel, one carrier + tracking number (v1). No partial shipments.
 - **Cancellation:**
   - The seller may cancel a standard order until picking has started (`AWAITING_RESERVATION`, `ON_HOLD`, `READY_FOR_PICKING`).
-  - Managers and Admins may cancel until the order is picked; this also covers short picks, since partial picks are not supported in v1.
+  - Managers and Admins may cancel a standard order until it is picked; this also covers short picks, since partial picks are not supported in v1.
+  - Return-to-seller orders **cannot be cancelled by anyone** (the seller's decision is final).
 - **Retry** of an `ON_HOLD` reservation by the seller or an Admin.
 - Keep the **pick list** (allocation read model from `InventoryReserved`). Validate pick confirmations against it: exact allocated quantities per location and, for SERIALIZED, exactly the allocated barcodes (product owner decision: no substitution of units in v1).
-- **Return-to-seller orders:** created automatically when the seller decides `RETURN_TO_SELLER` for a quarantine lot. The recipient is the return address from the decision. The order starts directly in `READY_FOR_PICKING` (pick list = the lot's location and units) and cannot be cancelled by the seller. Pick, pack and ship then work as for standard orders.
+- **Return-to-seller orders** (prefix `RS-`, ADR-0018):
+  - Created automatically when the seller decides `RETURN_TO_SELLER` for a quarantine lot.
+  - The recipient is the decision's return recipient. Name, phone, e-mail and address are all present, because inventory requires them, so the order meets the same mandatory recipient rules as standard orders.
+  - The order starts directly in `READY_FOR_PICKING` (pick list = the lot's location and units) and cannot be cancelled.
+  - Pick, pack and ship then work as for standard orders.
+- **Packing photos:** max **10** per order.
 - Notify other services of each step by events (tasks, stock, notifications).
 
 ## Not responsible for
@@ -47,21 +59,21 @@ Seller view (no warehouse, location or pick-list data):
 | Method | Path | Description | Roles |
 |---|---|---|---|
 | GET | `/api/v1/fulfillment-orders` | List own orders, filter `status`, `type`, `q` (number or external reference), `createdFrom/To` | Seller, Admin (`sellerId` filter) |
-| POST | `/api/v1/fulfillment-orders` | Create a standard order (pre-check against inventory). **Idempotency-Key required** | Seller |
+| POST | `/api/v1/fulfillment-orders` | Create a standard order (recipient with required phone and e-mail, one line per product, free-text sales channel; pre-check against inventory). **Idempotency-Key required** | Seller |
 | GET | `/api/v1/fulfillment-orders/{orderId}` | Details: status, lines, recipient, carrier and tracking number once shipped, hold reason | Seller, Admin |
 | POST | `/api/v1/fulfillment-orders/{orderId}/cancel` | Cancel a standard order until picking has started | Seller |
-| POST | `/api/v1/fulfillment-orders/{orderId}/retry-reservation` | Retry an `ON_HOLD` order | Seller, Admin |
+| POST | `/api/v1/fulfillment-orders/{orderId}/retry-reservation` | Retry an `ON_HOLD` order (pre-check again; status back to `AWAITING_RESERVATION`) | Seller, Admin |
 
 Staff view:
 
 | Method | Path | Description | Roles |
 |---|---|---|---|
-| GET | `/api/v1/ops/fulfillment-orders` | List, filter `status`, `type`, `warehouseId`, `sellerId`, `q` | Worker, Manager, Admin |
+| GET | `/api/v1/ops/fulfillment-orders` | List, filter `status`, `type`, `warehouseId`, `sellerId`, `q`. Warehouse-less orders are included for Admin only | Worker, Manager, Admin |
 | GET | `/api/v1/ops/fulfillment-orders/{orderId}` | Details incl. warehouse, pick list with location codes and unit barcodes, parcel | Worker, Manager, Admin |
 | POST | `/api/v1/ops/fulfillment-orders/{orderId}/pick` | Confirm picking (per allocation: quantity, scanned barcodes). From `READY_FOR_PICKING` or `PICKING`. **Idempotency-Key required** | Worker, Manager |
-| POST | `/api/v1/ops/fulfillment-orders/{orderId}/pack` | Record packing (parcel weight, dimensions, optional photo attachment IDs). From `PICKED` | Worker, Manager |
+| POST | `/api/v1/ops/fulfillment-orders/{orderId}/pack` | Record packing (parcel weight, dimensions, up to 10 photo attachment IDs). From `PICKED` | Worker, Manager |
 | POST | `/api/v1/ops/fulfillment-orders/{orderId}/ship` | Mark shipped with carrier and tracking number. From `PACKED`. **Idempotency-Key required** | Worker, Manager |
-| POST | `/api/v1/ops/fulfillment-orders/{orderId}/cancel` | Cancel until picked (not for return-to-seller orders once picking started) | Manager, Admin |
+| POST | `/api/v1/ops/fulfillment-orders/{orderId}/cancel` | Cancel a standard order until picked. Return-to-seller orders: `409 CANCELLATION_NOT_ALLOWED` | Manager, Admin |
 
 Task assignment is **not a lock** (product owner decision): any in-scope worker or manager may pick, pack and ship; only the warehouse boundary is enforced, and the audit log records who did the work. Shipping has no task; staff work from the list of `PACKED` orders of their warehouse.
 
@@ -109,7 +121,7 @@ Each request makes at most one synchronous call. Read models: product summary (c
 
 ## Domain error codes
 
-`INSUFFICIENT_STOCK`, `PRODUCT_INACTIVE`, `PRODUCT_NOT_FOUND`, `CANCELLATION_NOT_ALLOWED`, `PICK_MISMATCH`, `ORDER_NOT_ON_HOLD`, `INVALID_ATTACHMENT`, `TRACKING_NUMBER_REQUIRED`.
+`INSUFFICIENT_STOCK`, `PRODUCT_INACTIVE`, `PRODUCT_NOT_FOUND`, `DUPLICATE_PRODUCT_LINE`, `TOO_MANY_ATTACHMENTS`, `CANCELLATION_NOT_ALLOWED`, `PICK_MISMATCH`, `ORDER_NOT_ON_HOLD`, `INVALID_ATTACHMENT`, `TRACKING_NUMBER_REQUIRED`.
 
 ## Notes
 

@@ -6,7 +6,7 @@ Describes the physical warehouses (warehouses and locations) and their staff (ac
 |---|---|
 | Base package | `com.wfp.warehouse` |
 | Host port (IDE) | 8084 |
-| Database / role | `warehouse` / `warehouse_app` |
+| Database / roles | `warehouse`; roles `warehouse_owner` (migrations) and `warehouse_app` (runtime) (ADR-0018) |
 | Keycloak client | `warehouse-service` (confidential, client credentials). It may create/update/enable/disable users, log out sessions, set `warehouse_ids` and the marker attribute, and map **only** `WAREHOUSE_WORKER` / `WAREHOUSE_MANAGER` (ADR-0017 B1) |
 | Public path prefixes | `/api/v1/warehouses`, `/api/v1/locations`, `/api/v1/staff-members`, `/api/v1/tasks` |
 
@@ -14,10 +14,19 @@ Roles: Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANAGER`, Admin = `ADMI
 
 ## Responsibilities
 
-- **Warehouses:** create and maintain warehouses (code, name, shipping address, time zone, start-of-day time, active). Exactly one active warehouse is marked **default for inbound** (v1 rule for assigning inbound shipments).
-- **Locations:** zones/bins per warehouse with a type (`RECEIVING`, `STORAGE`, `QUARANTINE`, `PACKING`, `SHIPPING`) and active flag.
-- **Staff members** (ADR-0017 B): Admin creates worker and manager accounts, changes role and warehouse membership, and deactivates/reactivates them.
-  - **Creation** calls Keycloak synchronously and idempotently: record `PROVISIONING` first; then create the user with the marker attribute (staff member ID), role, `warehouse_ids` and initial credential; then set status `ACTIVE`. A username clash with an unlinked account returns `409`.
+- **Warehouses:** create and maintain warehouses (code, name, shipping address, time zone, start-of-day time with default 06:00, active).
+  - Exactly one active warehouse is marked **default for inbound** (v1 rule for assigning inbound shipments). The **first warehouse created** becomes the default automatically.
+  - Warehouses can be deactivated (not the default) and reactivated. A deactivated warehouse:
+    - accepts no new locations, members or task assignments;
+    - is skipped by the start-of-day job;
+    - keeps its existing data.
+- **Locations:** zones/bins per warehouse with a type (`RECEIVING`, `STORAGE`, `QUARANTINE`, `PACKING`, `SHIPPING`) and active flag. They can be deactivated and reactivated.
+- **Staff members** (ADR-0017 B): Admin creates worker and manager accounts (first name, last name, username, e-mail, role, warehouses), changes role and warehouse membership, and deactivates/reactivates them.
+  - **Creation** calls Keycloak synchronously: record `PROVISIONING` first; then create the user with the marker attribute (staff member ID), role, `warehouse_ids` and a one-time temporary password; then set status `ACTIVE`.
+  - A username clash with an unlinked account returns `409 USERNAME_TAKEN`; an e-mail clash returns `409 EMAIL_TAKEN`.
+  - An **idempotent replay** of the create request (same Idempotency-Key) returns the stored response **without the password**; the Admin uses reset-password.
+  - **Retry-provisioning** of a failed creation generates and returns a **new** one-time password.
+  - A `PROVISIONING` record can be corrected (username, names, e-mail) or deactivated.
   - **Later changes** commit a desired-state sync job in the same transaction; a background worker pushes it with retries.
   - **Deactivation** disables the Keycloak user and revokes its sessions. Accounts are never deleted. Admin accounts are not managed here.
 - **Absences:** managers (and admins) record absence periods (date ranges, warehouse-local dates) per staff member. This is the availability model for assignment.
@@ -26,15 +35,16 @@ Roles: Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANAGER`, Admin = `ADMI
 
 ### Assignment rule
 
-1. **Candidates:** staff members with role `WAREHOUSE_WORKER`, status `ACTIVE`, member of the task's warehouse, and without an absence covering today's warehouse-local date.
-2. **Choice:** the candidate with the fewest open tasks (`ASSIGNED` + `IN_PROGRESS`). Tie: the candidate whose last assignment is the oldest.
+1. **Candidates:** staff members with role `WAREHOUSE_WORKER`, status `ACTIVE`, member of the task's (active) warehouse, and without an absence covering today's warehouse-local date.
+2. **Choice:** the candidate with the fewest open tasks (`ASSIGNED` + `IN_PROGRESS`), counted **across all of the worker's warehouses**. Tie: the candidate whose last assignment is the oldest.
 3. **No candidate:** the task stays `UNASSIGNED`, is visible to the warehouse's managers, and an event notifies them.
 4. **Triggers:**
    - task creation;
    - the start-of-day job;
    - recording an absence that covers today (that worker's `ASSIGNED` tasks are reassigned immediately);
-   - deactivating a worker or removing them from the warehouse (their `ASSIGNED` tasks are reassigned immediately).
-5. `IN_PROGRESS` tasks are never moved automatically. A manager can reassign any task of their warehouses to any active staff member of that warehouse (worker or manager), at any time.
+   - deactivating a worker or removing them from the warehouse (their `ASSIGNED` tasks are reassigned immediately);
+   - `UNASSIGNED` tasks of a warehouse are retried when a worker is reactivated, a membership in that warehouse is added, or an absence is removed.
+5. `IN_PROGRESS` tasks are never moved automatically. A manager can reassign any task of their warehouses to any active staff member of that warehouse (worker or manager, including themselves), at any time. A manually reassigned `IN_PROGRESS` task **stays `IN_PROGRESS`**.
 
 ## Not responsible for
 
@@ -48,7 +58,7 @@ Roles: Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANAGER`, Admin = `ADMI
 |---|---|
 | Warehouse | Code, name, shipping address, time zone, start-of-day time, default-for-inbound flag, active. |
 | Location | Code, type, warehouse, active. |
-| Staff member | Keycloak user ID (= token `sub`), username, name, e-mail, role (worker or manager), warehouse memberships, status (`PROVISIONING`, `ACTIVE`, `INACTIVE`), Keycloak sync status. |
+| Staff member | Keycloak user ID (= token `sub`), username, first name, last name, e-mail, role (worker or manager), warehouse memberships, status (`PROVISIONING`, `ACTIVE`, `INACTIVE`), Keycloak sync status. |
 | Staff absence | Staff member, from date, to date (inclusive), optional note. |
 | Task | Type, warehouse, source (`INBOUND_SHIPMENT`, `FULFILLMENT_ORDER`, `QUARANTINE_LOT` + ID + human number), seller, status (`UNASSIGNED`, `ASSIGNED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`), assignee, assignment history (who, when, why), start/completion time and actor. |
 
@@ -61,31 +71,33 @@ Warehouse scope: Managers and Workers only see warehouses, locations, staff and 
 | Method | Path | Description | Roles |
 |---|---|---|---|
 | GET | `/api/v1/warehouses` | List warehouses | Worker, Manager (own), Admin |
-| POST | `/api/v1/warehouses` | Create warehouse | Admin |
+| POST | `/api/v1/warehouses` | Create warehouse (the first one becomes default-for-inbound) | Admin |
 | GET | `/api/v1/warehouses/{warehouseId}` | Details | Worker, Manager (own), Admin |
 | PUT | `/api/v1/warehouses/{warehouseId}` | Update name, address, time zone, start-of-day time | Admin |
-| POST | `/api/v1/warehouses/{warehouseId}/deactivate` | Deactivate (not allowed for the default-for-inbound warehouse) | Admin |
+| POST | `/api/v1/warehouses/{warehouseId}/deactivate` | Deactivate (not allowed for the default-for-inbound warehouse): blocks new locations, members and assignments | Admin |
+| POST | `/api/v1/warehouses/{warehouseId}/reactivate` | Reactivate | Admin |
 | POST | `/api/v1/warehouses/{warehouseId}/make-default-for-inbound` | Make this the inbound default (the previous default loses the flag) | Admin |
 | GET | `/api/v1/locations` | List, filter `warehouseId`, `type`, `q`, `active` | Worker, Manager, Admin |
 | POST | `/api/v1/locations` | Create location in a warehouse in scope | Manager, Admin |
 | GET | `/api/v1/locations/{locationId}` | Details | Worker, Manager, Admin |
 | PUT | `/api/v1/locations/{locationId}` | Update code/type | Manager, Admin |
-| POST | `/api/v1/locations/{locationId}/deactivate` | Deactivate: no new put away or quarantine placement; existing stock is unaffected | Manager, Admin |
+| POST | `/api/v1/locations/{locationId}/deactivate` | Deactivate: no new put away, quarantine placement or reservation; existing stock is unaffected | Manager, Admin |
+| POST | `/api/v1/locations/{locationId}/reactivate` | Reactivate | Manager, Admin |
 
 ### Staff members and absences
 
 | Method | Path | Description | Roles |
 |---|---|---|---|
 | GET | `/api/v1/staff-members` | List, filter `role`, `warehouseId`, `status`, `q` | Manager (members of own warehouses), Admin |
-| POST | `/api/v1/staff-members` | Create worker/manager account with warehouses. Response contains a **one-time temporary password**, shown once; Keycloak forces a change at first login (ADR-0017 B3). `503` if Keycloak fails (record stays `PROVISIONING`, retry is idempotent), `409` on username clash | Admin |
+| POST | `/api/v1/staff-members` | Create worker/manager account (first/last name, username, e-mail, role, warehouses). Response contains a **one-time temporary password**, shown once; Keycloak forces a change at first login (ADR-0017 B3). An idempotent replay never returns the password. `503` if Keycloak fails (record stays `PROVISIONING`); `409 USERNAME_TAKEN` / `409 EMAIL_TAKEN` | Admin |
 | GET | `/api/v1/staff-members/me` | Own profile and warehouses | Worker, Manager |
 | GET | `/api/v1/staff-members/{staffMemberId}` | Details incl. Keycloak sync status | Manager (own warehouses), Admin |
-| PUT | `/api/v1/staff-members/{staffMemberId}` | Update name, e-mail, role | Admin |
+| PUT | `/api/v1/staff-members/{staffMemberId}` | Update first/last name, e-mail, role; username only while `PROVISIONING` | Admin |
 | PUT | `/api/v1/staff-members/{staffMemberId}/warehouses` | Replace warehouse membership | Admin only |
-| POST | `/api/v1/staff-members/{staffMemberId}/deactivate` | Deactivate (Keycloak disabled + sessions revoked via sync; unstarted tasks reassigned) | Admin |
+| POST | `/api/v1/staff-members/{staffMemberId}/deactivate` | Deactivate, also from `PROVISIONING` (Keycloak disabled + sessions revoked via sync; unstarted tasks reassigned) | Admin |
 | POST | `/api/v1/staff-members/{staffMemberId}/reactivate` | Reactivate | Admin |
 | POST | `/api/v1/staff-members/{staffMemberId}/reset-password` | New one-time temporary password, shown once, change forced at next login | Admin |
-| POST | `/api/v1/staff-members/{staffMemberId}/retry-provisioning` | Retry a failed creation or sync | Admin |
+| POST | `/api/v1/staff-members/{staffMemberId}/retry-provisioning` | Retry a failed creation (returns a **new** one-time password) or a failed sync (no password) | Admin |
 | GET | `/api/v1/staff-members/{staffMemberId}/absences` | List absences, filter `from`/`to` | Worker (self), Manager (own warehouses), Admin |
 | POST | `/api/v1/staff-members/{staffMemberId}/absences` | Record absence (date range) | Manager (own warehouses), Admin |
 | DELETE | `/api/v1/staff-members/{staffMemberId}/absences/{absenceId}` | Remove a future or current absence | Manager (own warehouses), Admin |
@@ -97,7 +109,7 @@ Warehouse scope: Managers and Workers only see warehouses, locations, staff and 
 | GET | `/api/v1/tasks` | Worker: **only tasks assigned to them**. Manager: all tasks of own warehouses incl. `UNASSIGNED`. Admin: all. Filters `status`, `type`, `warehouseId`, `assigneeId`, `sourceType`, `sourceId` | Worker, Manager, Admin |
 | GET | `/api/v1/tasks/{taskId}` | Details incl. source context and assignment history (a worker only for own tasks) | Worker, Manager, Admin |
 | POST | `/api/v1/tasks/{taskId}/start` | Start an `ASSIGNED` task (from then on never auto-reassigned) | Worker/Manager who is the assignee |
-| POST | `/api/v1/tasks/{taskId}/assign` | Assign or reassign to an active staff member of the task's warehouse (`version` required) | Manager (own warehouses), Admin |
+| POST | `/api/v1/tasks/{taskId}/assign` | Assign or reassign to an active staff member of the task's (active) warehouse (`version` required). An `IN_PROGRESS` task stays `IN_PROGRESS` | Manager (own warehouses), Admin |
 
 No "complete" or "cancel" endpoint: tasks complete or cancel through the domain events listed below.
 
@@ -114,8 +126,8 @@ Published (details in [`events.md`](events.md)):
 
 | Topic | Events |
 |---|---|
-| `warehouse.warehouse.events` | `WarehouseCreated`, `WarehouseUpdated`, `WarehouseDeactivated` |
-| `warehouse.location.events` | `LocationCreated`, `LocationUpdated`, `LocationDeactivated` |
+| `warehouse.warehouse.events` | `WarehouseCreated`, `WarehouseUpdated` (also on reactivation), `WarehouseDeactivated` |
+| `warehouse.location.events` | `LocationCreated`, `LocationUpdated` (also on reactivation), `LocationDeactivated` |
 | `warehouse.task.events` | `TaskCreated`, `TaskAssigned`, `TaskUnassigned`, `TaskStarted`, `TaskCompleted`, `TaskCancelled` |
 
 Staff membership is **not** published as domain events in v1 (other services use the token claim, ADR-0017 A1). Staff changes are audited.
@@ -150,11 +162,11 @@ Read models: **task source context** (number, seller, short line summary) taken 
 
 ## Critical actions (audit)
 
-`WAREHOUSE_CREATED`, `WAREHOUSE_UPDATED`, `WAREHOUSE_DEACTIVATED`, `DEFAULT_INBOUND_WAREHOUSE_CHANGED`, `LOCATION_CREATED`, `LOCATION_UPDATED`, `LOCATION_DEACTIVATED`, `STAFF_MEMBER_CREATED`, `STAFF_MEMBER_UPDATED`, `STAFF_ROLE_CHANGED`, `STAFF_MEMBERSHIP_CHANGED`, `STAFF_MEMBER_DEACTIVATED`, `STAFF_MEMBER_REACTIVATED`, `STAFF_PASSWORD_RESET`, `STAFF_ABSENCE_RECORDED`, `STAFF_ABSENCE_REMOVED`, `TASK_REASSIGNED` (manual). Automatic assignments are visible in the task history and events, not audited individually.
+`WAREHOUSE_CREATED`, `WAREHOUSE_UPDATED`, `WAREHOUSE_DEACTIVATED`, `WAREHOUSE_REACTIVATED`, `DEFAULT_INBOUND_WAREHOUSE_CHANGED`, `LOCATION_CREATED`, `LOCATION_UPDATED`, `LOCATION_DEACTIVATED`, `LOCATION_REACTIVATED`, `STAFF_MEMBER_CREATED`, `STAFF_MEMBER_UPDATED`, `STAFF_ROLE_CHANGED`, `STAFF_MEMBERSHIP_CHANGED`, `STAFF_MEMBER_DEACTIVATED`, `STAFF_MEMBER_REACTIVATED`, `STAFF_PASSWORD_RESET`, `STAFF_ABSENCE_RECORDED`, `STAFF_ABSENCE_REMOVED`, `STAFF_KEYCLOAK_SYNC_FAILED` (after retries exhausted, system actor), `TASK_REASSIGNED` (manual). Automatic assignments are visible in the task history and events, not audited individually.
 
 ## Domain error codes
 
-`DUPLICATE_WAREHOUSE_CODE`, `DUPLICATE_LOCATION_CODE`, `DEFAULT_WAREHOUSE_REQUIRED`, `USERNAME_TAKEN`, `IDENTITY_PROVIDER_UNAVAILABLE` (`503`), `ASSIGNEE_NOT_IN_WAREHOUSE`, `ASSIGNEE_INACTIVE`, `TASK_NOT_ASSIGNED_TO_CALLER`, `TASK_ALREADY_STARTED`, `ABSENCE_OVERLAPS`.
+`DUPLICATE_WAREHOUSE_CODE`, `DUPLICATE_LOCATION_CODE`, `DEFAULT_WAREHOUSE_REQUIRED`, `WAREHOUSE_INACTIVE`, `USERNAME_TAKEN` (`409`), `EMAIL_TAKEN` (`409`), `IDENTITY_PROVIDER_UNAVAILABLE` (`503`), `ASSIGNEE_NOT_IN_WAREHOUSE`, `ASSIGNEE_INACTIVE`, `TASK_NOT_ASSIGNED_TO_CALLER`, `TASK_ALREADY_STARTED`, `ABSENCE_OVERLAPS`.
 
 ## Notes
 

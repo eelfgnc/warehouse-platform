@@ -1,6 +1,6 @@
 # ADR 0006: Reliable messaging: transactional outbox, idempotent consumers, CloudEvents JSON envelope
 
-- **Status:** Accepted
+- **Status:** Accepted (outbox/inbox table naming and retention refined by ADR-0018)
 - **Date:** 2026-10-07
 - **Decided by:** Product owner (proposed by: `architect`)
 

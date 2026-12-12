@@ -91,6 +91,7 @@ flowchart LR
     inbound -- "validate attachment ids" --> attachment
     fulfillment -- "availability pre-check" --> inventory
     fulfillment -- "validate attachment ids" --> attachment
+    inventory -- "validate attachment ids (damage photos)" --> attachment
     attachment -- "S3 put/get" --> minio
 
     catalog -. product .-> inbound
@@ -109,6 +110,7 @@ flowchart LR
     fulfillment -. order .-> inventory
     fulfillment -. order .-> warehouse
     fulfillment -. "packed (photos)" .-> attachment
+    inventory -. "quarantine lot created (photos)" .-> attachment
     seller & inbound & inventory & fulfillment & warehouse -. "events for notifications" .-> activity
     services -. "audit.events" .-> activity
 ```
@@ -122,9 +124,10 @@ flowchart LR
 | inbound-service | attachment-service | Verify inspection photos exist and belong to the same seller | Record inspection |
 | fulfillment-service | inventory-service | Immediate "not enough stock" answer: can any single warehouse ship the whole order? (read-only) | Create order |
 | fulfillment-service | attachment-service | Verify packing photos | Record packing |
+| inventory-service | attachment-service | Verify damage photos | `DAMAGED` stock adjustment |
 | attachment-service | MinIO (S3 API) | Store / read bytes | Upload / download |
 
-catalog, warehouse (apart from Keycloak), inventory, attachment and activity call no other domain service. No cycles, at most one call per request.
+catalog, warehouse (apart from Keycloak), attachment and activity call no other domain service. inventory's only outgoing call (attachment validation) is never made inside the availability check, so no request chains two hops. No cycles, at most one call per request.
 
 ### Asynchronous dependencies (topics)
 
@@ -140,7 +143,7 @@ Full payloads in [`events.md`](events.md).
 | `inbound.inbound-shipment.events` | inbound | catalog, warehouse, inventory, attachment, activity |
 | `inventory.reservation.events` | inventory | fulfillment |
 | `inventory.stock.events` | inventory | activity |
-| `inventory.quarantine-lot.events` | inventory | warehouse, fulfillment, activity |
+| `inventory.quarantine-lot.events` | inventory | warehouse, fulfillment, attachment, activity |
 | `fulfillment.fulfillment-order.events` | fulfillment | inventory, warehouse, attachment, activity |
 | `audit.events` | all services | activity |
 
@@ -287,7 +290,8 @@ sequenceDiagram
 ```
 
 - inventory owns the quarantined stock, the lot and the decision. fulfillment owns the return shipment, so carrier and tracking stay in one place. warehouse owns the tasks.
-- The decision is final once made; return-to-seller orders cannot be cancelled by the seller.
+- The decision is final once made; return-to-seller (`RS-`) orders cannot be cancelled by anyone.
+- Damaged stock found later (manager `DAMAGED` adjustment, optionally with photos) creates a quarantine lot through the same flow.
 
 ### (f) Staff provisioning and task auto-assignment
 
@@ -299,7 +303,7 @@ sequenceDiagram
     participant KC as Keycloak
     participant ACT as activity-service
 
-    A->>WH: POST /staff-members (name, username, e-mail, role, warehouses)
+    A->>WH: POST /staff-members (first/last name, username, e-mail, role, warehouses)
     WH->>WH: commit staff member PROVISIONING
     WH->>KC: create user (marker attribute), role, warehouse_ids, temporary password
     WH->>WH: store Keycloak user id, status ACTIVE
@@ -309,18 +313,24 @@ sequenceDiagram
     Note over WH: Task created from an event (e.g. InboundShipmentSubmitted)
     WH->>WH: candidates = active workers of the task's warehouse, not absent today
     alt candidate found
-        WH->>WH: assign to worker with fewest open tasks (tie: longest since last assignment)
-        WH--)ACT: TaskAssigned -> notify worker
+        WH->>WH: assign to worker with fewest open tasks across all their warehouses (tie: longest since last assignment)
+        WH--)ACT: TaskCreated (assignee set) -> notify worker
     else nobody available
         WH->>WH: task stays UNASSIGNED (visible to the warehouse's managers)
-        WH--)ACT: TaskLeftUnassigned -> notify managers
+        WH--)ACT: TaskCreated (status UNASSIGNED) -> notify managers
     end
+    Note over WH,ACT: Later reassignments publish TaskAssigned (notify new assignee) or, if nobody is available, TaskUnassigned (notify managers)
     Note over WH: Start-of-day job per warehouse (warehouse local time)
     WH->>WH: reassign ASSIGNED (not started) tasks of absent workers, then try to assign UNASSIGNED tasks
     M->>WH: POST /tasks/{id}/assign (manual reassignment, any time)
 ```
 
-- Keycloak failure on creation: `503`, the record stays `PROVISIONING`, and the Admin retries (idempotent; a username clash with any unlinked account returns `409`). Deactivation disables the Keycloak user and revokes its sessions; accounts are never deleted. Admin accounts are not managed in the UI.
+- Keycloak failure on creation: `503`, and the record stays `PROVISIONING`.
+  - The Admin can retry provisioning, which returns a **new** one-time password. An idempotent replay of the original create request never returns the password; the Admin uses reset-password instead.
+  - A `PROVISIONING` record can be corrected (username) or deactivated.
+  - A username clash with any unlinked account returns `409 USERNAME_TAKEN`; an e-mail clash returns `409 EMAIL_TAKEN`.
+- Deactivation disables the Keycloak user and revokes its sessions; accounts are never deleted. Admin accounts are not managed in the UI.
+- Manual reassignment of an `IN_PROGRESS` task keeps it `IN_PROGRESS`. `UNASSIGNED` tasks are retried when a worker is reactivated, a membership is added, or an absence is removed (in addition to the start-of-day job). Deactivated warehouses are skipped by the start-of-day job.
 - A worker sees only tasks assigned to them; a manager sees all tasks of their warehouses, including unassigned ones. Assignment is **not a lock**: any worker of the warehouse may do the work in inbound/fulfillment/inventory, and the audit log records who did it.
 - Only workers are auto-assigned; managers can assign tasks to anyone in the warehouse, including themselves. An absence recorded for today reassigns that worker's unstarted tasks immediately. The start of day is 06:00 local time by default, configurable per warehouse.
 - Started (`IN_PROGRESS`) tasks are never moved automatically.
@@ -383,7 +393,8 @@ Audit is in the MVP because audit events published before activity-service exist
 | Count differences at receiving | Record the real count, show the difference to the seller, continue. |
 | Order exceeding available stock | Refused immediately; the rare race loser goes on hold. |
 | Orders on hold | "Try again" action for the seller and admins; no automatic retry in v1. |
-| Order cancellation | The seller can cancel until picking starts. |
+| Order cancellation | The seller can cancel a standard order until picking starts. Return-to-seller (`RS-`) orders cannot be cancelled at all. |
+| Recipient data | Buyer name, phone **and** e-mail are all required. Sales channel is free text (max 100 characters). |
 | Parcels | One parcel, one tracking number, one warehouse per order. |
 | Warehouses and sellers | Warehouses are invisible to sellers. The system assigns the inbound warehouse (default warehouse) and the shipping warehouse (one that can ship the whole order). Sellers see stock totals per product only. |
 | Shipping warehouse choice | A warehouse in the recipient's country first, otherwise the one with the most stock of the ordered products. |
@@ -397,16 +408,31 @@ Audit is in the MVP because audit events published before activity-service exist
 | Low-stock threshold | Set by the seller per product (optional), compared with the seller's total available stock; one alert per crossing. |
 | Products | Tracking mode is fixed once the product is in a submitted inbound shipment. Deactivation is allowed and blocks new shipments and orders. |
 | Stock corrections | Sellers see manager corrections as changes to the product total with the reason, without warehouse details. |
-| Audit for sellers | Sellers see actor roles only, not staff names. |
+| Audit for sellers | Sellers see only seller-relevant actions (a configurable allowlist in activity-service, e.g. received, inspected, put away, shipped, quarantine decided), with actor roles only, not staff names. Internal actions such as `TASK_REASSIGNED` or `INVENTORY_RESERVED` are not shown. |
+| Damage found later | A manager's `DAMAGED` adjustment may carry photos; they are validated by attachment-service and linked to the new quarantine lot. |
+| Retention | In-app notifications (with read marks and finished reminders) are purged after 90 days. Audit entries are kept indefinitely. |
 | Returns and billing | Deferred. |
+| Buyer data retention | Recipient personal data (name, phone, e-mail, address) is kept in v1; retention and anonymisation are deferred to a later version. |
+
+### Consistency decisions (orchestrator, phase 3)
+
+Closed gaps found by the db-designers; details in the service files and `events.md`:
+- **Conventions:** one shared list of rejection reason codes (`events.md`). IDs, business numbers (`IN-`, `FO-`, `RS-`, `QL-`, `IU`), system actor `system:<service>`, standard technical tables and limits follow **ADR-0018**.
+- **catalog:** inactive products remain editable; SKU is editable and unique per seller (case-insensitive); inbound's tracking-mode snapshot at submission is authoritative.
+- **inbound:** one line per product; receipt = package count plus optional package flags; `expectedArrivalDate` is required at submit; a draft whose warehouse became inactive moves to the current default at submit.
+- **inventory:** seller `onHand` excludes quarantined and picked goods; only active STORAGE locations are reservable; allocation uses as few locations as possible; `COUNT_CORRECTION` is for QUANTITY products only.
+- **fulfillment:** one line per product; max 10 packing photos; duplicate external references allowed; retry moves `ON_HOLD` back to `AWAITING_RESERVATION`.
+- **warehouse:** staff first/last name, `EMAIL_TAKEN`; open tasks counted across all of a worker's warehouses; the first warehouse becomes default-for-inbound; warehouses and locations can be reactivated.
+- **attachment:** sellers see uploader role only; validated-but-unlinked files are kept 7 days, others 24 hours.
 
 ---
 
 ## 7. ADR notes
 
 - **ADR-0017** is applied: `warehouse_ids` claim, record-first provisioning with least-privilege clients, seller-facing schemas without warehouse data. The `/api/v1/ops/...` path convention for staff views is agreed and is being added to `api-conventions.md`. Data without a warehouse dimension (products, sellers, attachments) stays readable by all staff. Orders before reservation have no warehouse and are visible only to sellers and admins.
-- **ADR-0015 + ADR-0017:** ADR-0017 lists audit entries "where they carry a warehouse" as warehouse-scoped data. `audit.AuditRecorded.v1` gets an agreed optional `warehouseId` (additive, ADR-0006 compatible; see `events.md`). Managers see entries of their warehouses plus entries without a warehouse; workers have no audit access. The seller view of audit entries has no `details` and no actor ID (role only).
+- **ADR-0015 + ADR-0017:** ADR-0017 lists audit entries "where they carry a warehouse" as warehouse-scoped data. `audit.AuditRecorded.v1` gets an agreed optional `warehouseId` (additive, ADR-0006 compatible; see `events.md`). Managers see entries of their warehouses plus entries without a warehouse; workers have no audit access. The seller view of audit entries shows only allowlisted actions and has no `details` and no actor ID (role only).
 - **Kafka retention (ADR-0005):** read-model owners (catalog, warehouse) offer paginated `/internal/v1/...` backfill endpoints. Compacted topics would need an ADR-0005 amendment.
 - **E-mail:** none in v1 (product owner). Keycloak e-mail verification stays off.
 - **`audit.events`** is a multi-producer topic by ADR-0015's explicit exception to ADR-0005.
+- **ADR-0018** (data and persistence conventions, in progress): UUIDv7 IDs, the system actor `system:<service>` with role `SYSTEM`, business number prefixes, standard outbox/inbox/idempotency tables, the 10 MiB upload limit and max 2,000 SERIALIZED units per inbound line. The service documents reference it instead of repeating the details.
 - **Budget:** all 8 service slots are used.

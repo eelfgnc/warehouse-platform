@@ -1,6 +1,6 @@
 # ADR 0007: Data ownership and persistence: database per service on PostgreSQL with Flyway
 
-- **Status:** Accepted
+- **Status:** Accepted (partially superseded by ADR-0018: database roles)
 - **Date:** 2026-10-07
 - **Decided by:** Product owner (proposed by: `architect`)
 

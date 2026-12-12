@@ -1,0 +1,79 @@
+# Local infrastructure (ADR-0014)
+
+Docker Compose environment for local development. Everything here is **dev-only**: sample
+passwords and secrets must never be used anywhere else.
+
+## Start and stop
+
+Run from the repository root:
+
+```
+cp infra/.env.example infra/.env              # once; .env is gitignored
+docker compose -f infra/docker-compose.yml up -d --wait
+docker compose -f infra/docker-compose.yml --profile tools up -d   # adds Kafka UI
+docker compose -f infra/docker-compose.yml down                    # stop, keep data
+docker compose -f infra/docker-compose.yml down -v                 # stop and wipe all data
+```
+
+Kafka data lives in the `kafka-data` volume (`KAFKA_LOG_DIRS`, fixed `CLUSTER_ID`) and survives `down`/`up`.
+Init scripts (PostgreSQL databases/roles) and the Keycloak realm import run **only on first
+start of an empty volume**. After changing them, run `down -v` and start again.
+Per-service, `gateway`, `apps` and `observability` profiles are added by the issues that create
+those components; services run outside Docker against the ports below.
+
+## Containers, ports and memory (`mem_limit`, ADR-0014)
+
+| Container | Image | Host port | Limit |
+|---|---|---|---|
+| postgres | `postgres:18.1` | 5432 | 256 MB |
+| kafka (KRaft) | `apache/kafka:4.1.0` | 9094 (host listener; `kafka:9092` inside Docker) | 768 MB (heap 512 MB) |
+| keycloak | `quay.io/keycloak/keycloak:26.4.0` | 8180 | 768 MB |
+| minio | pinned `bitnamilegacy/minio` (ADR-0011) | 9000 (S3), 9001 (console) | 256 MB |
+| kafka-ui (`tools`) | `kafbat/kafka-ui:v1.4.2` | 8089 | 300 MB |
+
+Host ports can be changed in `.env` (`*_HOST_PORT`; defaults as shown). Containers use `restart: "no"`, so nothing starts again with Docker Desktop.
+Infrastructure budget: about 2 GB limits. Ports 8080 (gateway) and 8081-8088 (services) stay free.
+
+## PostgreSQL (ADR-0007, ADR-0018)
+
+One database per service named `<service>_db` (`seller`, `catalog`, `inbound`, `warehouse`,
+`inventory`, `fulfillment`, `attachment`, `activity`) with two login roles each:
+`<service>_owner` (Flyway only; owns the database and schema) and `<service>_app` (runtime,
+DML via default privileges, no DDL). Plus `keycloak_db` / role `keycloak`. Passwords come from `.env`. PUBLIC has no `CONNECT` on any of these databases or on `postgres`, so a role can connect only to its own database.
+Example: `jdbc:postgresql://localhost:5432/inventory_db`.
+
+## Keycloak (ADR-0008, ADR-0017)
+
+Admin console: http://localhost:8180 (`KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` from `.env`).
+Realm `warehouse` is imported from `keycloak/warehouse-realm.json` (issuer
+`http://localhost:8180/realms/warehouse`).
+
+- Realm roles: `SELLER`, `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER`, `ADMIN`, `SERVICE`. Access tokens (5 min)
+  carry a flat `roles` claim, `seller_id` and `warehouse_ids`; the attributes are admin-only in the user profile.
+- Clients: `warehouse-spa` (public, Authorization Code + PKCE, `http://localhost:5173`); `gateway` (token audience);
+  one client-credentials client per backend service (`<service>-service`, service account has realm role `SERVICE` only);
+  `seller-provisioning` and `warehouse-provisioning` (Admin API, ADR-0017 B1); `dev-cli` (**dev only**, password grant for curl).
+  Client secrets come from `.env`.
+- Sample users (**dev-only passwords**): `seller@example.test` / `seller-dev-only` (role `SELLER`, `seller_id` `00000000-0000-7000-8000-000000000001`),
+  `admin@example.test` / `admin-dev-only` (role `ADMIN`), `manager@example.test` / `manager-dev-only` (`WAREHOUSE_MANAGER`)
+  and `worker@example.test` / `worker-dev-only` (`WAREHOUSE_WORKER`).
+- **Default dev warehouse ID** `00000000-0000-7000-8000-000000000101`: the manager and the worker carry it as
+  `warehouse_ids`. warehouse-service's dev seed must create its default warehouse with exactly this ID.
+- The `roles` claim of users created later through the Admin API also contains Keycloak's default roles
+  (`default-roles-warehouse`, `offline_access`, `uma_authorization`); services must ignore unknown roles.
+- The issuer is fixed to `http://localhost:8180/realms/warehouse` (`KC_HOSTNAME`), also for containers that
+  reach Keycloak as `keycloak:8180`.
+- **Known gap (ADR-0017 B1):** `seller-provisioning` and `warehouse-provisioning` are **not yet narrowed**. With
+  `manage-users` they can currently map any realm role, including `ADMIN`. Narrowing (Fine-Grained Admin
+  Permissions `map-role`) and its integration test belong to the seller and warehouse service issues.
+
+```
+curl -s -X POST http://localhost:8180/realms/warehouse/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=dev-cli \
+  -d username=seller@example.test -d password=seller-dev-only
+```
+
+## MinIO
+
+S3 endpoint `http://localhost:9000` (path-style), console http://localhost:9001, bucket `warehouse-attachments`
+created at start. Credentials in `.env`.

@@ -1,0 +1,167 @@
+# Local development infrastructure (ADR-0014). Run from the repository root:
+#   docker compose -f infra/docker-compose.yml up -d
+# Copy .env.example to infra/.env first (see README.md). Values come from .env; the
+# services under development run outside Docker against the published host ports.
+name: warehouse
+
+services:
+  postgres:
+    image: postgres:18.1
+    mem_limit: 256m
+    restart: "no"
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?copy infra/.env.example to infra/.env}
+      SELLER_DB_OWNER_PASSWORD: ${SELLER_DB_OWNER_PASSWORD:?}
+      SELLER_DB_APP_PASSWORD: ${SELLER_DB_APP_PASSWORD:?}
+      CATALOG_DB_OWNER_PASSWORD: ${CATALOG_DB_OWNER_PASSWORD:?}
+      CATALOG_DB_APP_PASSWORD: ${CATALOG_DB_APP_PASSWORD:?}
+      INBOUND_DB_OWNER_PASSWORD: ${INBOUND_DB_OWNER_PASSWORD:?}
+      INBOUND_DB_APP_PASSWORD: ${INBOUND_DB_APP_PASSWORD:?}
+      WAREHOUSE_DB_OWNER_PASSWORD: ${WAREHOUSE_DB_OWNER_PASSWORD:?}
+      WAREHOUSE_DB_APP_PASSWORD: ${WAREHOUSE_DB_APP_PASSWORD:?}
+      INVENTORY_DB_OWNER_PASSWORD: ${INVENTORY_DB_OWNER_PASSWORD:?}
+      INVENTORY_DB_APP_PASSWORD: ${INVENTORY_DB_APP_PASSWORD:?}
+      FULFILLMENT_DB_OWNER_PASSWORD: ${FULFILLMENT_DB_OWNER_PASSWORD:?}
+      FULFILLMENT_DB_APP_PASSWORD: ${FULFILLMENT_DB_APP_PASSWORD:?}
+      ATTACHMENT_DB_OWNER_PASSWORD: ${ATTACHMENT_DB_OWNER_PASSWORD:?}
+      ATTACHMENT_DB_APP_PASSWORD: ${ATTACHMENT_DB_APP_PASSWORD:?}
+      ACTIVITY_DB_OWNER_PASSWORD: ${ACTIVITY_DB_OWNER_PASSWORD:?}
+      ACTIVITY_DB_APP_PASSWORD: ${ACTIVITY_DB_APP_PASSWORD:?}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18 images keep the cluster below /var/lib/postgresql (version subfolder).
+      - postgres-data:/var/lib/postgresql
+      - ./postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:4.1.0
+    mem_limit: 768m
+    restart: "no"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # INTERNAL: containers (kafka:9092). HOST: services run from the IDE (localhost:9094).
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,HOST://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,HOST://localhost:${KAFKA_HOST_PORT:-9094}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # Fixed so the formatted log dir and the configuration never disagree (dev-only value).
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-MkU3OEVBNTcwNTJENDM2Qk}
+      KAFKA_HEAP_OPTS: -Xmx512m -Xms256m
+    ports:
+      - "${KAFKA_HOST_PORT:-9094}:9094"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.0
+    mem_limit: 768m
+    restart: "no"
+    command: ["start-dev", "--import-realm"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak_db
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
+      KC_HTTP_PORT: 8180
+      # Fixed issuer (http://localhost:8180/realms/warehouse) for host and container callers;
+      # back-channel URLs follow the request host (e.g. keycloak:8180 inside Docker).
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_HOST_PORT:-8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      JAVA_OPTS_KC_HEAP: -Xms128m -Xmx400m
+      # Substituted into the realm import (infra/keycloak/warehouse-realm.json).
+      SELLER_PROVISIONING_CLIENT_SECRET: ${SELLER_PROVISIONING_CLIENT_SECRET:?}
+      WAREHOUSE_PROVISIONING_CLIENT_SECRET: ${WAREHOUSE_PROVISIONING_CLIENT_SECRET:?}
+      SELLER_SERVICE_CLIENT_SECRET: ${SELLER_SERVICE_CLIENT_SECRET:?}
+      CATALOG_SERVICE_CLIENT_SECRET: ${CATALOG_SERVICE_CLIENT_SECRET:?}
+      INBOUND_SERVICE_CLIENT_SECRET: ${INBOUND_SERVICE_CLIENT_SECRET:?}
+      WAREHOUSE_SERVICE_CLIENT_SECRET: ${WAREHOUSE_SERVICE_CLIENT_SECRET:?}
+      INVENTORY_SERVICE_CLIENT_SECRET: ${INVENTORY_SERVICE_CLIENT_SECRET:?}
+      FULFILLMENT_SERVICE_CLIENT_SECRET: ${FULFILLMENT_SERVICE_CLIENT_SECRET:?}
+      ATTACHMENT_SERVICE_CLIENT_SECRET: ${ATTACHMENT_SERVICE_CLIENT_SECRET:?}
+      ACTIVITY_SERVICE_CLIENT_SECRET: ${ACTIVITY_SERVICE_CLIENT_SECRET:?}
+      GATEWAY_CLIENT_SECRET: ${GATEWAY_CLIENT_SECRET:?}
+    ports:
+      - "${KEYCLOAK_HOST_PORT:-8180}:8180"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # The image has no curl: probe the management port (9000) with bash.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  minio:
+    # Pinned per ADR-0011 (frozen legacy image; documented replacement: SeaweedFS).
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5@sha256:f24044f19432b7664fb956eade7dbb55ed5f7f22f08eb7c8fce68ac0ffaceca4
+    mem_limit: 256m
+    restart: "no"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+      MINIO_DEFAULT_BUCKETS: warehouse-attachments
+    ports:
+      - "${MINIO_API_HOST_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_HOST_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  kafka-ui:
+    image: kafbat/kafka-ui:v1.4.2
+    profiles: [tools]
+    mem_limit: 300m
+    restart: "no"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      JAVA_OPTS: -Xmx200m
+    ports:
+      - "${KAFKA_UI_HOST_PORT:-8089}:8080"
+
+  # Per-service and gateway/apps/observability profiles are added by each service's own
+  # issue (ADR-0014). Services that do not exist yet are intentionally absent.
+
+volumes:
+  postgres-data:
+  kafka-data:
+  minio-data:

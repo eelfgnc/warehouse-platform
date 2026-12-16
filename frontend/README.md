@@ -32,7 +32,8 @@ npm run dev                  # http://localhost:5173
 | `npm run dev` / `build` / `preview` | Dev server, production build, preview                                                                                            |
 | `npm run lint`                      | ESLint + Prettier check (`npm run format` fixes formatting)                                                                      |
 | `npm run typecheck`                 | `tsc` in strict mode                                                                                                             |
-| `npm test`                          | Vitest (watch). CI: `npm test -- --run --coverage --coverage.thresholds.lines=75`                                                |
+| `npm test`                          | Vitest, single run with coverage; fails below the 75% line threshold from `vite.config.ts` (same as CI)                          |
+| `npm run test:watch`                | Vitest in watch mode                                                                                                             |
 | `npm run generate:api`              | Generates types from `services/*/openapi.json` into `src/api/generated/` (committed; no-op until a service publishes a document) |
 
 ## Structure
@@ -46,4 +47,4 @@ npm run dev                  # http://localhost:5173
 
 Roles come from the flat `roles` claim of the access token. Landing area precedence: `ADMIN` > `WAREHOUSE_MANAGER` >
 `WAREHOUSE_WORKER` > `SELLER`. A user without a known role sees "Access denied". The UI only hides; the backend enforces.
-Tokens are kept in memory only (a page reload signs in again silently through the Keycloak session).
+Tokens are kept in memory only (a page reload signs in again silently through the Keycloak session and returns to the requested page; a failed silent renew triggers a new sign-in). PKCE state lives in `sessionStorage`.

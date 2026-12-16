@@ -33,7 +33,7 @@ describe('routing and login', () => {
     const auth = fakeAuth({ authenticated: false, error: new Error('boom') });
     setAuth(auth);
     renderWithProviders(<AppRoutes />);
-    expect(screen.getByRole('alert')).toHaveTextContent('boom');
+    expect(screen.getByRole('alert')).toHaveTextContent('We could not sign you in');
     screen.getByRole('button', { name: 'Sign in again' }).click();
     expect(auth.signinRedirect).toHaveBeenCalled();
   });
@@ -85,5 +85,104 @@ describe('routing and login', () => {
     setAuth(fakeAuth({ roles: ['SELLER'] }));
     renderWithProviders(<AppRoutes />, ['/nope']);
     expect(await screen.findByText('Page not found')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['WAREHOUSE_WORKER', '/warehouse/manager'],
+    ['WAREHOUSE_WORKER', '/admin'],
+    ['WAREHOUSE_MANAGER', '/admin'],
+    ['WAREHOUSE_MANAGER', '/seller'],
+    ['ADMIN', '/seller'],
+  ])('denies %s access to %s', async (role, path) => {
+    setAuth(fakeAuth({ roles: [role] }));
+    renderWithProviders(<AppRoutes />, [path]);
+    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to your area' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['ADMIN', '/warehouse/manager', 'Warehouse manager area'],
+    ['ADMIN', '/warehouse', 'Warehouse worker area'],
+    ['WAREHOUSE_MANAGER', '/warehouse/manager', 'Warehouse manager area'],
+    ['WAREHOUSE_WORKER', '/warehouse', 'Warehouse worker area'],
+  ])('lets %s open %s', async (role, path, heading) => {
+    setAuth(fakeAuth({ roles: [role] }));
+    renderWithProviders(<AppRoutes />, [path]);
+    expect(await screen.findByRole('heading', { name: heading })).toBeVisible();
+  });
+
+  it('ignores Keycloak default roles and lands a seller in the seller area', async () => {
+    setAuth(
+      fakeAuth({
+        roles: ['default-roles-warehouse', 'offline_access', 'uma_authorization', 'SELLER'],
+      }),
+    );
+    renderWithProviders(<AppRoutes />);
+    expect(await screen.findByRole('heading', { name: 'Seller area' })).toBeInTheDocument();
+  });
+
+  it('sends a user with only Keycloak default roles to access denied', async () => {
+    setAuth(fakeAuth({ roles: ['default-roles-warehouse', 'offline_access'] }));
+    renderWithProviders(<AppRoutes />, ['/seller']);
+    expect(await screen.findByText(/has no role for this application/)).toBeInTheDocument();
+  });
+
+  it('remembers the requested page when redirecting to login', async () => {
+    const auth = fakeAuth({ authenticated: false });
+    setAuth(auth);
+    renderWithProviders(<AppRoutes />, ['/warehouse/tasks?x=1']);
+    await vi.waitFor(() =>
+      expect(auth.signinRedirect).toHaveBeenCalledWith({
+        state: { returnTo: '/warehouse/tasks?x=1' },
+      }),
+    );
+  });
+
+  it('removes the stale user and signs in again when silent renew fails', async () => {
+    const error = Object.assign(new Error('Session not active'), { source: 'renewSilent' });
+    const auth = fakeAuth({ roles: ['SELLER'], error });
+    setAuth(auth);
+    renderWithProviders(<AppRoutes />, ['/seller']);
+    await vi.waitFor(() => expect(auth.signinRedirect).toHaveBeenCalledTimes(1));
+    expect(auth.removeUser).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Session not active')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows a generic message, not the library error, when the sign-in callback fails', () => {
+    const error = Object.assign(new Error('invalid_grant: raw detail'), {
+      source: 'signinCallback',
+    });
+    setAuth(fakeAuth({ authenticated: false, error }));
+    renderWithProviders(<AppRoutes />);
+    expect(screen.getByRole('alert')).toHaveTextContent('We could not sign you in');
+    expect(screen.queryByText(/raw detail/)).not.toBeInTheDocument();
+  });
+
+  it('uses large shell controls under /warehouse only', async () => {
+    setAuth(fakeAuth({ roles: ['WAREHOUSE_WORKER'] }));
+    const { unmount } = renderWithProviders(<AppRoutes />, ['/warehouse']);
+    expect(await screen.findByRole('button', { name: 'Log out' })).toHaveAttribute(
+      'data-size',
+      'lg',
+    );
+    unmount();
+    setAuth(fakeAuth({ roles: ['SELLER'] }));
+    renderWithProviders(<AppRoutes />, ['/seller']);
+    expect(await screen.findByRole('button', { name: 'Log out' })).toHaveAttribute(
+      'data-size',
+      'sm',
+    );
+  });
+
+  it('does not store OIDC response params as return target on retry', async () => {
+    const auth = fakeAuth({
+      authenticated: false,
+      error: Object.assign(new Error('x'), { source: 'signinCallback' }),
+    });
+    setAuth(auth);
+    renderWithProviders(<AppRoutes />, ['/?code=x&state=y']);
+    screen.getByRole('button', { name: 'Sign in again' }).click();
+    expect(auth.signinRedirect).toHaveBeenCalledWith({ state: { returnTo: '/' } });
   });
 });

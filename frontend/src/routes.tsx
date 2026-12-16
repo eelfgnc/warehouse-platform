@@ -7,6 +7,7 @@ import { LoadingState } from './components/LoadingState';
 import { AccessDenied } from './pages/AccessDenied';
 import { Home } from './pages/Home';
 import { NotFound } from './pages/NotFound';
+import { WarehouseTheme } from './pages/WarehouseTheme';
 
 // Each area is lazily loaded (ADR-0010).
 const SellerArea = lazy(() => import('./pages/SellerArea'));
@@ -25,13 +26,15 @@ export function AppRoutes() {
             <Route element={<RequireRole roles={['SELLER']} />}>
               <Route path="/seller/*" element={<SellerArea />} />
             </Route>
-            <Route element={<RequireRole roles={['WAREHOUSE_MANAGER', 'ADMIN']} />}>
-              <Route path="/warehouse/manager/*" element={<ManagerArea />} />
-            </Route>
-            <Route
-              element={<RequireRole roles={['WAREHOUSE_WORKER', 'WAREHOUSE_MANAGER', 'ADMIN']} />}
-            >
-              <Route path="/warehouse/*" element={<WarehouseArea />} />
+            <Route element={<WarehouseTheme />}>
+              <Route element={<RequireRole roles={['WAREHOUSE_MANAGER', 'ADMIN']} />}>
+                <Route path="/warehouse/manager/*" element={<ManagerArea />} />
+              </Route>
+              <Route
+                element={<RequireRole roles={['WAREHOUSE_WORKER', 'WAREHOUSE_MANAGER', 'ADMIN']} />}
+              >
+                <Route path="/warehouse/*" element={<WarehouseArea />} />
+              </Route>
             </Route>
             <Route element={<RequireRole roles={['ADMIN']} />}>
               <Route path="/admin/*" element={<AdminArea />} />

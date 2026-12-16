@@ -7,28 +7,32 @@ export function fakeJwt(payload: Record<string, unknown>): string {
 
 interface FakeAuthOptions {
   roles?: string[];
+  /** Extra or overriding access token claims (e.g. warehouse_ids). */
+  claims?: Record<string, unknown>;
   authenticated?: boolean;
   isLoading?: boolean;
-  error?: Error;
+  error?: Error & { source?: string };
 }
 
 /** Minimal stand-in for the value returned by react-oidc-context's useAuth(). */
 export function fakeAuth(opts: FakeAuthOptions = {}) {
-  const { roles = [], authenticated = true, isLoading = false, error } = opts;
+  const { roles = [], claims = {}, authenticated = true, isLoading = false, error } = opts;
   return {
     isLoading,
     isAuthenticated: authenticated,
     error,
     user: authenticated
       ? {
-          access_token: fakeJwt({ roles, seller_id: 's-1' }),
+          access_token: fakeJwt({ roles, seller_id: 's-1', ...claims }),
           profile: { sub: 'u-1', preferred_username: 'jane', name: 'Jane Doe' },
         }
       : null,
     signinRedirect: vi.fn(() => Promise.resolve()),
     signoutRedirect: vi.fn(() => Promise.resolve()),
+    removeUser: vi.fn(() => Promise.resolve()),
   } as unknown as AuthContextProps & {
     signinRedirect: ReturnType<typeof vi.fn>;
     signoutRedirect: ReturnType<typeof vi.fn>;
+    removeUser: ReturnType<typeof vi.fn>;
   };
 }

@@ -2,14 +2,18 @@ import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from 'react-oidc-context';
-import { BrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { buildOidcConfig } from './auth/oidc';
 import { readConfig } from './config/env';
 import { AppRoutes } from './routes';
 import { theme } from './theme';
 
 const queryClient = new QueryClient();
-const oidcConfig = buildOidcConfig(readConfig());
+const router = createBrowserRouter([{ path: '*', element: <AppRoutes /> }]);
+const oidcConfig = buildOidcConfig(
+  readConfig(),
+  (path) => void router.navigate(path, { replace: true }),
+);
 
 export function App() {
   return (
@@ -17,9 +21,7 @@ export function App() {
       <Notifications />
       <AuthProvider {...oidcConfig}>
         <QueryClientProvider client={queryClient}>
-          <BrowserRouter>
-            <AppRoutes />
-          </BrowserRouter>
+          <RouterProvider router={router} />
         </QueryClientProvider>
       </AuthProvider>
     </MantineProvider>

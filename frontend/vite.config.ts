@@ -6,6 +6,27 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
     plugins: [react()],
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'mantine', test: /node_modules[\\/]@mantine/, priority: 3 },
+              {
+                name: 'oidc',
+                test: /node_modules[\\/](oidc-client-ts|react-oidc-context)/,
+                priority: 2,
+              },
+              {
+                name: 'react',
+                test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,
+                priority: 1,
+              },
+            ],
+          },
+        },
+      },
+    },
     server: {
       port: 5173,
       proxy: {

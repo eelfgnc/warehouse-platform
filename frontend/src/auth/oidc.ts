@@ -1,9 +1,17 @@
 import { InMemoryWebStorage, WebStorageStateStore } from 'oidc-client-ts';
 import type { AuthProviderProps } from 'react-oidc-context';
 import type { AppConfig } from '../config/env';
+import { returnToFromState } from './returnTo';
 
-/** OIDC settings: Authorization Code + PKCE, tokens kept in memory only (ADR-0010). */
-export function buildOidcConfig(config: AppConfig): AuthProviderProps {
+/**
+ * OIDC settings: Authorization Code + PKCE (ADR-0010). Tokens are kept in memory only; the
+ * short-lived PKCE/state entries use sessionStorage so they stay with the tab.
+ * `navigate` moves the router to the page the user originally requested after sign-in.
+ */
+export function buildOidcConfig(
+  config: AppConfig,
+  navigate: (path: string) => void,
+): AuthProviderProps {
   return {
     authority: config.oidcAuthority,
     client_id: config.oidcClientId,
@@ -12,10 +20,11 @@ export function buildOidcConfig(config: AppConfig): AuthProviderProps {
     response_type: 'code',
     scope: 'openid profile',
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
+    stateStore: new WebStorageStateStore({ store: window.sessionStorage }),
     automaticSilentRenew: true,
-    // Remove ?code=&state= from the URL once the callback was processed.
-    onSigninCallback: () => {
-      window.history.replaceState({}, document.title, window.location.pathname);
+    // Drops ?code=&state= from the URL and returns to the originally requested page.
+    onSigninCallback: (user) => {
+      navigate(returnToFromState(user?.state));
     },
   };
 }

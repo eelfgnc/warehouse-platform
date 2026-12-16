@@ -13,7 +13,8 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc -b --noEmit",
-    "test": "vitest",
+    "test": "vitest --run --coverage",
+    "test:watch": "vitest",
     "generate:api": "node scripts/generate-api.mjs"
   },
   "dependencies": {

@@ -1,0 +1,12 @@
+/* Touch targets for warehouse screens (ADR-0016): the whole row is at least 44 px high. */
+.touchBody {
+  align-items: center;
+  min-height: 44px;
+}
+
+.touchLabel {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline-start: var(--mantine-spacing-sm);
+}

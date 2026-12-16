@@ -173,7 +173,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - name: Unit tests with coverage (75% line threshold also enforced here)
-        run: npm test -- --run --coverage --coverage.thresholds.lines=75
+        run: npm test
       - run: npm run build
       - name: Generated API client drift check
         run: |

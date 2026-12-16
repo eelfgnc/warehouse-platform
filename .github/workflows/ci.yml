@@ -132,6 +132,8 @@ jobs:
           declare -A minors
           shopt -s nullglob
           for pom in services/*-service/pom.xml gateway/pom.xml; do
+            # gateway/pom.xml is a literal path (nullglob does not apply); skip it until it exists.
+            [ -f "$pom" ] || continue
             # Version of the spring-boot-starter-parent inside the <parent> block.
             version="$(awk '
               /<parent>/ {p=1; a=""; v=""}

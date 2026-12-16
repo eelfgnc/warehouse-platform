@@ -158,10 +158,10 @@ services:
     ports:
       - "${KAFKA_UI_HOST_PORT:-8089}:8080"
 
-  # API gateway (ADR-0009), profile `gateway`. Backend services run outside Docker by default (ADR-0014),
+  # API gateway (ADR-0009), profiles `gateway` and `apps`. Backend services run outside Docker by default (ADR-0014),
   # so the service URLs point at the host ports 8081-8088; override *_SERVICE_URL in .env for containers.
   gateway:
-    profiles: [gateway]
+    profiles: [gateway, apps]
     build: ../gateway
     image: warehouse-gateway:local
     mem_limit: 384m
@@ -195,8 +195,44 @@ services:
       retries: 12
       start_period: 30s
 
-  # Per-service and gateway/apps/observability profiles are added by each service's own
-  # issue (ADR-0014). Services that do not exist yet are intentionally absent.
+  # catalog-service (issue #30), profiles `catalog` and `apps`. Builds services/catalog-service.
+  catalog:
+    profiles: [catalog, apps]
+    build: ../services/catalog-service
+    image: warehouse-catalog-service:local
+    mem_limit: 384m
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog_db
+      CATALOG_DB_APP_USER: catalog_app
+      CATALOG_DB_APP_PASSWORD: ${CATALOG_DB_APP_PASSWORD:?}
+      CATALOG_DB_OWNER_USER: catalog_owner
+      CATALOG_DB_OWNER_PASSWORD: ${CATALOG_DB_OWNER_PASSWORD:?}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Tokens carry the issuer http://localhost:8180/realms/warehouse and it is still validated; only the
+      # keys are fetched over the compose network (same pattern as the gateway).
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HOST_PORT:-8180}/realms/warehouse
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8180/realms/warehouse/protocol/openid-connect/certs
+      JAVA_OPTS: -XX:MaxRAMPercentage=70 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k
+    ports:
+      - "${CATALOG_HOST_PORT:-8082}:8082"
+    healthcheck:
+      # `bash`, not CMD-SHELL: /bin/sh in the Temurin image (dash) has no /dev/tcp; the image has no curl.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8082 && printf 'GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  # The other services (each with its own profile plus `apps`) and the `observability` profile are added by
+  # their own issues (ADR-0014). Services that do not exist yet are intentionally absent.
 
 volumes:
   postgres-data:

@@ -11,18 +11,22 @@ Run from the repository root:
 cp infra/.env.example infra/.env              # once; .env is gitignored
 docker compose -f infra/docker-compose.yml up -d --wait
 docker compose -f infra/docker-compose.yml --profile tools up -d   # adds Kafka UI
-docker compose -f infra/docker-compose.yml down                    # stop, keep data
-docker compose -f infra/docker-compose.yml down -v                 # stop and wipe all data
+docker compose -f infra/docker-compose.yml --profile "*" down      # stop everything, keep data
+docker compose -f infra/docker-compose.yml --profile "*" down -v   # stop everything and wipe all data
 ```
+
+Always pass `--profile "*"` to `down`: without it Compose ignores containers of profiles that are not enabled
+(gateway, services, Kafka UI), leaves them running and still exits with 0.
 
 Kafka data lives in the `kafka-data` volume (`KAFKA_LOG_DIRS`, fixed `CLUSTER_ID`) and survives `down`/`up`.
 Init scripts (PostgreSQL databases/roles) and the Keycloak realm import run **only on first
-start of an empty volume**. After changing them, run `down -v` and start again.
-Per-service, `apps` and `observability` profiles are added by the issues that create
-those components; services run outside Docker against the ports below.
-Profile `gateway` (added by the gateway issue): `docker compose -f infra/docker-compose.yml --profile gateway up -d --build`
+start of an empty volume**. After changing them, run `--profile "*" down -v` and start again.
+Profile `apps` starts the gateway and every service that has a compose profile so far. The remaining service profiles and
+`observability` are added by the issues that create those components; services can also run outside Docker against the ports below.
+Profile `gateway` (also `apps`): `docker compose -f infra/docker-compose.yml --profile gateway up -d --build`
 builds `gateway/` and serves it on `GATEWAY_HOST_PORT` (8080, limit 384 MB). Its `*_SERVICE_URL` variables default to
 `http://host.docker.internal:808x`, i.e. services started from the IDE; override them in `.env` for containerized services.
+Profile `catalog` (also `apps`): `docker compose -f infra/docker-compose.yml --profile catalog up -d --build --wait` builds `services/catalog-service` and serves it on `CATALOG_HOST_PORT` (8082, limit 384 MB). The gateway reaches it through the default `CATALOG_SERVICE_URL` (`host.docker.internal:8082`, the published port); if you change `CATALOG_HOST_PORT`, set `CATALOG_SERVICE_URL=http://catalog:8082` in `.env`. Tokens are validated against issuer `http://localhost:8180/realms/warehouse` with keys fetched from `keycloak:8180`; see `services/catalog-service/README.md`.
 
 ## Containers, ports and memory (`mem_limit`, ADR-0014)
 
@@ -33,9 +37,11 @@ builds `gateway/` and serves it on `GATEWAY_HOST_PORT` (8080, limit 384 MB). Its
 | keycloak | `quay.io/keycloak/keycloak:26.4.0` | 8180 | 768 MB |
 | minio | pinned `bitnamilegacy/minio` (ADR-0011) | 9000 (S3), 9001 (console) | 256 MB |
 | kafka-ui (`tools`) | `kafbat/kafka-ui:v1.4.2` | 8089 | 300 MB |
+| gateway (`gateway`, `apps`) | built from `gateway` | 8080 | 384 MB |
+| catalog (`catalog`, `apps`) | built from `services/catalog-service` | 8082 | 384 MB |
 
 Host ports can be changed in `.env` (`*_HOST_PORT`; defaults as shown). Containers use `restart: "no"`, so nothing starts again with Docker Desktop.
-Infrastructure budget: about 2 GB limits. Ports 8080 (gateway) and 8081-8088 (services) stay free.
+Infrastructure budget: about 2 GB limits. Ports 8080 (gateway) and 8081-8088 (services) are reserved for the applications, in or outside Docker.
 
 ## PostgreSQL (ADR-0007, ADR-0018)
 

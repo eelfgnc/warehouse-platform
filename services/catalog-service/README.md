@@ -12,7 +12,7 @@ Manages each seller's products (see `architecture/services/catalog-service.md`).
 
 ## Run locally
 
-Requires the infrastructure from `infra/` (issue #10: PostgreSQL, Kafka, Keycloak) and `JAVA_HOME` pointing to JDK 25.
+Requires the infrastructure from `infra/` (PostgreSQL, Kafka, Keycloak) and `JAVA_HOME` pointing to JDK 25.
 
 ```
 cp .env.example .env        # fill in the passwords, load the variables into your shell / IDE run config
@@ -57,9 +57,21 @@ Everything lives in `src/main/java/com/wfp/catalog/common/`. Copy the package, r
 - `support/TestController`: test-only endpoints to exercise security and error handling. They are not part of the OpenAPI contract.
 - Use `KafkaTestSupport` to assert what was published; test consumers with example events (`support/CloudEvents`, shapes from `architecture/services/events.md`), including duplicate delivery.
 
-## Compose profile (for issue #10)
+## Compose profile `catalog`
 
-Not part of this PR. Once the infra compose file exists, add a `catalog` profile that builds `services/catalog-service`, publishes no host port other than 8082, sets `mem_limit: 384m`, depends on PostgreSQL, Kafka and Keycloak being healthy, and passes `CATALOG_DB_URL` (`jdbc:postgresql://postgres:5432/catalog_db`), the two role credentials, `KAFKA_BOOTSTRAP_SERVERS` (`kafka:9092` inside Docker, `localhost:9094` from the IDE), `KEYCLOAK_ISSUER_URI` (`http://localhost:8180/realms/warehouse`). The init script must create the `catalog_db` database, `catalog_owner` (owns database and `public` schema) and `catalog_app` (ADR-0018 decision 7). The image has no `curl`; use a TCP or `java`-based health check on `/actuator/health/readiness`.
+Defined in `infra/docker-compose.yml` (profiles `catalog` and `apps`), from the repository root:
+
+```
+cp infra/.env.example infra/.env      # once; gitignored
+docker compose -f infra/docker-compose.yml --profile catalog up -d --build --wait
+docker compose -f infra/docker-compose.yml --profile "*" down -v   # without --profile the service container keeps running
+```
+
+It builds this folder, starts PostgreSQL, Kafka and Keycloak first (healthy), and publishes port 8082 (`CATALOG_HOST_PORT`). `mem_limit` is 384 MB. Inside Docker the service uses `CATALOG_DB_URL=jdbc:postgresql://postgres:5432/catalog_db` (roles `catalog_app` / `catalog_owner`, passwords from `.env`) and `KAFKA_BOOTSTRAP_SERVERS=kafka:9092`.
+
+Token validation: `KEYCLOAK_ISSUER_URI` stays `http://localhost:8180/realms/warehouse` (the `iss` of every token) and **is still validated**; only the signing keys are fetched from `http://keycloak:8180/realms/warehouse/protocol/openid-connect/certs` through `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI`. With this property set, Spring Boot does not use issuer discovery but still adds the issuer check.
+
+The health check is a `bash` TCP probe of `/actuator/health/readiness` (the image has no `curl`; `sh` is dash without `/dev/tcp`, so the check calls `bash`). Without a token, `/api/**` returns 401; there is no business endpoint yet, so an authenticated request to an unknown path (for example `GET /api/v1/products`) returns 404 problem+json, which shows the token passed authentication.
 
 ## Deliberate choices
 

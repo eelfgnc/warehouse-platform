@@ -83,7 +83,25 @@ class SecurityIntegrationTest extends IntegrationTestBase {
     void tokenWithMalformedIdentifier_returns401() throws Exception {
         String token = TestTokens.token("not-a-uuid", List.of(Roles.SELLER), null, null);
         mvc.perform(get("/test/whoami").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test
+    void sellerTokenWithoutSellerId_returns401() throws Exception {
+        String token = TestTokens.token(TestTokens.USER_ID.toString(), List.of(Roles.SELLER), null, null);
+        mvc.perform(get("/test/whoami").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test
+    void serviceToken_isRecognisedAsService() throws Exception {
+        String token = TestTokens.token(TestTokens.USER_ID.toString(), List.of(Roles.SERVICE), null, null);
+        mvc.perform(get("/test/whoami").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles[0]").value("SERVICE"));
     }
 
     @Test

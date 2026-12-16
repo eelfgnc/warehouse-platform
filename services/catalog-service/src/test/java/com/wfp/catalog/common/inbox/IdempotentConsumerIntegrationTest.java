@@ -17,6 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.wfp.catalog.common.outbox.OutboundEvent;
+import com.wfp.catalog.common.outbox.OutboxPublisher;
 
 class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
 
@@ -24,6 +27,8 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
     @Autowired JdbcClient jdbc;
     @Autowired KafkaTemplate<String, String> kafka;
     @Autowired TestEventListener listener;
+    @Autowired OutboxPublisher publisher;
+    @Autowired TransactionTemplate tx;
 
     private long processedCount(UUID eventId) {
         return jdbc.sql("SELECT count(*) FROM processed_event WHERE event_id = ?").param(eventId)
@@ -77,15 +82,63 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
         assertThat(processedCount(id)).isEqualTo(1);
     }
 
+    private static void awaitDeadLetter(org.apache.kafka.clients.consumer.KafkaConsumer<String, String> dlt, String value) {
+        var records = new ArrayList<org.apache.kafka.clients.consumer.ConsumerRecord<String, String>>();
+        await().atMost(Duration.ofSeconds(40)).until(() -> {
+            records.addAll(KafkaTestSupport.poll(dlt, 1, Duration.ofSeconds(2)));
+            return records.stream().anyMatch(r -> value.equals(r.value()));
+        });
+    }
+
     @Test
-    void poisonMessage_isRetriedThenSentToTheDeadLetterTopic() {
+    void unparsableMessage_isSentToTheDeadLetterTopic() {
+        String message = "this is not a cloud event";
         try (var dlt = KafkaTestSupport.consumer(kafkaBootstrapServers(), TestEventListener.TOPIC + ".dlt")) {
-            kafka.send(TestEventListener.TOPIC, "poison", "this is not a cloud event");
+            kafka.send(TestEventListener.TOPIC, "poison", message);
 
-            var records = KafkaTestSupport.poll(dlt, 1, Duration.ofSeconds(30));
-
-            assertThat(records).hasSize(1);
-            assertThat(records.getFirst().value()).isEqualTo("this is not a cloud event");
+            awaitDeadLetter(dlt, message);
         }
+    }
+
+    @Test
+    void poisonMessage_isNotRetried() {
+        String poison = "{\"broken\": true}";
+        try (var dlt = KafkaTestSupport.consumer(kafkaBootstrapServers(), TestEventListener.TOPIC + ".dlt")) {
+            kafka.send(TestEventListener.TOPIC, "poison2", poison);
+            awaitDeadLetter(dlt, poison);
+        }
+        assertThat(listener.deliveries.get(poison)).hasValue(1);
+    }
+
+    @Test
+    void transientFailure_isRetriedThreeTimesThenDeadLettered() {
+        String message = "transient " + UUID.randomUUID();
+        try (var dlt = KafkaTestSupport.consumer(kafkaBootstrapServers(), TestEventListener.TRANSIENT_TOPIC + ".dlt")) {
+            kafka.send(TestEventListener.TRANSIENT_TOPIC, "t", message);
+            awaitDeadLetter(dlt, message);
+        }
+        assertThat(listener.deliveries.get(message)).hasValue(3);
+    }
+
+    @Test
+    void traceparentOfTheEventIsContinuedInTheHandlerAndInEventsItWrites() {
+        UUID id = UUID.randomUUID();
+        String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+        String json = CloudEvents.inboundShipmentSubmitted(id).replace("\"unknownFutureAttribute\"",
+                "\"traceparent\":\"00-" + traceId + "-00f067aa0ba902b7-01\",\"unknownFutureAttribute\"");
+
+        inbox.handle("topic", json, e -> assertThat(org.slf4j.MDC.get("traceId")).isEqualTo(traceId));
+        assertThat(org.slf4j.MDC.get("traceId")).isNull(); // restored afterwards
+
+        UUID written = tx.execute(s -> {
+            var holder = new java.util.concurrent.atomic.AtomicReference<UUID>();
+            inbox.handle("topic", CloudEvents.inboundShipmentSubmitted(UUID.randomUUID()).replace("\"unknownFutureAttribute\"",
+                    "\"traceparent\":\"00-" + traceId + "-00f067aa0ba902b7-01\",\"unknownFutureAttribute\""),
+                    e -> holder.set(publisher.publish(new OutboundEvent("t.trace", "k", "x.Y.v1", "k", null, java.util.Map.of()))));
+            return holder.get();
+        });
+        String payload = jdbc.sql("SELECT payload::text FROM outbox_event WHERE event_id = ?").param(written)
+                .query(String.class).single();
+        assertThat(payload).contains("00-" + traceId + "-00f067aa0ba902b7-01");
     }
 }

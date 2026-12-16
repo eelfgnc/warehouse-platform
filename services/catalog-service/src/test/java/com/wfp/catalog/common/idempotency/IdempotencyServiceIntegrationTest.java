@@ -111,4 +111,16 @@ class IdempotencyServiceIntegrationTest extends IntegrationTestBase {
         jdbc.sql("UPDATE idempotency_record SET " + column + " = now() - interval '" + interval
                 + "' WHERE caller_id = ? AND idempotency_key = ?").params(caller, key).update();
     }
+
+    @Test
+    void invalidKeys_areRejectedWith400BeforeTouchingTheDatabase() {
+        for (String bad : new String[] {"", " ", "x".repeat(65), "not-a-uuid"}) {
+            assertThatThrownBy(() -> service.begin(caller, bad, "createProduct", HASH))
+                    .isInstanceOfSatisfying(ApiException.class, e -> {
+                        assertThat(e.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(e.code()).isEqualTo("VALIDATION_FAILED");
+                        assertThat(e.errors().getFirst().field()).isEqualTo("Idempotency-Key");
+                    });
+        }
+    }
 }

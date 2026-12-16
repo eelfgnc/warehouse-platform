@@ -8,7 +8,7 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: ${CATALOG_DB_URL:jdbc:postgresql://localhost:5432/catalog}
+    url: ${CATALOG_DB_URL:jdbc:postgresql://localhost:5432/catalog_db}
     username: ${CATALOG_DB_APP_USER:catalog_app}
     password: ${CATALOG_DB_APP_PASSWORD:}
   flyway:
@@ -24,11 +24,15 @@ spring:
   jackson:
     default-property-inclusion: non_null
   kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
     producer:
       acks: all
       properties:
         enable.idempotence: true
+        # Bounded blocking when Kafka is down; keep consistent with catalog.outbox.send-timeout.
+        max.block.ms: 10000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 15000
     consumer:
       group-id: catalog-service
       auto-offset-reset: earliest
@@ -38,7 +42,7 @@ spring:
       resourceserver:
         jwt:
           # Resolved lazily on the first token, so the service starts without Keycloak.
-          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/wfp}
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/warehouse}
 
 server:
   port: ${SERVER_PORT:8082}

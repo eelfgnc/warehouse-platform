@@ -1,5 +1,6 @@
 package com.wfp.catalog.common.config;
 
+import com.wfp.catalog.common.inbox.NonRetryableEventException;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,8 +11,9 @@ import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.ExponentialBackOff;
 
 /**
- * ADR-0006 decision 3: retry a failing record with backoff (3 attempts), then publish it to
- * {@code <topic>.dlt}. Spring Boot applies this bean to every {@code @KafkaListener}.
+ * ADR-0006 decision 3 and TL-9: transient errors are retried with backoff (3 attempts), then the record goes to
+ * {@code <topic>.dlt}; a {@link NonRetryableEventException} goes there immediately. Spring Boot applies this bean
+ * to every {@code @KafkaListener}.
  */
 @Configuration
 public class KafkaConsumerConfig {
@@ -22,6 +24,8 @@ public class KafkaConsumerConfig {
                 (record, ex) -> new TopicPartition(record.topic() + ".dlt", -1));
         var backOff = new ExponentialBackOff(1_000L, 2.0);
         backOff.setMaxAttempts(2); // 1 delivery + 2 retries = 3 attempts
-        return new DefaultErrorHandler(recoverer, backOff);
+        var handler = new DefaultErrorHandler(recoverer, backOff);
+        handler.addNotRetryableExceptions(NonRetryableEventException.class);
+        return handler;
     }
 }

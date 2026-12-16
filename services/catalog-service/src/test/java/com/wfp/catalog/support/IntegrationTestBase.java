@@ -19,8 +19,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 public abstract class IntegrationTestBase {
 
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18")
+            .withDatabaseName("catalog_db")
             .withInitScript("test-db-init.sql");
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.0.0");
+    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.0");
 
     static {
         POSTGRES.start();

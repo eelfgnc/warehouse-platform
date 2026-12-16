@@ -18,10 +18,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 class AuditEventPublisherTest {
 
@@ -50,10 +48,10 @@ class AuditEventPublisherTest {
     void recordsTheAuthenticatedActorAndRoles() {
         UUID userId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
-        Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject(userId.toString())
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").claim("seller_id", UUID.randomUUID().toString()).subject(userId.toString())
                 .claim("roles", List.of("SELLER", "ADMIN")).build();
         SecurityContextHolder.getContext().setAuthentication(
-                new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_SELLER"))));
+                new com.wfp.catalog.common.security.JwtAuthConverter().convert(jwt));
 
         audit.record("PRODUCT_CREATED", "PRODUCT", productId, null, Map.of("sku", "A-1"));
 

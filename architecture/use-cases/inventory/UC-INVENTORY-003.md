@@ -22,7 +22,7 @@
 
 1. **Stock items:** `GET /api/v1/stock-items?warehouseId=&locationId=&productId=&sellerId=&page=&size=` returns per product and location: `stockItemId`, `productId`, `sku`, `sellerId`, `trackingMode`, `warehouseId`, `locationId`, `locationCode`, `onHand`, `reserved`, `available`, `lastMovementAt`. Items with `onHand = 0` and `reserved = 0` are hidden by default.
 2. **Units:** `GET /api/v1/ops/inventory-units?barcode=&productId=&status=&warehouseId=&locationId=&sellerId=` returns units with `warehouseId`, `locationId`, `locationCode`, status, barcode, serial, product, seller.
-3. **Unit detail:** `GET /api/v1/ops/inventory-units/{unitId}` adds the full history incl. location per entry, cause and cause ID, and the acting user for staff actions; plus the current reservation ID and quarantine lot ID if any.
+3. **Unit detail:** `GET /api/v1/ops/inventory-units/{unitId}` adds the full history incl. location per entry, cause (including `MOVE` for stock moves, UC-INVENTORY-021) and cause ID, and the acting user for staff actions; plus the current reservation ID and quarantine lot ID if any.
 
 ```mermaid
 sequenceDiagram

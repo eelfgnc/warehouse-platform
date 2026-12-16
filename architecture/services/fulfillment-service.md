@@ -37,6 +37,7 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
   - The order starts directly in `READY_FOR_PICKING` (pick list = the lot's location and units) and cannot be cancelled.
   - Pick, pack and ship then work as for standard orders.
 - **Packing photos:** max **10** per order.
+- **Limits** (phase-4 decision TL-12; `422 VALIDATION_FAILED`): max **100 lines** per order; quantity per line **1–100 000**; max **10 packing photos**; parcel weight ≤ **1 000 kg**, each parcel dimension ≤ **300 cm**.
 - Notify other services of each step by events (tasks, stock, notifications).
 
 ## Not responsible for
@@ -73,8 +74,8 @@ Staff view:
 | POST | `/api/v1/ops/fulfillment-orders/{orderId}/pick` | Confirm picking (per allocation: quantity, scanned barcodes). From `READY_FOR_PICKING` or `PICKING`. **Idempotency-Key required** | Worker, Manager |
 | POST | `/api/v1/ops/fulfillment-orders/{orderId}/pack` | Record packing (parcel weight, dimensions, up to 10 photo attachment IDs). From `PICKED` | Worker, Manager |
 | POST | `/api/v1/ops/fulfillment-orders/{orderId}/ship` | Mark shipped with carrier and tracking number. From `PACKED`. **Idempotency-Key required** | Worker, Manager |
-| POST | `/api/v1/ops/fulfillment-orders/{orderId}/correct-tracking` | Correct carrier and tracking number of a `SHIPPED` order (`version` required); audited with old and new values; no business event in v1 (phase 4 PO-3, UC-FULFILLMENT-014) | Manager, Admin |
-| POST | `/api/v1/ops/fulfillment-orders/{orderId}/cancel` | Cancel a standard order until picked; `reason` **required** (phase 4 PO-4). Return-to-seller orders: `409 CANCELLATION_NOT_ALLOWED` | Manager, Admin |
+| POST | `/api/v1/ops/fulfillment-orders/{orderId}/correct-tracking` | Correct carrier and tracking number of a `SHIPPED` **`STANDARD`** order (`version` required; `RETURN_TO_SELLER` → `409 INVALID_STATE_TRANSITION`, TL-29); audited with old and new values; no business event in v1 (phase 4 PO-3, UC-FULFILLMENT-014) | Manager, Admin |
+| POST | `/api/v1/ops/fulfillment-orders/{orderId}/cancel` | Cancel a standard order until picked; `reasonCode` **required** (`ITEM_NOT_FOUND`, `ITEM_DAMAGED`, `SELLER_REQUEST`, `ADDRESS_ISSUE`, `OTHER`; seller-visible) plus optional staff-only `note` (max 1000) (phase 4 PO-4, TL-33, TL-36). Return-to-seller orders: `409 CANCELLATION_NOT_ALLOWED` | Manager, Admin |
 
 Task assignment is **not a lock** (product owner decision): any in-scope worker or manager may pick, pack and ship; only the warehouse boundary is enforced, and the audit log records who did the work. Shipping has no task; staff work from the list of `PACKED` orders of their warehouse.
 

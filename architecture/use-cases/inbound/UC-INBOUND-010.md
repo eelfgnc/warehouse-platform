@@ -82,7 +82,7 @@ sequenceDiagram
 - **BR-4:** SERIALIZED items are placed by unit barcode; each accepted unit is placed exactly once; the item quantity equals the number of barcodes.
 - **BR-5:** Put aways may be partial and repeated. Concurrent put aways are serialized by a row lock on the shipment; the client `version` is **not** required. If a client sends it anyway, a mismatch returns `409 CONCURRENT_MODIFICATION` (TL-6); the frontend does not send it.
 - **BR-6:** The shipment is `COMPLETED` when all accepted items are placed; the completing caller is recorded as `completedByUserId`.
-- **BR-7:** Put-away records are append-only; a wrong placement is not corrected here (stock moves between bins are out of scope in v1).
+- **BR-7:** Put-away records are append-only; a wrong placement is not corrected here. Staff correct it in inventory-service by moving the stock (UC-INVENTORY-021, PO-9); the put-away record stays as history.
 - **BR-8:** Any in-scope worker or manager may put away (assignment is not a lock).
 - **BR-9:** Unit barcodes are matched exactly after trimming leading/trailing whitespace, case-sensitive (TL-14).
 - **BR-10:** The same (line, location) pair may appear only once per request; duplicates are rejected, not merged (TL-20).

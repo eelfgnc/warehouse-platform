@@ -21,7 +21,7 @@
 ## Main flow
 
 1. **List:** `GET /api/v1/inventory-units?productId=&status=&barcode=&page=&size=` returns the seller's units: `unitId`, `barcode`, `manufacturerSerial`, `productId`, `sku`, `status`, `updatedAt`.
-2. **Detail:** `GET /api/v1/inventory-units/{unitId}` returns the same fields plus the status history: per entry `fromStatus`, `toStatus`, `cause` (`PUT_AWAY`, `INSPECTION_REJECTED`, `RESERVED`, `RELEASED`, `PICKED`, `PACKED`, `SHIPPED`, `ADJUSTMENT`, `DISPOSAL`, `RETURN_SHIPPED`), `occurredAt`.
+2. **Detail:** `GET /api/v1/inventory-units/{unitId}` returns the same fields plus the status history: per entry `fromStatus`, `toStatus`, `cause` (`PUT_AWAY`, `INSPECTION_REJECTED`, `RESERVED`, `RELEASED`, `PICKED`, `PACKED`, `SHIPPED`, `ADJUSTMENT`, `DISPOSAL`, `RETURN_SHIPPED`), `occurredAt`. Entries with cause `MOVE` (a staff stock move, UC-INVENTORY-021; status unchanged) are omitted: moves are not visible to sellers (PO-9).
 
 ```mermaid
 sequenceDiagram
@@ -87,5 +87,6 @@ sequenceDiagram
 - [ ] A seller sees only its own units; filtering by another seller's barcode returns an empty page.
 - [ ] No response field contains a location or warehouse.
 - [ ] The detail history lists every status change of the unit in chronological order.
+- [ ] After a staff stock move of the unit (UC-INVENTORY-021), the seller's history shows no new entry.
 - [ ] Error flows return the specified HTTP status and error code.
 - [ ] Unauthorized roles get 403; missing/invalid credentials get 401.

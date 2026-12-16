@@ -62,7 +62,8 @@ sequenceDiagram
 
 ## Error flows
 
-- **E1 — Required payload field for the template missing:** retry 3 times, then DLT `<topic>.dlt`.
+- **E1 — Required payload field for the template missing, or unparseable payload:** non-retryable, straight to the DLT `<topic>.dlt`, logged at `ERROR` (TL-9).
+- **E1a — Database unavailable:** transient; retried 3 times, then DLT (TL-9).
 - **E2 — Rendered text longer than the column:** the body is truncated to 1000 characters (title to 200) with an ellipsis; never fails the event.
 
 ## Business rules
@@ -80,8 +81,8 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| Audience fields | `sellerId` (seller audiences) or `applicantUserId` (user audiences) present | Retry, then DLT |
-| Link | Resource ID present | Retry, then DLT |
+| Audience fields | `sellerId` (seller audiences) or `applicantUserId` (user audiences) present | No retry; DLT + `ERROR` log (TL-9) |
+| Link | Resource ID present | No retry; DLT + `ERROR` log (TL-9) |
 
 ## Data created or changed
 

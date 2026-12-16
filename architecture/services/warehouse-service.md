@@ -80,7 +80,7 @@ Warehouse scope: Managers and Workers only see warehouses, locations, staff and 
 | GET | `/api/v1/locations` | List, filter `warehouseId`, `type`, `q`, `active` | Worker, Manager, Admin |
 | POST | `/api/v1/locations` | Create location in a warehouse in scope | Manager, Admin |
 | GET | `/api/v1/locations/{locationId}` | Details | Worker, Manager, Admin |
-| PUT | `/api/v1/locations/{locationId}` | Update code/type | Manager, Admin |
+| PUT | `/api/v1/locations/{locationId}` | Update code/type. A **type** change is allowed only if the location holds no stock: warehouse-service asks inventory-service (`GET /internal/v1/locations/{locationId}/occupancy`, caller's token forwarded); occupied → `409 LOCATION_NOT_EMPTY`, inventory unavailable → `503 SERVICE_UNAVAILABLE`. A code-only change needs no check (phase-4 decision TL-26) | Manager, Admin |
 | POST | `/api/v1/locations/{locationId}/deactivate` | Deactivate: no new put away, quarantine placement or reservation. Only if the location holds no stock: warehouse-service asks inventory-service (`GET /internal/v1/locations/{locationId}/occupancy`, caller's token forwarded); occupied → `409 LOCATION_NOT_EMPTY`, inventory unavailable → `503 SERVICE_UNAVAILABLE` | Manager, Admin |
 | POST | `/api/v1/locations/{locationId}/reactivate` | Reactivate | Manager, Admin |
 
@@ -155,7 +155,7 @@ A result event for a task that is not yet started completes it anyway. The compl
 | Type | Target | Purpose |
 |---|---|---|
 | Sync outgoing | Keycloak Admin API | Staff user provisioning and desired-state sync (linked users only) |
-| Sync outgoing | inventory `GET /internal/v1/locations/{locationId}/occupancy` | Location deactivation: refuse if the location holds stock (`409 LOCATION_NOT_EMPTY`) |
+| Sync outgoing | inventory `GET /internal/v1/locations/{locationId}/occupancy` | Location deactivation and location type change: refuse if the location holds stock (`409 LOCATION_NOT_EMPTY`) |
 | Sync incoming | none (only backfill endpoints) | — |
 | Async consumers | inbound, inventory (warehouse/location read models); fulfillment (`TaskStarted` for picking); activity (task notifications) | — |
 

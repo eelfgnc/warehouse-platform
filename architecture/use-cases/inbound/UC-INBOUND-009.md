@@ -23,18 +23,18 @@
 ## Main flow
 
 1. The worker inspects every received unit and enters per line: accepted quantity, rejected quantity, rejection reasons (code + quantity + note), photo attachment IDs; for SERIALIZED lines optional per-unit data (manufacturer serial, outcome, per-unit reason); and one quarantine location for the shipment if anything is rejected.
-2. The frontend sends `{ version, quarantineLocationId?, lines: [{ lineId, acceptedQuantity, rejectedQuantity, rejections: [{ reasonCode, quantity, note? }], attachmentIds: [], units?: [{ outcome, manufacturerSerial?, reasonCode? }] }] }`.
+2. The frontend sends `{ version, quarantineLocationId?, lines: [{ lineId, acceptedQuantity, rejectedQuantity, rejections: [{ reasonCode, quantity, note? }], attachmentIds: [], units?: [{ outcome, manufacturerSerial?, reasonCode? }] }] }`. For SERIALIZED lines `units[]` is an **ordered** array with one entry per received unit, in the order the worker labels the units (TL-31): `outcome` (`ACCEPTED`/`REJECTED`), optional `manufacturerSerial`, optional `reasonCode` (rejected units only).
 3. inbound-service handles the idempotency key, loads the shipment within scope with a row lock, checks status `RECEIVED` and `version`.
 4. It validates quantities, reasons, units and the quarantine location against the location read model (Validations).
 5. If any attachment IDs are present, it calls attachment-service `POST /internal/v1/attachment-validations` (forwarding the user token) with the shipment's `sellerId` and all IDs; every ID must be valid.
 6. In one transaction it:
    - sets per line `acceptedQuantity`, `rejectedQuantity`, stores rejection rows and attachment links;
-   - for every SERIALIZED line creates exactly `receivedQuantity` unit records, each with a new UUIDv7 `unitId` and a new barcode `IU` + 10 digits, outcome `ACCEPTED` or `REJECTED`, optional manufacturer serial and per-unit reason;
+   - for every SERIALIZED line creates exactly `receivedQuantity` unit records **in `units[]` order** (`unit_index` = position), each with a new UUIDv7 `unitId` and a new barcode `IU` + 10 digits, outcome `ACCEPTED` or `REJECTED`, optional manufacturer serial and per-unit reason;
    - sets `quarantineLocationId` (if anything rejected), `inspectedAt`, `inspectedByUserId`;
    - sets status `INSPECTED` if at least one unit was accepted, otherwise `COMPLETED` (A2); `version + 1`;
    - writes `inbound.InboundShipmentInspected.v1` and audit `INSPECTION_COMPLETED` to the outbox (plus `InboundShipmentCompleted` in A2);
    - completes the idempotency record with the response (including all generated barcodes).
-7. It returns `200 OK` with the staff view, including per SERIALIZED line the generated units (unit ID, barcode, outcome, manufacturer serial) for label printing.
+7. It returns `200 OK` with the staff view, including per SERIALIZED line the generated units (`index`, unit ID, barcode, outcome, manufacturer serial, reason code) for label printing, **in the same order as the request's `units[]`**: response unit `i` belongs to request unit `i` (TL-31).
 8. Asynchronously: inventory-service creates one quarantine lot per line with rejected units (UC-INVENTORY-012); warehouse-service completes the INSPECTION task and creates the PUT_AWAY task; attachment-service links the photos.
 
 ```mermaid
@@ -61,7 +61,7 @@ sequenceDiagram
 - **A1 — Nothing rejected:** `quarantineLocationId` may be omitted; no quarantine lot will be created.
 - **A2 — Nothing accepted (all lines `acceptedQuantity = 0`):** status goes directly to `COMPLETED`, `completed_at` and `completed_by_user_id` (= inspector) are stored, and `InboundShipmentCompleted` is written in the same transaction after `InboundShipmentInspected`, **without** `completedByUserId` (events.md, TL-8). No put away follows.
 - **A3 — Line with `receivedQuantity = 0`:** accepted = rejected = 0; no reasons, no units.
-- **A4 — SERIALIZED line without per-unit data:** the service generates `acceptedQuantity` units with outcome `ACCEPTED` and `rejectedQuantity` units with outcome `REJECTED`, without serials or per-unit reasons (see Open decisions on the request shape).
+- **A4 — SERIALIZED line without `units[]`:** the service generates `acceptedQuantity` units with outcome `ACCEPTED` followed by `rejectedQuantity` units with outcome `REJECTED`, without serials or per-unit reasons, and returns them in that order (TL-31).
 - **A5 — Idempotent replay:** the same key and body return the stored response with the **same** barcodes; no new barcodes are generated.
 
 ## Error flows
@@ -108,7 +108,7 @@ sequenceDiagram
 | `quarantineLocationId` | Required if any rejected > 0; active `QUARANTINE` location in the shipment's warehouse | `422 INVALID_LOCATION` |
 | `attachmentIds[]` | Max 10 per line, no duplicates | `422 VALIDATION_FAILED` |
 | `attachmentIds[]` | UUIDs; valid per attachment-service for the shipment's seller | `422 INVALID_ATTACHMENT` |
-| `units[]` (SERIALIZED only) | If present: count = received; outcome counts = accepted/rejected | `422 VALIDATION_FAILED` |
+| `units[]` (SERIALIZED only) | Optional ordered array; if present: count = received; outcome counts = accepted/rejected; each `outcome` `ACCEPTED` or `REJECTED` | `422 VALIDATION_FAILED` |
 | `units[].manufacturerSerial` | Optional, max 100, unique within the line | `422 VALIDATION_FAILED` |
 | `units[].reasonCode` | Only on `REJECTED` units; one of the line's rejection codes; per-code count ≤ code quantity | `422 VALIDATION_FAILED` |
 
@@ -117,7 +117,7 @@ sequenceDiagram
 - `inbound_shipment`: `status` (`INSPECTED` or `COMPLETED`), `inspected_at`, `inspected_by_user_id`, `quarantine_location_id`, (A2) `completed_at`, `completed_by_user_id`, `version + 1`.
 - `inbound_shipment_line`: `accepted_quantity`, `rejected_quantity`.
 - `inbound_line_rejection`, `inbound_line_attachment`: new rows.
-- `inbound_unit`: one row per unit of each SERIALIZED line (barcode from `inbound_unit_barcode_seq`).
+- `inbound_unit`: one row per unit of each SERIALIZED line (barcode from `inbound_unit_barcode_seq`, `unit_index` = request position).
 - `outbox_event`: `InboundShipmentInspected`, (A2) `InboundShipmentCompleted`, `AuditRecorded`. `idempotency_record` (response with barcodes).
 
 ## Events published / consumed
@@ -136,7 +136,7 @@ sequenceDiagram
 
 ## Open decisions
 
-- **OD-1 (request shape for SERIALIZED units):** The documents say manufacturer serials and per-unit reasons may be recorded, but not how the request maps them to units that have no barcode yet. Recommendation: optional `units[]` per SERIALIZED line in the order the units are labelled; the response returns the generated barcodes in the same order. If `units[]` is omitted, units are generated without serials (A4).
+- Resolved: see phase-4-decisions.md TL-31 (former OD-1: ordered `units[]` per SERIALIZED line; barcodes returned in the same order; without `units[]` accepted units first, then rejected).
 - Resolved: see phase-4-decisions.md TL-12 (former OD-2, max 10 photos per line, `422 VALIDATION_FAILED`), TL-8 (former OD-3, `completedByUserId` absent in A2 as events.md defines) and TL-1/TL-2 (idempotency header errors).
 - **OD-4:** Can photos be attached per unit (SERIALIZED) or only per line? Documents only define per-line attachment IDs; this use case assumes per line.
 
@@ -144,7 +144,11 @@ sequenceDiagram
 
 - [ ] Inspecting a `RECEIVED` shipment with valid data returns `200`; status becomes `INSPECTED` when something was accepted, `COMPLETED` when nothing was accepted.
 - [ ] For a SERIALIZED line with 5 received units (3 accepted, 2 rejected), exactly 5 unit records with distinct barcodes matching `^IU[0-9]{10}$` are created and returned, 3 `ACCEPTED` and 2 `REJECTED`.
-- [ ] A replay with the same `Idempotency-Key` returns identical barcodes and creates no new units.
+- [ ] A replay with the same `Idempotency-Key` returns identical barcodes in the same order and creates no new units.
+- [ ] With `units = [{ACCEPTED, serial "S1"}, {REJECTED, reasonCode DAMAGED}, {ACCEPTED, serial "S2"}]`, the response lists three units in that order: unit 0 `ACCEPTED` with `S1`, unit 1 `REJECTED` with `DAMAGED`, unit 2 `ACCEPTED` with `S2`, each with its generated barcode.
+- [ ] `units[]` with 4 entries for a line with `receivedQuantity = 3`, or with 2 `ACCEPTED` entries when `acceptedQuantity = 1`, returns `422 VALIDATION_FAILED`.
+- [ ] A `reasonCode` on an `ACCEPTED` unit, or a code that is not among the line's `rejections`, returns `422 VALIDATION_FAILED`.
+- [ ] Without `units[]`, a line with 2 accepted and 1 rejected returns two `ACCEPTED` units followed by one `REJECTED` unit.
 - [ ] accepted + rejected ≠ received returns `422 INSPECTION_QUANTITY_MISMATCH`.
 - [ ] Reason `OTHER` without a note returns `422 REJECTION_NOTE_REQUIRED`.
 - [ ] Rejections without a quarantine location, or with a `STORAGE` location, an inactive location or a location of another warehouse, return `422 INVALID_LOCATION`.

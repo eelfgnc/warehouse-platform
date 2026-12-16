@@ -15,7 +15,7 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 ## Responsibilities
 
 - Accept uploads (multipart; JPEG, PNG, WebP, PDF; max 10 MiB, ADR-0018) through the gateway. Compute checksum and size, store bytes via the S3 API, and keep metadata.
-- Serve metadata and content with tenancy enforcement (proxied download, ADR-0011). Sellers may read every attachment whose owning seller is their own, including staff-uploaded photos such as packing photos (phase-4 PO-2); they see the uploader's **role** only, never a staff user ID.
+- Serve metadata and content with tenancy enforcement (proxied download, ADR-0011). Sellers may read attachments whose owning seller is their own: their own uploads in any readable status, and staff-uploaded photos such as packing photos (phase-4 PO-2) **only once they are `LINKED`** to a resource of that seller; unlinked staff uploads are never seller-readable (phase-4 TL-30). Sellers see the uploader's **role** only, never a staff user ID.
 - Validate attachment references for other services (exist, same seller, not deleted). Each successful validation records `lastValidatedAt`.
 - Track whether an attachment is **linked**: domain events that reference attachment IDs mark them linked, with reference types `INBOUND_SHIPMENT`, `FULFILLMENT_ORDER` and `QUARANTINE_LOT`.
 - **Cleanup job** deletes unlinked attachments:
@@ -40,8 +40,8 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 | Method | Path | Description | Roles |
 |---|---|---|---|
 | POST | `/api/v1/attachments` | Upload one file (multipart). Sellers upload for themselves; staff must pass `sellerId` (the seller whose shipment, order or stock the photo belongs to). `Idempotency-Key` accepted (not required) | Seller, Worker, Manager, Admin |
-| GET | `/api/v1/attachments/{attachmentId}` | Metadata. Seller callers get the uploader role only; staff also get the uploader user ID | Seller (own), Worker, Manager, Admin |
-| GET | `/api/v1/attachments/{attachmentId}/content` | Download bytes (`Content-Type` and `Content-Disposition: inline` set) | Seller (own `sellerId`, any uploader), Worker, Manager, Admin |
+| GET | `/api/v1/attachments/{attachmentId}` | Metadata. Seller callers get the uploader role only; staff also get the uploader user ID | Seller (own uploads; staff uploads only when `LINKED`, TL-30), Worker, Manager, Admin |
+| GET | `/api/v1/attachments/{attachmentId}/content` | Download bytes (`Content-Type` and `Content-Disposition: inline` set) | Seller (own `sellerId`: own uploads; staff uploads only when `LINKED`, TL-30), Worker, Manager, Admin |
 | DELETE | `/api/v1/attachments/{attachmentId}` | Delete an **unlinked** attachment (`409` if linked) | Uploader, Admin |
 
 Attachments have no warehouse dimension, so staff can read any attachment by ID; IDs are unguessable UUIDs. The validation call ensures a staff member can only link an attachment of the same seller as the shipment or order.
@@ -50,7 +50,7 @@ Attachments have no warehouse dimension, so staff can read any attachment by ID;
 
 | Method | Path | Description | Caller |
 |---|---|---|---|
-| POST | `/internal/v1/attachment-validations` | Body: `sellerId`, attachment IDs. Returns which are valid (exist, same seller, not deleted); records `lastValidatedAt` | inbound, fulfillment, inventory (user token forwarded) |
+| POST | `/internal/v1/attachment-validations` | Body: `sellerId`, attachment IDs (max **100** per call, phase-4 decision TL-12; more → `422 VALIDATION_FAILED`). Returns which are valid (exist, same seller, not deleted); records `lastValidatedAt` | inbound, fulfillment, inventory (user token forwarded) |
 
 ## Events
 
@@ -76,7 +76,7 @@ Read models: none.
 
 ## Critical actions (audit)
 
-`ATTACHMENT_UPLOADED`, `ATTACHMENT_DELETED` (by user, or by the cleanup job with actor `system:attachment-service`).
+`ATTACHMENT_UPLOADED`, `ATTACHMENT_DELETED` (by user, or by the cleanup job with actor `system:attachment-service`) for seller uploads. For staff and Admin uploads the same facts are audited as `STAFF_ATTACHMENT_UPLOADED` / `STAFF_ATTACHMENT_DELETED`, which are not seller-visible: a staff upload reaches the seller only through the resource it is linked to (phase-4 decision TL-37).
 
 ## Domain error codes
 

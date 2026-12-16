@@ -59,7 +59,7 @@ sequenceDiagram
 - **BR-2:** `CANCELLED` is terminal; a cancelled shipment is never deleted and stays visible in lists.
 - **BR-3:** The previous status is recorded (`DRAFT` or `SUBMITTED`).
 - **BR-4:** Receive, cancel and other commands on the same shipment are serialized by `version`; whichever commits first wins.
-- **BR-5:** The cancellation `reason` is optional for sellers (PO-4).
+- **BR-5:** The cancellation `reason` is optional free text for sellers (PO-4); sellers send no `reasonCode` (the code list of TL-33 is for staff cancellations).
 
 ## Validations
 
@@ -76,7 +76,7 @@ sequenceDiagram
 
 ## Events published / consumed
 
-- **Published `inbound.InboundShipmentCancelled.v1`:** `shipmentId`, `shipmentNumber`, `sellerId`, `warehouseId`, `previousStatus`, `reason`, `cancelledByUserId`, `cancelledAt`. Consumer: warehouse-service.
+- **Published `inbound.InboundShipmentCancelled.v1`:** `shipmentId`, `shipmentNumber`, `sellerId`, `warehouseId`, `previousStatus`, `reason` (optional seller text), `cancelledByUserId`, `cancelledAt`; `reasonCode` is absent for seller cancellations (TL-33). Consumer: warehouse-service.
 - **Published `audit.AuditRecorded.v1`:** action `INBOUND_SHIPMENT_CANCELLED`.
 
 ## Authorization

@@ -53,7 +53,7 @@ sequenceDiagram
 
 - **BR-1:** Never-validated unlinked attachments are deleted after **24 hours**; validated but unlinked attachments after **7 days** (covers a slow or stalled event path).
 - **BR-2:** `LINKED` attachments are never deleted by the job.
-- **BR-3:** Each orphan deletion is audited as `ATTACHMENT_DELETED` with `actorId = "system:attachment-service"`, `actorRoles = ["SYSTEM"]`.
+- **BR-3:** Each orphan deletion is audited as `ATTACHMENT_DELETED` (seller upload) or `STAFF_ATTACHMENT_DELETED` (staff upload, not seller-visible, TL-37) with `actorId = "system:attachment-service"`, `actorRoles = ["SYSTEM"]`.
 - **BR-4:** Failed uploads (`UPLOAD_FAILED`) are not audited, because the upload never completed.
 - **BR-5:** Rows are kept as tombstones indefinitely; only the bytes are removed.
 - **BR-6:** Periods and schedule are configuration properties with the defaults above.

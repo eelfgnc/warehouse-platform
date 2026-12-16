@@ -45,11 +45,12 @@ sequenceDiagram
 
 - **A1 — Other task type or source type** (e.g. `PACKING`, inbound tasks, `DISPOSAL`): ignored, inbox row recorded.
 - **A2 — Order not `READY_FOR_PICKING`:** e.g. already `PICKED` (the pick was confirmed before the task was started, UC-FULFILLMENT-010) or `CANCELLED` (cancel won the race): ignored, inbox row recorded.
-- **A3 — Order unknown:** ignored with a warning log (a task source must exist; nothing can be repaired by retrying).
 
 ## Error flows
 
-- **E1 — Optimistic lock conflict with a concurrent cancel or pick:** the handler retries and re-evaluates (then A2).
+- **E1 — Optimistic lock conflict with a concurrent cancel or pick:** transient; the handler retries and re-evaluates (then A2).
+- **E2 — Order unknown** (a `PICKING` task with source `FULFILLMENT_ORDER` is created only from this service's `FulfillmentOrderReadyForPicking`, so this is an impossible state): non-retryable, straight to the DLT `warehouse.task.events.dlt`, logged at `ERROR`, nothing changed (TL-9).
+- **E3 — Unparseable payload:** non-retryable, DLT + `ERROR` log (TL-9).
 
 ## Business rules
 
@@ -63,7 +64,7 @@ sequenceDiagram
 | Field / operation | Rule | Error result |
 |---|---|---|
 | `taskType`, `sourceType` | `PICKING` and `FULFILLMENT_ORDER` | Ignored otherwise |
-| `sourceId` | Existing order | Ignored with warning |
+| `sourceId` | Existing order | No retry; DLT + `ERROR` log (TL-9) |
 
 ## Data created or changed
 
@@ -85,7 +86,7 @@ sequenceDiagram
 
 ## Open decisions
 
-- None.
+- Resolved: see phase-4-decisions.md TL-9 (former A3: an unknown order is an impossible state and is dead-lettered, not ignored).
 
 ## Acceptance criteria
 
@@ -94,3 +95,4 @@ sequenceDiagram
 - [ ] A `TaskStarted` for a `CANCELLED` or `PICKED` order changes nothing.
 - [ ] `TaskStarted` events of other task types are ignored without error.
 - [ ] A duplicate event is processed once.
+- [ ] A `TaskStarted` (`PICKING`, `FULFILLMENT_ORDER`) for an unknown order ID goes to the DLT on the first attempt and is logged at `ERROR`.

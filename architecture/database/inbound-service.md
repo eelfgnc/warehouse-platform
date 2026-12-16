@@ -225,7 +225,9 @@ The read-model and technical tables (bottom) have no relationships to the busine
 | `cancelled_at` | `timestamptz` | NULL | — | Cancel time |
 | `cancelled_by_user_id` | `uuid` | NULL | — | Seller, manager or admin who cancelled |
 | `cancelled_from_status` | `varchar(20)` | NULL | — | `DRAFT` or `SUBMITTED` (event `previousStatus`) |
-| `cancel_reason` | `varchar(1000)` | NULL | — | Free text (event `reason`) |
+| `cancel_reason` | `varchar(1000)` | NULL | — | Seller's optional free text on a seller cancellation (event `reason`) |
+| `cancel_reason_code` | `varchar(30)` | NULL | — | Staff cancellation reason code, seller-visible (event `reasonCode`): `NOT_ARRIVED`, `SELLER_REQUEST`, `DAMAGED_IN_TRANSIT`, `OTHER`. CHECK value list; required for staff cancellations (API rule, phase-4 decisions PO-4, TL-33) |
+| `cancel_note` | `varchar(1000)` | NULL | — | Optional staff-only note on a staff cancellation; never in seller views or events (TL-33) |
 | `created_at` | `timestamptz` | NOT NULL | `now()` | Audit field |
 | `created_by_user_id` | `uuid` | NOT NULL | — | Audit field (the seller user) |
 | `updated_at` | `timestamptz` | NOT NULL | `now()` | Audit field, set by the application on every change |
@@ -272,7 +274,7 @@ Keys and constraints:
 - UNIQUE `(shipment_id, line_no)`.
 - UNIQUE `(shipment_id, product_id)`: **one line per product** per shipment (`DUPLICATE_PRODUCT_LINE` is checked in the API first).
 - CHECK `tracking_mode IN ('QUANTITY','SERIALIZED')`.
-- CHECK `expected_quantity > 0`.
+- CHECK `expected_quantity BETWEEN 1 AND 100000` (phase-4 decision TL-12; max 100 lines and 50 packages per shipment are checked in the API).
 - CHECK `received_quantity IS NULL OR received_quantity >= 0` (over- and under-delivery allowed).
 - CHECK `tracking_mode <> 'SERIALIZED' OR (expected_quantity <= 2000 AND (received_quantity IS NULL OR received_quantity <= 2000))`: max **2,000 units per SERIALIZED line** (ADR-0018 decision 10, `TOO_MANY_UNITS`).
 - CHECK `(accepted_quantity IS NULL) = (rejected_quantity IS NULL)`.
@@ -337,7 +339,8 @@ One row per unit inspected on a SERIALIZED line, accepted **and** rejected. Crea
 | `line_id` | `uuid` | NOT NULL | — | FK -> `inbound_shipment_line.id` |
 | `seller_id` | `uuid` | NOT NULL | — | Tenancy |
 | `product_id` | `uuid` | NOT NULL | — | Denormalised from the line (event payloads, serial lookups) |
-| `barcode` | `varchar(20)` | NOT NULL | app | `IU` + 10 zero-padded digits from `inbound_unit_barcode_seq`, no hyphen (e.g. `IU0000012345`, ADR-0018 decision 5) |
+| `unit_index` | `integer` | NOT NULL | — | 0-based position of the unit in the line's inspection request `units[]`; when `units[]` was omitted, accepted units first, then rejected. Responses list units in this order (phase-4 decision TL-31) |
+| `barcode` | `varchar(20)` | NOT NULL | app | `IU` + 10 zero-padded digits from `inbound_unit_barcode_seq`, no hyphen (e.g. `IU0000012345`, ADR-0018 decision 5); generated in `unit_index` order |
 | `manufacturer_serial` | `varchar(100)` | NULL | — | Optional |
 | `outcome` | `varchar(20)` | NOT NULL | — | `ACCEPTED` / `REJECTED` |
 | `reason_code` | `varchar(20)` | NULL | — | Optional reason of a rejected unit (event `rejectedUnits[].reasonCode`); must be one of the line's rejection codes (application rule) |
@@ -348,6 +351,7 @@ One row per unit inspected on a SERIALIZED line, accepted **and** rejected. Crea
 Keys and constraints:
 - PK `id`; UNIQUE `barcode` (globally unique by the prefix registry).
 - UNIQUE `(line_id, manufacturer_serial)` WHERE `manufacturer_serial IS NOT NULL` (no duplicate serial within one line).
+- UNIQUE `(line_id, unit_index)`; CHECK `unit_index >= 0` (TL-31).
 - CHECK `outcome IN ('ACCEPTED','REJECTED')`.
 - CHECK `reason_code IS NULL OR (outcome = 'REJECTED' AND reason_code IN ('DAMAGED','DEFECTIVE','WRONG_ITEM','EXPIRED','MISSING_PARTS','NOT_LABELED','OTHER'))`.
 - CHECK `outcome = 'ACCEPTED' OR put_away_item_id IS NULL` (rejected units go to quarantine, never put away here).
@@ -554,7 +558,7 @@ Owned IDs that other services adopt: `inbound_shipment.id` (task source, quarant
 | `POST .../inspect` | `location_summary`, attachment-service (sync), `idempotency_record` | `inbound_shipment` (inspected_*, `quarantine_location_id`, status, `completed_at`, `completed_by_user_id`), line accepted/rejected, `inbound_line_rejection`, `inbound_line_attachment`, `inbound_unit` (+ `inbound_unit_barcode_seq`), `outbox_event`, `idempotency_record` |
 | `POST .../put-aways` | `location_summary`, `inbound_unit` (by barcode), `idempotency_record` | `inbound_put_away`, `inbound_put_away_item`, `inbound_unit.put_away_item_id`, line `put_away_quantity`, `inbound_shipment` (version, status, `completed_at`, `completed_by_user_id`), `outbox_event`, `idempotency_record` |
 | `InboundShipmentSubmitted` | header, lines (`sku`, `tracking_mode`, `expected_quantity`), packages (`packageCount` = rows) | `outbox_event` |
-| `InboundShipmentCancelled` | header (`cancelled_from_status`, `cancel_reason`, `cancelled_by_user_id`, `cancelled_at`) | `outbox_event` |
+| `InboundShipmentCancelled` | header (`cancelled_from_status`, `cancel_reason`, `cancel_reason_code`, `cancelled_by_user_id`, `cancelled_at`; never `cancel_note`) | `outbox_event` |
 | `InboundShipmentReceived` | header (`has_discrepancy`, `packages_received_count`, received_*), lines, packages (`receipt_flags` -> `packageFlags[]`) | `outbox_event` |
 | `InboundShipmentInspected` | lines, `inbound_unit` (by outcome, `reason_code`), `inbound_line_rejection`, `inbound_line_attachment`, header (`quarantine_location_id`, inspected_*) | `outbox_event` |
 | `InboundPutAwayRecorded` | `inbound_put_away`, `inbound_put_away_item`, `inbound_unit`, line `tracking_mode` | `outbox_event` |

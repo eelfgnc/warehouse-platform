@@ -26,8 +26,8 @@ Each event is handled in one transaction that first inserts the event ID into `p
 | `InboundShipmentSubmitted` | Create `RECEIVING` (source `INBOUND_SHIPMENT`, `sourceId = shipmentId`, `sourceNumber = shipmentNumber`, `sellerId`, `warehouseId`, `created_from_event_id`), then auto-assign (UC-WAREHOUSE-021); `TaskCreated` | status `SUBMITTED`; attributes `expectedArrivalDate`, `packageCount`; lines `{productId, sku, quantity = expectedQuantity}` |
 | `InboundShipmentReceived` | Complete `RECEIVING` (`completed_at = receivedAt`, `completed_by_user_id = receivedByUserId`), `TaskCompleted`; create `INSPECTION` + auto-assign, `TaskCreated` | status `RECEIVED`; `hasDiscrepancy`; line quantities = `receivedQuantity` |
 | `InboundShipmentInspected` | Complete `INSPECTION` (`inspectedAt`, `inspectedByUserId`); create `PUT_AWAY` + auto-assign **only if** the sum of `acceptedQuantity` > 0 | status `INSPECTED`; line quantities = `acceptedQuantity` |
-| `InboundShipmentCompleted` | Complete `PUT_AWAY` (`completedAt`, `completedByUserId` if present, else `NULL`) | status `COMPLETED` |
-| `InboundShipmentCancelled` | Cancel all open tasks (`UNASSIGNED`, `ASSIGNED`, `IN_PROGRESS`) of the shipment: `status = CANCELLED`, `cancelled_at = cancelledAt`, `cancel_reason = reason`; `TaskCancelled` per task | status `CANCELLED` |
+| `InboundShipmentCompleted` | Complete `PUT_AWAY` (`completedAt`, `completedByUserId` if present, else `NULL`); **no-op if no `PUT_AWAY` task exists** (nothing was accepted, A2) | status `COMPLETED` |
+| `InboundShipmentCancelled` | Cancel all open tasks (`UNASSIGNED`, `ASSIGNED`, `IN_PROGRESS`) of the shipment: `status = CANCELLED`, `cancelled_at = cancelledAt`, `cancel_reason` = the event's `reasonCode` if present (staff cancellation, TL-33), otherwise its optional `reason`; `TaskCancelled` per task | status `CANCELLED` |
 
 ```mermaid
 sequenceDiagram
@@ -47,14 +47,15 @@ sequenceDiagram
 ## Alternative flows
 
 - **A1 — Result event for a task that was not started** (`UNASSIGNED` or `ASSIGNED`): the task is completed anyway; the completing actor comes from the event (assignment is not a lock).
-- **A2 — Nothing accepted at inspection:** no `PUT_AWAY` task; the later `InboundShipmentCompleted` finds no task and only updates the context.
+- **A2 — Nothing accepted at inspection:** no `PUT_AWAY` task; the later `InboundShipmentCompleted` finds no task: completing a put away for which no task exists is a **no-op** (no task row, no `TaskCompleted`, no error, not dead-lettered); only the context is updated and the inbox row recorded.
 - **A3 — Cancellation of a draft shipment** (no tasks exist) or of an already completed task: no-op for tasks.
 - **A4 — Inactive warehouse:** tasks are still created (stay `UNASSIGNED`), completed and cancelled.
 - **A5 — Duplicate creation:** a second create for the same (source, type) is a no-op (unique constraint as safety net besides the inbox).
 
 ## Error flows
 
-- **E1 — Unknown `warehouseId`** (warehouse row missing): retryable error; after retries the event goes to the dead-letter topic.
+- **E1 — Unknown `warehouseId`** (warehouse row missing): impossible state (warehouse-service owns warehouses and never deletes them) → non-retryable: straight to the dead-letter topic, logged at `ERROR`, nothing changed (TL-9).
+- **E1a — Unparseable payload:** non-retryable, DLT + `ERROR` log (TL-9). **Database unavailable:** transient; retried 3 times, then DLT.
 - **E2 — Completion/cancel event for a task already `COMPLETED`/`CANCELLED`:** no-op.
 
 ## Business rules
@@ -69,7 +70,7 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| Event | Valid `v1` payload; unknown fields ignored | Unparseable → DLT |
+| Event | Valid `v1` payload; unknown fields ignored | Unparseable → DLT without retry, `ERROR` log (TL-9) |
 
 ## Data created or changed
 
@@ -98,6 +99,7 @@ sequenceDiagram
 - [ ] `InboundShipmentReceived` completes `RECEIVING` with `completedByUserId = receivedByUserId` and creates `INSPECTION`.
 - [ ] `InboundShipmentInspected` with accepted quantity 0 completes `INSPECTION` and creates no `PUT_AWAY`.
 - [ ] `InboundShipmentCompleted` completes `PUT_AWAY`; with no `completedByUserId` the completion actor is empty.
+- [ ] `InboundShipmentCompleted` for a shipment without a `PUT_AWAY` task (nothing accepted) creates no task, publishes no `TaskCompleted`, does not fail, and sets the context status to `COMPLETED`.
 - [ ] `InboundShipmentCancelled` cancels every open task of the shipment and publishes `TaskCancelled` for each.
 - [ ] Completing a never-started task works and publishes `TaskCompleted`.
 - [ ] Task cards show shipment number, seller and line summary from the context without calling inbound.

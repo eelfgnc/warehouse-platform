@@ -57,8 +57,9 @@ sequenceDiagram
 
 ## Error flows
 
-- **E1 — Product missing, or belongs to another seller:** inconsistency → retryable error; after the configured retries the event goes to the dead-letter topic (ADR-0006); nothing is committed.
-- **E2 — Already locked but with a different mode:** should be impossible; the handler logs a warning and leaves the product unchanged (a locked mode is never changed twice).
+- **E1 — Product missing, or belongs to another seller:** impossible state (catalog owns the products and never deletes them; inbound validated the lines against them) → non-retryable: the event goes straight to the dead-letter topic `inbound.inbound-shipment.events.dlt`, logged at `ERROR`; nothing is committed (TL-9).
+- **E2 — Already locked but with a different mode:** impossible state (a locked mode never changes) → non-retryable, DLT + `ERROR` log; nothing is committed (TL-9).
+- **E2a — Database unavailable:** transient; retried 3 times, then DLT (TL-9).
 - **E3 — Optimistic-lock conflict with a concurrent seller `PUT`:** the handler retries and re-reads; the seller's `PUT` may instead get `409 CONCURRENT_MODIFICATION`.
 
 ## Business rules
@@ -73,7 +74,7 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| Event products | Exist and belong to the event's `sellerId` | Retry, then dead-letter topic |
+| Event products | Exist and belong to the event's `sellerId` | No retry; DLT + `ERROR` log (TL-9) |
 
 ## Data created or changed
 
@@ -105,5 +106,5 @@ sequenceDiagram
 - [ ] If the product's mode differs from the line's mode, the line's mode is restored, `changedFields` contains both fields and audit `TRACKING_MODE_RESTORED` with the system actor is written.
 - [ ] Already locked products with matching mode get no write and no event.
 - [ ] Delivering the same event twice changes nothing the second time.
-- [ ] A product that does not exist or belongs to another seller makes the handler fail retryably and the event ends in the DLT; no partial updates are committed.
+- [ ] A product that does not exist or belongs to another seller sends the event to the DLT on the first attempt (no retries), logged at `ERROR`; no partial updates are committed.
 - [ ] After the lock, `PUT` with a different tracking mode returns `422 TRACKING_MODE_LOCKED` (UC-CATALOG-003).

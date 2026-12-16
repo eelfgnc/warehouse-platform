@@ -59,7 +59,7 @@ sequenceDiagram
         F-->>S: 201 Created + Location
         F--)K: FulfillmentOrderCreated (relay)
     else not fulfillable
-        I-->>F: fulfillable = false + shortfalls
+        I-->>F: fulfillable = false + shortages
         F->>F: delete idempotency record
         F-->>S: 422 INSUFFICIENT_STOCK
     end
@@ -82,7 +82,7 @@ sequenceDiagram
 - **E7 — Inactive product:** `422` `PRODUCT_INACTIVE` (`errors[].field = "lines[i].productId"`).
 - **E8 — Same product in two lines:** `422` `DUPLICATE_PRODUCT_LINE`.
 - **E9 — `sellerId` in the body differs from the token:** `422` `VALIDATION_FAILED` (api-conventions section 10).
-- **E10 — No single warehouse can ship the whole order:** `422` `INSUFFICIENT_STOCK`. `detail` and `errors` (one entry per short line, `field = "lines[i].quantity"`) state only product-level shortfalls. If the seller's total stock would suffice but no single warehouse has everything, the `detail` says the items "cannot be shipped together". No warehouse is named. No order is created; the idempotency record is deleted.
+- **E10 — No single warehouse can ship the whole order:** `422` `INSUFFICIENT_STOCK`. `errors` has one entry per `shortages[]` entry of the pre-check (TL-32), `field = "lines[i].quantity"`, with `code` = the entry's `reason` (`INSUFFICIENT_STOCK` or `NOT_IN_SINGLE_WAREHOUSE`) and a message stating `requested` and `availableTotal`. If all entries are `NOT_IN_SINGLE_WAREHOUSE`, the `detail` says the items "cannot be shipped together". No warehouse is named. No order is created; the idempotency record is deleted.
 - **E11 — inventory-service unavailable or times out:** `503` `SERVICE_UNAVAILABLE`; no order is created; the idempotency record is deleted.
 - **E12 — Missing/invalid token:** `401` `UNAUTHENTICATED`. Role other than `SELLER` (including `ADMIN`): `403` `ACCESS_DENIED`.
 
@@ -153,7 +153,7 @@ sequenceDiagram
 ## Open decisions
 
 - Resolved: see phase-4-decisions.md TL-1 (missing `Idempotency-Key` → `400 VALIDATION_FAILED`), TL-2 (`409 IDEMPOTENCY_KEY_IN_PROGRESS`) and TL-12 (max 100 lines, quantity 1–100 000).
-- The exact shape of the pre-check request/response (`/internal/v1/availability-checks`) is described only in prose (inventory-service): `fulfillable` plus per-product shortfalls (requested vs. seller total). Field names are to be fixed in the OpenAPI of inventory-service.
+- Resolved: see phase-4-decisions.md TL-32 (pre-check response `{fulfillable, shortages[{productId, requested, availableTotal, reason}]}`, UC-INVENTORY-011).
 
 ## Acceptance criteria
 
@@ -162,6 +162,7 @@ sequenceDiagram
 - [ ] Repeating the request with the same `Idempotency-Key` and body returns the identical `201` response and creates no second order or event.
 - [ ] The same key with a different body returns `422 IDEMPOTENCY_KEY_REUSED`.
 - [ ] When the pre-check returns `fulfillable = false`, the response is `422 INSUFFICIENT_STOCK`, no order row exists, the problem detail names no warehouse, and a retry with the same key is executed again.
+- [ ] When the pre-check reports `{P, requested 5, availableTotal 6, NOT_IN_SINGLE_WAREHOUSE}`, the response is `422 INSUFFICIENT_STOCK` with `errors[0] = {field: "lines[0].quantity", code: "NOT_IN_SINGLE_WAREHOUSE"}` and the "cannot be shipped together" detail.
 - [ ] When inventory-service is down, the response is `503 SERVICE_UNAVAILABLE` and no order row exists.
 - [ ] A product of another seller returns `422 PRODUCT_NOT_FOUND`; an inactive product returns `422 PRODUCT_INACTIVE`; the same product twice returns `422 DUPLICATE_PRODUCT_LINE`; in each case inventory-service is not called.
 - [ ] Missing recipient phone or e-mail returns `422 VALIDATION_FAILED` with the field path; more than 100 lines or a quantity above 100 000 returns `422 VALIDATION_FAILED`.

@@ -43,7 +43,8 @@ sequenceDiagram
 
 ## Error flows
 
-- **E1 — Malformed event:** retry 3 times, then DLT `catalog.product.events.dlt`.
+- **E1 — Malformed event** (unparseable, or a required snapshot field missing): non-retryable, straight to the DLT `catalog.product.events.dlt`, logged at `ERROR` (TL-9).
+- **E1a — Database unavailable:** transient; retried 3 times, then DLT (TL-9).
 - **E2 — catalog-service unavailable during backfill:** the job retries later; event processing continues.
 
 ## Business rules
@@ -57,7 +58,7 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| `ProductSnapshot` | `productId`, `sellerId`, `sku`, `name`, `trackingMode`, `active`, `version` present | Retry, then DLT |
+| `ProductSnapshot` | `productId`, `sellerId`, `sku`, `name`, `trackingMode`, `active`, `version` present | No retry; DLT + `ERROR` log (TL-9) |
 
 ## Data created or changed
 

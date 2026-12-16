@@ -30,7 +30,7 @@
 4. If an `Idempotency-Key` is present, the service checks it (BR-8).
 5. **Transaction 1:** insert the `attachment` row with status `UPLOADING`, `object_key = <sellerId>/<attachmentId>`, `uploaded_by_role` (`ADMIN` wins over other roles), `created_by` = caller `sub`.
 6. The service stores the bytes with S3 `PutObject` (content type, length, checksum). No user file name goes into the key or object metadata.
-7. **Transaction 2:** status `UPLOADED`, `stored_at`; outbox audit event `ATTACHMENT_UPLOADED`; idempotency record completed.
+7. **Transaction 2:** status `UPLOADED`, `stored_at`; outbox audit event `ATTACHMENT_UPLOADED` (seller upload) or `STAFF_ATTACHMENT_UPLOADED` (staff or Admin upload, TL-37); idempotency record completed.
 8. The service returns `201 Created`, `Location: /api/v1/attachments/{attachmentId}` and the metadata (UC-ATTACHMENT-002).
 9. The client later passes the ID to a business request (inspection, pack, damaged adjustment), which validates it (UC-ATTACHMENT-004) and later links it (UC-ATTACHMENT-005).
 
@@ -115,7 +115,9 @@ sequenceDiagram
 
 ## Audit and traceability
 
-- Audit `ATTACHMENT_UPLOADED`: actor = uploader `sub` + roles, `sellerId`, resource `ATTACHMENT` / attachment ID, `details`: `contentType`, `sizeBytes`, `fileName`; never `warehouseId`. Seller-visible (role only). Failed uploads are not audited.
+- Seller upload: audit `ATTACHMENT_UPLOADED`: actor = uploader `sub` + roles, `sellerId`, resource `ATTACHMENT` / attachment ID, `details`: `contentType`, `sizeBytes`, `fileName`; never `warehouseId`. Seller-visible (role only).
+- Staff or Admin upload: audit `STAFF_ATTACHMENT_UPLOADED` with the same fields; **not** seller-visible (TL-37). A staff upload becomes visible to the seller only through the resource it is linked to (inspection, adjustment/lot or packing, each with its own seller-visible audit), so a staff upload under a wrong `sellerId` leaves no trace in that seller's activity list.
+- Failed uploads are not audited.
 
 ## Open decisions
 
@@ -129,7 +131,7 @@ sequenceDiagram
 - [ ] A file of 10,485,761 bytes gets `413 FILE_TOO_LARGE`; a file of exactly 10,485,760 bytes is accepted.
 - [ ] A PNG renamed to `.pdf` and declared `application/pdf` gets `415 UNSUPPORTED_MEDIA_TYPE`; an `.exe` gets `415`.
 - [ ] When object storage is down, the response is `503`, the row is `DELETED` with `UPLOAD_FAILED`, and no audit event exists.
-- [ ] An `ATTACHMENT_UPLOADED` audit event is written in the same transaction as the `UPLOADED` status.
+- [ ] An `ATTACHMENT_UPLOADED` audit event is written in the same transaction as the `UPLOADED` status for a seller upload; a worker upload writes `STAFF_ATTACHMENT_UPLOADED` instead, which does not appear in the seller's activity list (UC-ACTIVITY-002).
 - [ ] A file whose sanitised name is longer than 255 characters gets `422 VALIDATION_FAILED`.
 - [ ] Repeating with the same `Idempotency-Key` and the same file returns the same attachment ID; the same key while the first request is still running returns `409 IDEMPOTENCY_KEY_IN_PROGRESS`.
 - [ ] Error flows return the specified HTTP status and error code.

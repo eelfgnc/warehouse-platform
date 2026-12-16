@@ -24,7 +24,7 @@ This is the single source of truth for stock. The most important invariant is **
 | Field lengths | ADR-0018 decision 9: SKU 64, names 200, notes 1000, carrier 100, e-mail 254, phone 16. |
 | Audit columns, mutable tables | `created_at`, `created_by`, `updated_at`, `updated_by`, `version bigint NOT NULL DEFAULT 0` (JPA `@Version`, exposed as API `version`). |
 | Audit columns, append-only tables | `created_at`, `created_by` only. Marked **append-only** below: the app role `inventory_app` has `UPDATE, DELETE, TRUNCATE` revoked on them (ADR-0018 decision 7). |
-| Append-only tables | `inventory_unit_history`, `reservation_line`, `reservation_allocation`, `reservation_allocation_unit`, `reservation_attempt`, `quarantine_lot_reason`, `quarantine_lot_attachment`, `stock_adjustment`, `stock_adjustment_unit`, `stock_movement`. |
+| Append-only tables | `inventory_unit_history`, `reservation_line`, `reservation_allocation`, `reservation_allocation_unit`, `reservation_attempt`, `quarantine_lot_reason`, `quarantine_lot_attachment`, `stock_adjustment`, `stock_adjustment_unit`, `stock_move`, `stock_move_unit`, `stock_movement`. |
 | Tenancy | Every seller-owned table has `seller_id uuid NOT NULL` (ADR-0007). Seller queries always filter by `seller_id` from the token. |
 | Warehouse scope | Every warehouse-bound table has `warehouse_id uuid NOT NULL` (denormalised from the location) so staff queries can filter by the token's `warehouse_ids` without joins (ADR-0017 A4). |
 | Seller views | Seller endpoints never select `warehouse_id`, `location_id`, location codes or actor IDs of staff (ADR-0017 C). This is a rule of the query/DTO layer; the tables hold the data once. |
@@ -54,6 +54,9 @@ erDiagram
     stock_adjustment ||--o{ stock_adjustment_unit : "units"
     stock_adjustment |o--o| quarantine_lot : "DAMAGED creates"
     inventory_unit ||--o{ stock_adjustment_unit : "adjusted"
+    stock_move ||--o{ stock_move_unit : "units"
+    inventory_unit ||--o{ stock_move_unit : "moved"
+    stock_item ||--o{ stock_move : "from / to"
 
     product_stock {
         uuid product_id PK
@@ -173,6 +176,19 @@ erDiagram
         uuid adjustment_id PK
         uuid unit_id PK
     }
+    stock_move {
+        uuid id PK
+        uuid seller_id
+        uuid product_id
+        uuid warehouse_id
+        uuid from_location_id
+        uuid to_location_id
+        int quantity
+    }
+    stock_move_unit {
+        uuid move_id PK
+        uuid unit_id PK
+    }
     low_stock_threshold {
         uuid id PK
         uuid product_id UK
@@ -284,7 +300,7 @@ Kafka consumers: one transaction per event = business changes + `processed_event
 4. Candidate query (3.5) under the lock; pick the warehouse: recipient country first, then highest sum of available over the ordered products, then lowest warehouse `code`.
 5. Allocate per product within that warehouse, using **as few locations as possible** (service definition): lock its `stock_item` rows in active `STORAGE` locations (ascending `id`); if one location covers the quantity, take the one with the smallest sufficient `available` (keeps large bins intact), otherwise fill from locations ordered by `available` desc, then location code. SERIALIZED: select `AVAILABLE` units at the chosen locations `ORDER BY id LIMIT n FOR UPDATE`, set them `RESERVED`.
 6. Update `stock_item.reserved`, `product_stock.reserved`, insert `stock_movement` rows, `inventory_unit_history` rows, the `reservation*` rows and the attempt; low-stock evaluation (3.7); outbox `InventoryReserved` + audit `INVENTORY_RESERVED`.
-7. No candidate -> attempt `FAILED` with shortages, outbox `InventoryReservationFailed` + audit `RESERVATION_FAILED`; no stock changes.
+7. No candidate -> attempt `FAILED` with shortages (TL-32 rule, as in 3.5), outbox `InventoryReservationFailed` + audit `RESERVATION_FAILED`; no stock changes.
 
 ### 3.5 Warehouse selection and the pre-check (read path)
 
@@ -297,13 +313,13 @@ WHERE s.seller_id = :seller AND s.product_id = ANY(:products)
 GROUP BY s.warehouse_id, s.product_id  -> SUM(s.available)
 ```
 
-A warehouse is a candidate if every line's quantity is covered. The availability pre-check (`POST /internal/v1/availability-checks`) runs the same query **without locks** and returns `fulfillable` plus per-product shortfalls (requested vs. seller total from `product_stock`), never warehouse data. Served by index `ix_stock_item_seller_product_wh`.
+A warehouse is a candidate if every line's quantity is covered. The availability pre-check (`POST /internal/v1/availability-checks`) runs the same query **without locks** and returns `fulfillable` plus `shortages[]` with the same rule as a failed reservation (phase-4 decision TL-32: `availableTotal` = reservable available summed over all warehouses from this query; reasons `INSUFFICIENT_STOCK`, `NOT_IN_SINGLE_WAREHOUSE`, `PRODUCT_INACTIVE`), never warehouse data. Served by index `ix_stock_item_seller_product_wh`.
 
 ### 3.6 Quarantine model
 
 - Quarantined goods are **outside** `stock_item` entirely, so they can never be reserved (structural guarantee, not a status filter). A lot has its own `warehouse_id`, `location_id` and `quantity`; SERIALIZED lots additionally own their units (`inventory_unit.quarantine_lot_id`, status `QUARANTINED`).
 - Inspection: one lot per rejected shipment line (`UNIQUE (source_shipment_line_id)`), at the event's `quarantineLocationId`. Rejected units are created directly as `QUARANTINED`.
-- `DAMAGED` adjustment: decreases `stock_item.on_hand` (only from available stock) and creates a lot in the same transaction (`source_type = ADJUSTMENT`, `source_adjustment_id`). The adjustment's `damage_reason_code` (shared rejection reason codes) becomes the lot's single `quarantine_lot_reason` row; its `note` is the adjustment's **`seller_note`** (required for `OTHER`), never the staff-only `note` (phase-4 decision PO-1). Damage photos (`attachmentIds`, validated synchronously with attachment-service before the transaction) are stored once, as `quarantine_lot_attachment` rows of the new lot; `StockAdjusted.attachmentIds` is read from there. The lot is placed at `quarantine_location_id` if given (must be an active `QUARANTINE` location in the same warehouse, else `INVALID_LOCATION`), otherwise at the original location.
+- `DAMAGED` adjustment: decreases `stock_item.on_hand` (only from available stock) and creates a lot in the same transaction (`source_type = ADJUSTMENT`, `source_adjustment_id`). The adjustment's `damage_reason_code` (shared rejection reason codes) becomes the lot's single `quarantine_lot_reason` row; its `note` is the adjustment's **`seller_note`** (required for `OTHER`), never the staff-only `note` (phase-4 decision PO-1). Damage photos (`attachmentIds`, validated synchronously with attachment-service before the transaction) are stored once, as `quarantine_lot_attachment` rows of the new lot; `StockAdjusted.attachmentIds` is read from there. The lot is placed at `quarantine_location_id`, which is **required** (an active `QUARANTINE` location in the same warehouse, else `QUARANTINE_LOCATION_REQUIRED`; phase-4 decision TL-35); a damaged lot never stays in a `STORAGE` location.
 - Decision (`DISPOSE` / `RETURN_TO_SELLER`) is stored on the lot with the return recipient; it is final (state machine + check constraint).
 - Return-to-seller: the lot learns `return_order_id` and `return_picked_at` from `FulfillmentOrderPicked` (type `RETURN_TO_SELLER`, `quarantineLotId`), carrier and tracking number and `RETURNED` from `FulfillmentOrderShipped`.
 - `product_stock.quarantined` is increased on lot creation and decreased when the lot becomes `DISPOSED` or `RETURNED`. Seller `onHand` therefore excludes quarantined goods (`onHand`, `reserved`, `available` describe sellable stock; `quarantined` is separate).
@@ -321,6 +337,7 @@ A warehouse is a candidate if every line's quantity is covered. The availability
 - **`stock_movement`** (append-only; `UPDATE`/`DELETE` revoked from `inventory_app`) records every counter change of a `stock_item` or lot with deltas for `on_hand`, `reserved`, `quarantined` and the cause (put away, reservation, adjustment, …). It is not read on the hot path; it serves reconciliation (`SUM(deltas) = counters`), support investigations and later reporting/billing. Counters stay authoritative for decisions (no event-sourcing).
 - **`inventory_unit_history`** (append-only) records every unit status change; it backs the unit status history API (seller view without location).
 - **`stock_adjustment`** is the business record of a manager correction (append-only, as required by the service document).
+- **`stock_move`** is the business record of a staff move of unreserved stock between two locations of one warehouse (phase-4 decision PO-9, UC-INVENTORY-021); it changes two `stock_item` rows (ledger `MOVE_OUT` / `MOVE_IN`) and never `product_stock`. Reserved stock and quarantine lots are never moved (TL-34), so `reservation_allocation` rows and fulfillment's pick lists stay valid.
 
 ---
 
@@ -427,8 +444,8 @@ A warehouse is a candidate if every line's quantity is covered. The availability
 | `to_status` | `varchar(24)` | NOT NULL | | New status. |
 | `warehouse_id` | `uuid` | NOT NULL | | Warehouse at the time (staff view only). |
 | `location_id` | `uuid` | NULL | | Location after the change (staff view only). |
-| `cause` | `varchar(24)` | NOT NULL | | `PUT_AWAY`, `INSPECTION_REJECTED`, `RESERVED`, `RELEASED`, `PICKED`, `PACKED`, `SHIPPED`, `ADJUSTMENT`, `DISPOSAL`, `RETURN_SHIPPED`. |
-| `cause_id` | `uuid` | NULL | | Shipment, reservation, order, adjustment or lot ID. |
+| `cause` | `varchar(24)` | NOT NULL | | `PUT_AWAY`, `INSPECTION_REJECTED`, `RESERVED`, `RELEASED`, `PICKED`, `PACKED`, `SHIPPED`, `ADJUSTMENT`, `DISPOSAL`, `RETURN_SHIPPED`, `MOVE` (location change, status unchanged; staff view only, omitted from the seller's unit history). |
+| `cause_id` | `uuid` | NULL | | Shipment, reservation, order, adjustment, move or lot ID. |
 | `occurred_at` | `timestamptz` | NOT NULL | | Business time (event `time` or now). |
 | `created_by` | `uuid` | NULL | | Actor `sub` (staff adjustment / disposal); `NULL` for system actions. Never shown to sellers. |
 | `created_at` | `timestamptz` | NOT NULL | `now()` | Insert time. |
@@ -519,7 +536,7 @@ Allocations are immutable once written; release and consumption change the `rese
 | `trigger_event_id` | `uuid` | NOT NULL | | CloudEvents `id` of the triggering event. |
 | `outcome` | `varchar(16)` | NOT NULL | | `SUCCEEDED`, `FAILED`. |
 | `failure_reason` | `varchar(32)` | NULL | | `INSUFFICIENT_STOCK`, `PRODUCT_INACTIVE`. |
-| `shortages` | `jsonb` | NULL | | `[{productId, requestedQuantity}]`, product-level only (seller-safe). |
+| `shortages` | `jsonb` | NULL | | `[{productId, requested, availableTotal, reason}]`, product-level only (seller-safe); `reason` `INSUFFICIENT_STOCK`, `NOT_IN_SINGLE_WAREHOUSE`, `PRODUCT_INACTIVE` (phase-4 decision TL-32). |
 | `reservation_id` | `uuid` | NULL | | FK -> `reservation.id` when succeeded. |
 | `attempted_at` | `timestamptz` | NOT NULL | | Processing time. |
 | `created_at` | `timestamptz` | NOT NULL | `now()` | Audit. |
@@ -636,7 +653,7 @@ Holds inspection photos (from `InboundShipmentInspected`) and damage photos of `
 | `note` | `varchar(1000)` | NOT NULL | | Manager's note (**staff only**, never shown to sellers or put in `StockAdjusted`); required for every adjustment (phase-4 decisions PO-1, PO-4). |
 | `seller_note` | `varchar(500)` | NULL | | Optional note written for the seller: carried as `StockAdjusted.sellerNote` (notification) and, for `DAMAGED`, copied to the lot reason's `note`. Required when `damage_reason_code = 'OTHER'` (PO-1). |
 | `quarantine_lot_id` | `uuid` | NULL | | FK -> `quarantine_lot.id` for `DAMAGED`. |
-| `quarantine_location_id` | `uuid` | NULL | | `DAMAGED` only, optional: active `QUARANTINE` location in the same warehouse the goods were moved to; `NULL` = the lot stays at `location_id`. Damage photos: see 4.12. |
+| `quarantine_location_id` | `uuid` | NULL | | `DAMAGED` only, **required** for `DAMAGED`: active `QUARANTINE` location in the same warehouse the goods were moved to (TL-35). Damage photos: see 4.12. |
 | `adjusted_at` | `timestamptz` | NOT NULL | | Business time. |
 | `created_at` | `timestamptz` | NOT NULL | `now()` | Audit. |
 | `created_by` | `uuid` | NOT NULL | | Manager `sub` (`adjustedByUserId`); never shown to sellers. Adjustments are always user actions. |
@@ -646,7 +663,7 @@ Holds inspection photos (from `InboundShipmentInspected`) and damage photos of `
   - `reason_code NOT IN ('LOST','DAMAGED') OR quantity_delta < 0`; `reason_code <> 'FOUND' OR quantity_delta > 0`;
   - `(reason_code = 'DAMAGED') = (quarantine_lot_id IS NOT NULL)`;
   - `(reason_code = 'DAMAGED') = (damage_reason_code IS NOT NULL)` (API error `DAMAGE_REASON_REQUIRED`); `damage_reason_code IN ('DAMAGED','DEFECTIVE','WRONG_ITEM','EXPIRED','MISSING_PARTS','NOT_LABELED','OTHER')`; `damage_reason_code IS DISTINCT FROM 'OTHER' OR seller_note IS NOT NULL` (API error `REJECTION_NOTE_REQUIRED`); `length(btrim(note)) > 0`;
-  - `reason_code = 'DAMAGED' OR quarantine_location_id IS NULL`;
+  - `(reason_code = 'DAMAGED') = (quarantine_location_id IS NOT NULL)` (API error `QUARANTINE_LOCATION_REQUIRED`, TL-35);
   - `reason_code <> 'COUNT_CORRECTION' OR tracking_mode = 'QUANTITY'` (API error `COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED`).
 - Domain rules enforced in the transaction (under the product lock): a negative delta may only consume `available` stock (`RESERVED_STOCK_PROTECTED` if it would touch reserved stock, `NEGATIVE_STOCK_NOT_ALLOWED` if beyond `on_hand`); location must be an active `STORAGE` location in scope (`INVALID_LOCATION`). SERIALIZED: `LOST`/`DAMAGED` take `AVAILABLE` units by barcode, `FOUND` takes known `LOST` barcodes (`UNKNOWN_UNIT_BARCODE` otherwise) whose `inventory_unit.warehouse_id` equals the target location's warehouse (`UNIT_WAREHOUSE_MISMATCH` otherwise, phase-4 decision PO-7).
 
@@ -667,6 +684,48 @@ Holds inspection photos (from `InboundShipmentInspected`) and damage photos of `
 | `to_status` | `varchar(24)` | NOT NULL | | E.g. `LOST`, `QUARANTINED`, `AVAILABLE`. |
 
 - For SERIALIZED adjustments `ABS(quantity_delta)` equals the number of rows (checked in code).
+
+### 4.14a `stock_move` (owned, append-only)
+
+Staff move of unreserved stock of one product between two locations of the same warehouse (phase-4 decision PO-9, UC-INVENTORY-021). Not visible to sellers.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | `uuid` | NOT NULL | | PK (`moveId`). |
+| `seller_id` | `uuid` | NOT NULL | | Owning seller (from the product). |
+| `product_id` | `uuid` | NOT NULL | | Product. |
+| `sku` | `varchar(64)` | NOT NULL | | Snapshot. |
+| `tracking_mode` | `varchar(16)` | NOT NULL | | Snapshot. |
+| `warehouse_id` | `uuid` | NOT NULL | | Warehouse of both locations (scope). |
+| `from_location_id` | `uuid` | NOT NULL | | Source location (any type, may be inactive). |
+| `to_location_id` | `uuid` | NOT NULL | | Target location (active `STORAGE` at creation). |
+| `from_stock_item_id` | `uuid` | NOT NULL | | FK -> `stock_item.id`. |
+| `to_stock_item_id` | `uuid` | NOT NULL | | FK -> `stock_item.id` (created with zero counters if missing). |
+| `quantity` | `integer` | NOT NULL | | Moved quantity (SERIALIZED: number of units). |
+| `note` | `varchar(1000)` | NULL | | Optional staff-only note. |
+| `moved_at` | `timestamptz` | NOT NULL | | Business time. |
+| `created_at` | `timestamptz` | NOT NULL | `now()` | Audit. |
+| `created_by` | `uuid` | NOT NULL | | Staff `sub`; never shown to sellers. Moves are always user actions. |
+
+- **Checks:** `quantity BETWEEN 1 AND 100000`; `from_location_id <> to_location_id`; `from_stock_item_id <> to_stock_item_id`; `tracking_mode IN ('QUANTITY','SERIALIZED')`.
+- Domain rules enforced in the transaction (under the product lock): `quantity <= from stock item available` (`RESERVED_STOCK_PROTECTED`; beyond `on_hand`: `NEGATIVE_STOCK_NOT_ALLOWED`); target is an active `STORAGE` location of the same warehouse (`INVALID_LOCATION`); SERIALIZED units must be `AVAILABLE` at the source (`UNKNOWN_UNIT_BARCODE` / `RESERVED_STOCK_PROTECTED`). For SERIALIZED moves `quantity` equals the number of `stock_move_unit` rows (checked in code).
+
+| Index | Columns | Serves |
+|---|---|---|
+| `ix_move_wh_created` | `(warehouse_id, created_at DESC)` | `GET /stock-moves` (scope, `createdFrom/To`) |
+| `ix_move_product_created` | `(product_id, created_at DESC)` | `GET /stock-moves?productId=` |
+| `ix_move_from_location` | `(from_location_id, created_at DESC)` | `GET /stock-moves?locationId=` (source) |
+| `ix_move_to_location` | `(to_location_id, created_at DESC)` | `GET /stock-moves?locationId=` (target) |
+
+### 4.14b `stock_move_unit` (owned, append-only)
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `move_id` | `uuid` | NOT NULL | | PK part; FK -> `stock_move.id`. |
+| `unit_id` | `uuid` | NOT NULL | | PK part; FK -> `inventory_unit.id`. |
+| `seller_id` | `uuid` | NOT NULL | | Owning seller. |
+
+- Index `ix_move_unit_unit (unit_id)` (unit detail, staff view).
 
 ### 4.15 `low_stock_threshold` (owned)
 
@@ -702,11 +761,11 @@ Holds inspection photos (from `InboundShipmentInspected`) and damage photos of `
 | `location_id` | `uuid` | NOT NULL | | Location. |
 | `stock_item_id` | `uuid` | NULL | | FK -> `stock_item.id` (sellable stock changes). |
 | `quarantine_lot_id` | `uuid` | NULL | | FK -> `quarantine_lot.id` (quarantine changes). |
-| `movement_type` | `varchar(24)` | NOT NULL | | `PUT_AWAY`, `RESERVE`, `RELEASE`, `PICK`, `ADJUSTMENT`, `QUARANTINE_IN`, `QUARANTINE_DISPOSED`, `QUARANTINE_RETURNED`. |
+| `movement_type` | `varchar(24)` | NOT NULL | | `PUT_AWAY`, `RESERVE`, `RELEASE`, `PICK`, `ADJUSTMENT`, `MOVE_OUT`, `MOVE_IN`, `QUARANTINE_IN`, `QUARANTINE_DISPOSED`, `QUARANTINE_RETURNED`. |
 | `on_hand_delta` | `integer` | NOT NULL | `0` | |
 | `reserved_delta` | `integer` | NOT NULL | `0` | |
 | `quarantined_delta` | `integer` | NOT NULL | `0` | |
-| `source_type` | `varchar(24)` | NOT NULL | | `INBOUND_SHIPMENT`, `FULFILLMENT_ORDER`, `RESERVATION`, `STOCK_ADJUSTMENT`, `QUARANTINE_LOT`. |
+| `source_type` | `varchar(24)` | NOT NULL | | `INBOUND_SHIPMENT`, `FULFILLMENT_ORDER`, `RESERVATION`, `STOCK_ADJUSTMENT`, `STOCK_MOVE`, `QUARANTINE_LOT`. |
 | `source_id` | `uuid` | NOT NULL | | ID of the source. |
 | `occurred_at` | `timestamptz` | NOT NULL | | Business time. |
 | `created_at` | `timestamptz` | NOT NULL | `now()` | Insert time. |
@@ -832,7 +891,7 @@ stateDiagram-v2
     RELEASED --> [*]
 ```
 
-Failed attempts create no `reservation` row (only `reservation_attempt` with `FAILED`). A cancel for an order without an active reservation is a no-op (logged).
+Failed attempts create no `reservation` row (only `reservation_attempt` with `FAILED`). A cancel for an order without a reservation, or with a `RELEASED` one, is a no-op (logged; documented late case). A cancel for a `CONSUMED` reservation is an impossible state: dead-letter topic, `ERROR` log (phase-4 decision TL-9, UC-INVENTORY-015).
 
 ### 5.2 Inventory unit
 
@@ -927,7 +986,7 @@ An event that finds an unexpected state (no `ACTIVE` reservation for a standard 
 | API / event | Tables |
 |---|---|
 | `GET /stock-summaries`, `/{productId}` | `product_summary` (sku, name, `q`) LEFT JOIN `product_stock` LEFT JOIN `low_stock_threshold` (`lowStock`, threshold) |
-| `GET /inventory-units`, `/{unitId}` | `inventory_unit`, `inventory_unit_history` (without location columns) |
+| `GET /inventory-units`, `/{unitId}` | `inventory_unit`, `inventory_unit_history` (without location columns; rows with cause `MOVE` omitted) |
 | `GET /quarantine-lots`, `/{lotId}` | `quarantine_lot`, `quarantine_lot_reason`, `quarantine_lot_attachment`, `inventory_unit` (units) |
 | `POST /quarantine-lots/{lotId}/decide` | `quarantine_lot` (`decision`, `decided_*`, and for `RETURN_TO_SELLER` the `return_recipient_*` / `return_address_*` columns), `idempotency_record`, `outbox_event` (`QuarantineDispositionDecided`, audit `QUARANTINE_DECISION_MADE` without recipient PII in `details`) |
 | `GET/PUT/DELETE /low-stock-thresholds` | `low_stock_threshold`, `product_stock`, `outbox_event` (`LowStockDetected/Resolved`, audit `LOW_STOCK_THRESHOLD_CHANGED`) |
@@ -937,6 +996,8 @@ An event that finds an unexpected state (no `ACTIVE` reservation for a standard 
 | `GET /ops/quarantine-lots`, `/{lotId}` | `quarantine_lot` (+ reasons, attachments, units), `location_summary` |
 | `POST /ops/quarantine-lots/{lotId}/record-disposal` | `quarantine_lot` (+ optional `disposal_note`), `inventory_unit` (+ history), `product_stock`, `stock_movement`, `idempotency_record`, `outbox_event` (`QuarantineLotDisposed`, audit `QUARANTINE_DISPOSED`) |
 | `GET /stock-adjustments`, `/{id}` | `stock_adjustment`, `stock_adjustment_unit` |
+| `POST /stock-moves` | `location_summary` + `product_summary` (validation); `stock_move` (+ `stock_move_unit`), `stock_item` (source and target; target created if missing), `product_stock` (locked, unchanged), `inventory_unit` (`location_id`) + history (cause `MOVE`), `stock_movement` (`MOVE_OUT`, `MOVE_IN`), `idempotency_record`, `outbox_event` (audit `STOCK_MOVED` only; no business event) |
+| `GET /stock-moves`, `/{id}` | `stock_move`, `stock_move_unit`, `location_summary` (codes) |
 | `POST /stock-adjustments` | `location_summary` + `product_summary` (validation), sync attachment validation (`DAMAGED` photos, before the transaction); `stock_adjustment` (+ units, `damage_reason_code`, `quarantine_location_id`), `stock_item`, `product_stock`, `inventory_unit` (+ history), for `DAMAGED`: `quarantine_lot` (+ reason from `damage_reason_code`, + attachments); `stock_movement`, `low_stock_threshold`, `idempotency_record`, `outbox_event` (`StockAdjusted`, `QuarantineLotCreated`, `LowStock*`, audits `STOCK_ADJUSTED`, `QUARANTINE_LOT_CREATED`) |
 | `POST /internal/v1/availability-checks` | `stock_item`, `location_summary`, `warehouse_summary`, `product_stock`, `product_summary` (read-only) |
 | `GET /internal/v1/locations/{locationId}/occupancy` | `stock_item` (`on_hand > 0`), `inventory_unit` (`location_id`), `quarantine_lot` (open lots not yet picked for return), `location_summary` (scope check for forwarded staff tokens); read-only |
@@ -947,7 +1008,7 @@ An event that finds an unexpected state (no `ACTIVE` reservation for a standard 
 | `QuarantineDispositionDecided` `returnRecipient` | `name` <- `return_recipient_name`, `phone` <- `return_recipient_phone`, `email` <- `return_recipient_email`, `address.line1/line2/city/postalCode/region/country` <- `return_address_*` (only for `RETURN_TO_SELLER`; fulfillment uses it as the order recipient) |
 | `QuarantineLotCreated/DispositionDecided/LotDisposed/LotReturned` | `quarantine_lot` (`lot_number`, `source_adjustment_id`, decision, return fields), `quarantine_lot_reason`, `quarantine_lot_attachment`, `inventory_unit` (units + `quarantine_reason_code`), `location_summary` (`locationCode`), `outbox_event` |
 | Consumed events | Section 6; all write `processed_event` |
-| Audit actions (all 9) | `outbox_event` (topic `audit.events`) |
+| Audit actions (all 10) | `outbox_event` (topic `audit.events`) |
 
 ---
 
@@ -962,7 +1023,7 @@ All phase 3 questions of this model were answered and are reflected above and in
 | Seller `onHand` | Excludes quarantined and picked goods | 3.6, 4.1 |
 | Reservable stock | Only active `STORAGE` locations of active warehouses | 3.5, 4.17 |
 | Allocation | As few locations as possible within the chosen warehouse | 3.4 step 5 |
-| `DAMAGED` adjustments | `damage_reason_code` (shared rejection reason codes, note for `OTHER`), optional photos, optional `quarantine_location_id` | 3.6, 4.12, 4.13 |
+| `DAMAGED` adjustments | `damage_reason_code` (shared rejection reason codes, note for `OTHER`), optional photos, **required** `quarantine_location_id` (phase 4, TL-35) | 3.6, 4.12, 4.13 |
 | `COUNT_CORRECTION` | QUANTITY products only | 4.13 check |
 | Threshold set/raised above total | `LowStockDetected` fires immediately | 3.7, 5.4 |
 | Missing `product_summary` in a handler | Retryable error, then dead-letter topic; backfill repairs | 1, 3.4 step 2 |
@@ -973,6 +1034,8 @@ All phase 3 questions of this model were answered and are reflected above and in
 | Location occupancy (phase 4, PO-5) | Internal read-only query for warehouse-service before a location is deactivated | 4.3, 4.10, 8 |
 | Disposal note (phase 4, TL-20) | Optional staff-only `disposal_note` | 4.10 |
 | Unexpected state in consumers (phase 4, TL-9) | Non-retryable: dead-letter topic + `ERROR` log | 6 |
+| Stock moves (phase 4, PO-9, TL-34) | Staff move unreserved stock between locations of one warehouse; append-only `stock_move`; reserved stock and lots never move | 3.8, 4.14a, 4.14b, 4.16 |
+| Location type change (phase 4, TL-26) | The occupancy query is also asked before a location's type changes | 8 |
 
 Remaining modelling note (no decision needed): the lot status list has no "picked" state; `return_picked_at` marks that return goods left the location while the lot stays `RETURN_REQUESTED` (5.3).
 

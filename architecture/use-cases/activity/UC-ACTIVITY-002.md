@@ -54,9 +54,9 @@ sequenceDiagram
   - inbound: `INBOUND_SHIPMENT_SUBMITTED`, `INBOUND_SHIPMENT_CANCELLED`, `INBOUND_RECEIPT_RECORDED`, `INSPECTION_COMPLETED`, `PUT_AWAY_RECORDED`;
   - inventory: `STOCK_ADJUSTED`, `QUARANTINE_LOT_CREATED`, `QUARANTINE_DECISION_MADE`, `QUARANTINE_DISPOSED`, `QUARANTINE_RETURNED`, `LOW_STOCK_THRESHOLD_CHANGED`;
   - fulfillment: `FULFILLMENT_ORDER_CREATED`, `FULFILLMENT_ORDER_CANCELLED`, `FULFILLMENT_ORDER_PUT_ON_HOLD`, `RESERVATION_RETRIED`, `ORDER_PICKED`, `ORDER_PACKED`, `ORDER_SHIPPED`, `ORDER_TRACKING_CORRECTED`, `RETURN_TO_SELLER_ORDER_CREATED`;
-  - attachment: `ATTACHMENT_UPLOADED`, `ATTACHMENT_DELETED`.
+  - attachment: `ATTACHMENT_UPLOADED`, `ATTACHMENT_DELETED` (audited only for seller uploads; staff uploads use `STAFF_ATTACHMENT_UPLOADED` / `STAFF_ATTACHMENT_DELETED`, which are not on the list, TL-37).
 - **BR-3:** The seller view never returns `actorId`, `warehouseId`, `details`, `traceId` or event metadata. Actors appear only as roles; system actors as `SYSTEM`.
-- **BR-4:** Internal actions (e.g. `INVENTORY_RESERVED`, `RESERVATION_FAILED`, `RESERVATION_RELEASED`, `TASK_REASSIGNED`, warehouse, location, staff and absence actions, `SELLER_APPLICATION_*`, `SELLER_PROVISIONING_FAILED`, `SELLER_PROVISIONING_RETRIED`) are never shown to sellers.
+- **BR-4:** Internal actions (e.g. `INVENTORY_RESERVED`, `RESERVATION_FAILED`, `RESERVATION_RELEASED`, `STOCK_MOVED` (PO-9), `STAFF_ATTACHMENT_UPLOADED`, `STAFF_ATTACHMENT_DELETED` (TL-37), `TASK_REASSIGNED`, warehouse, location, staff and absence actions, `SELLER_APPLICATION_*`, `SELLER_PROVISIONING_FAILED`, `SELLER_PROVISIONING_RETRIED`) are never shown to sellers.
 - **BR-5:** Sort is fixed to `occurredAt` (default descending); paginated (default 20, max 100); exact `totalElements`.
 - **BR-6:** `occurredFrom` inclusive, `occurredTo` exclusive.
 - **BR-7:** Reading audit entries is not audited.

@@ -57,9 +57,10 @@ sequenceDiagram
 
 ## Error flows
 
-- **E1 — Allocation invariant violated** (BR-3): contract error; the handler fails, is retried 3 times with backoff, then the event goes to `inventory.reservation.events.dlt` for manual inspection. The order is unchanged.
-- **E2 — Order unknown:** treated as a contract error (retry, then DLT); a reservation result can only follow an order event of this service.
-- **E3 — Optimistic lock conflict with a concurrent command (e.g. cancel):** the handler retries and re-evaluates the status (then usually A1).
+- **E1 — Allocation invariant violated** (BR-3): contract error, **non-retryable**: the event goes straight to `inventory.reservation.events.dlt` without retries and is logged at `ERROR` for manual inspection. The order is unchanged (TL-9).
+- **E2 — Order unknown, or `sellerId` differs from the order's:** impossible state (a reservation result can only follow an order event of this service), non-retryable: straight to the DLT, `ERROR` log, nothing changed (TL-9).
+- **E3 — Optimistic lock conflict with a concurrent command (e.g. cancel):** transient; the handler retries and re-evaluates the status (then usually A1).
+- **E4 — Database or broker unavailable:** transient; retried 3 times, then DLT (TL-9).
 
 ## Business rules
 
@@ -73,9 +74,10 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| Event envelope | Valid CloudEvent, known `type` | Retry, then DLT |
-| Allocations | Invariants of BR-3 | Retry, then DLT |
-| `sellerId` | Equals the order's `seller_id` | Retry, then DLT |
+| Event envelope | Valid CloudEvent, parseable payload | No retry; DLT + `ERROR` log (TL-9) |
+| Allocations | Invariants of BR-3 | No retry; DLT + `ERROR` log (TL-9) |
+| Order | Exists | No retry; DLT + `ERROR` log (TL-9) |
+| `sellerId` | Equals the order's `seller_id` | No retry; DLT + `ERROR` log (TL-9) |
 
 ## Data created or changed
 
@@ -106,5 +108,6 @@ sequenceDiagram
 - [ ] An `InventoryReserved` for an `AWAITING_RESERVATION` order sets status `READY_FOR_PICKING`, `warehouseId`, `reservationId`, stores all allocations and units, and writes `FulfillmentOrderReadyForPicking` with a `pickList` equal to the allocations.
 - [ ] The same event delivered twice changes the order only once and publishes only one `FulfillmentOrderReadyForPicking`.
 - [ ] An `InventoryReserved` for a `CANCELLED` order leaves the order `CANCELLED`, writes no pick list and publishes nothing, but records the inbox row.
-- [ ] An event whose allocation quantities do not sum to the line quantity is not applied and ends in the DLT after retries.
+- [ ] An event whose allocation quantities do not sum to the line quantity is not applied, goes to the DLT on the first attempt (no retries) and is logged at `ERROR`.
+- [ ] An `InventoryReserved` for an unknown order ID goes to the DLT without retries; nothing is written.
 - [ ] After processing, the seller view of the order still contains no warehouse or location data.

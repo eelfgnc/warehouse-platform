@@ -54,8 +54,9 @@ sequenceDiagram
 ## Error flows
 
 - **E1 — Product missing in `product_summary`:** retryable error (ADR-0018 decision 11): retry with backoff, then DLT `inventory.quarantine-lot.events.dlt`; the read model is repaired by backfill (UC-FULFILLMENT-013) and the event is replayed manually.
-- **E2 — `returnRecipient` missing or incomplete** (name, phone, e-mail or address line1/city/country missing): contract error; retry, then DLT. No order is created.
-- **E3 — Unit count differs from `quantity` for SERIALIZED, or units present for QUANTITY:** contract error; retry, then DLT.
+- **E2 — `returnRecipient` missing or incomplete** (name, phone, e-mail or address line1/city/country missing): contract error, non-retryable: straight to the DLT `inventory.quarantine-lot.events.dlt`, logged at `ERROR` (TL-9). No order is created.
+- **E3 — Unit count differs from `quantity` for SERIALIZED, or units present for QUANTITY:** contract error, non-retryable: straight to the DLT, `ERROR` log (TL-9).
+- **E4 — Database or broker unavailable:** transient; retried 3 times, then DLT (TL-9).
 
 ## Business rules
 
@@ -73,9 +74,9 @@ sequenceDiagram
 | Field / operation | Rule | Error result |
 |---|---|---|
 | `decision` | `RETURN_TO_SELLER` to act; `DISPOSE` ignored | — |
-| `returnRecipient` | All of name, phone (E.164), e-mail, address (`line1`, `city`, `country`) present | Retry, then DLT |
-| `units[]` | Count equals `quantity` for SERIALIZED; empty for QUANTITY | Retry, then DLT |
-| `productId` | Present in `product_summary` | Retry, then DLT |
+| `returnRecipient` | All of name, phone (E.164), e-mail, address (`line1`, `city`, `country`) present | No retry; DLT + `ERROR` log (TL-9) |
+| `units[]` | Count equals `quantity` for SERIALIZED; empty for QUANTITY | No retry; DLT + `ERROR` log (TL-9) |
+| `productId` | Present in `product_summary` | Retry 3 times, then DLT (read model missing, effectively transient) |
 
 ## Data created or changed
 
@@ -106,5 +107,6 @@ sequenceDiagram
 - [ ] A `DISPOSE` decision creates nothing.
 - [ ] Delivering the same `RETURN_TO_SELLER` event twice (also with a different event ID for the same lot) results in exactly one return order.
 - [ ] A missing product read-model row causes retries and then the DLT; no partial order exists.
+- [ ] An event without `returnRecipient.phone` goes to the DLT on the first attempt (no retries), is logged at `ERROR`, and creates no order.
 - [ ] `FO-` and `RS-` numbers never collide (shared sequence).
 - [ ] A `RETURN_TO_SELLER` decision for a deactivated product still creates the return order.

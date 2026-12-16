@@ -23,7 +23,7 @@
 1. The caller clicks "Try again" on an `ON_HOLD` order.
 2. The service loads the order (seller: own `seller_id`; Admin: any) and checks status `ON_HOLD` and `version`.
 3. The service re-validates the lines against `product_summary`: every product is still active.
-4. The service calls inventory-service `POST /internal/v1/availability-checks` with the order's seller ID, recipient country and lines (caller's token forwarded).
+4. The service calls inventory-service `POST /internal/v1/availability-checks` with the order's seller ID (always sent explicitly; required for an Admin caller, TL-32), recipient country and lines (caller's token forwarded).
 5. inventory-service answers `fulfillable = true`.
 6. In one transaction the service:
    - sets `status = AWAITING_RESERVATION`;
@@ -50,7 +50,7 @@ sequenceDiagram
         F--)K: FulfillmentOrderReservationRetried
         K--)I: reserve again
     else not fulfillable
-        I-->>F: shortfalls
+        I-->>F: fulfillable = false + shortages
         F-->>U: 422 INSUFFICIENT_STOCK (order stays ON_HOLD)
     end
 ```
@@ -63,7 +63,7 @@ sequenceDiagram
 ## Error flows
 
 - **E1 — Order is not `ON_HOLD`** (any other status, including all return-to-seller orders): `409` `ORDER_NOT_ON_HOLD`.
-- **E2 — Pre-check says not fulfillable:** `422` `INSUFFICIENT_STOCK` with product-level shortfalls only; the order stays `ON_HOLD` with its previous hold data; no event.
+- **E2 — Pre-check says not fulfillable:** `422` `INSUFFICIENT_STOCK` with `errors` built from the pre-check's `shortages[]` as in UC-FULFILLMENT-001 E10 (product-level only, TL-32); the order stays `ON_HOLD` with its previous hold data; no event.
 - **E3 — A product became inactive:** `422` `PRODUCT_INACTIVE` (`errors[].field = "lines[i].productId"`); order unchanged; inventory not called.
 - **E4 — inventory-service unavailable:** `503` `SERVICE_UNAVAILABLE`; order unchanged.
 - **E5 — `version` mismatch:** `409` `CONCURRENT_MODIFICATION`.
@@ -78,7 +78,7 @@ sequenceDiagram
 - **BR-3:** The pre-check is repeated; if it fails, the order stays `ON_HOLD` and nothing is published.
 - **BR-4:** Lines are not changed by a retry; the same lines are reserved again.
 - **BR-5:** `reservation_attempts` starts at 1 and increases by 1 per successful retry; it is sent as `attempt` in the event.
-- **BR-6:** The seller view never shows warehouse data, also not in the shortfall detail.
+- **BR-6:** The seller view never shows warehouse data, also not in the shortage detail.
 
 ## Validations
 

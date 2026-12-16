@@ -371,7 +371,7 @@ sequenceDiagram
 | **0. Walking skeleton** | gateway, **catalog-service** (reference implementation: security, tenancy, problem details, outbox) | A seller (created manually in Keycloak) manages products |
 | **1. MVP end-to-end** | + seller-service; inbound-service; warehouse-service (warehouses, locations, **staff accounts and membership**); inventory-service (stock, reservation, warehouse selection, quarantine lots without decision); fulfillment-service (standard orders); activity-service (**audit only**) | Register -> approve -> product -> inbound -> receive -> inspect -> put away -> order -> reserve -> pick -> pack -> ship. Workers use status lists of their warehouse. |
 | **2. Complete v1** | + attachment-service (photos); warehouse task queue with auto-assignment, absences, start-of-day job; quarantine decision, disposal and return-to-seller; notifications; low-stock thresholds; stock adjustments | Full scope |
-| **Later** | Returns, billing, e-mail, marketplace integrations, scanning / mobile app, transfers, cycle counts | Roadmap |
+| **Later** | Returns, billing, e-mail, marketplace integrations, scanning / mobile app, transfers between warehouses, cycle counts (moves within a warehouse are in v1: UC-INVENTORY-021, phase-4 PO-9) | Roadmap |
 
 Audit is in the MVP because audit events published before activity-service exists are lost after Kafka's 7-day retention. Staff accounts are in the MVP because warehouse scoping (ADR-0017) depends on them.
 

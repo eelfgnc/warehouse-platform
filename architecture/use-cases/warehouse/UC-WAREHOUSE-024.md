@@ -45,7 +45,8 @@ sequenceDiagram
 
 ## Error flows
 
-- **E1 — Unknown `warehouseId`:** retryable, then DLT.
+- **E1 — Unknown `warehouseId`:** impossible state (warehouse-service owns warehouses and never deletes them) → non-retryable: straight to the dead-letter topic, logged at `ERROR`, nothing changed (TL-9).
+- **E1a — Unparseable payload:** non-retryable, DLT + `ERROR` log (TL-9). **Database unavailable:** transient; retried 3 times, then DLT.
 - **E2 — `QuarantineLotDisposed` without a task:** no-op (context upserted).
 
 ## Business rules
@@ -57,7 +58,7 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| Event | Valid `v1` payload | Unparseable → DLT |
+| Event | Valid `v1` payload | Unparseable → DLT without retry, `ERROR` log (TL-9) |
 
 ## Data created or changed
 

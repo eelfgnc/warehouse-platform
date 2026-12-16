@@ -113,7 +113,7 @@ sequenceDiagram
 ## Open decisions
 
 - Resolved: see phase-4-decisions.md PO-4 (`note` required for every adjustment), PO-7 (`FOUND` only in the same warehouse, `422 UNIT_WAREHOUSE_MISMATCH`), PO-1 (staff-only `note`, `sellerNote` in `StockAdjusted`), TL-1/TL-2 (idempotency errors).
-- **OD-3:** Stock at a deactivated location cannot be adjusted (only active `STORAGE` locations are valid). How is stock at a deactivated location corrected? Recommendation: allow adjustments (decreases only) at inactive locations. (Note: since PO-5 a location that holds stock cannot be deactivated, so this case should not arise in normal operation.)
+- Resolved (former OD-3): stock at a deactivated location cannot be adjusted (only active `STORAGE` locations are valid). Such stock can exist only after a put away raced with the deactivation (UC-WAREHOUSE-009 BR-2a); it is moved to an active `STORAGE` location with UC-INVENTORY-021 (an inactive location may be the source of a move, PO-9) and can be adjusted there.
 - **OD-4:** May managers adjust stock of an inactive product? Not specified. Recommendation: yes (stock still exists physically).
 
 ## Acceptance criteria

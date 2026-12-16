@@ -47,8 +47,8 @@ sequenceDiagram
 
 ## Error flows
 
-- **E1 — Required payload field missing** (`actorId`, `actorRoles` empty, `action`, `resourceType`, `resourceId`, `occurredAt`), or `action`/`resourceType` not `UPPER_SNAKE_CASE`: retry 3 times, then DLT `audit.events.dlt` for manual inspection.
-- **E2 — Database unavailable:** retried with backoff by the consumer; the event stays in Kafka.
+- **E1 — Required payload field missing** (`actorId`, `actorRoles` empty, `action`, `resourceType`, `resourceId`, `occurredAt`), or `action`/`resourceType` not `UPPER_SNAKE_CASE`, or unparseable payload: non-retryable, straight to the DLT `audit.events.dlt` for manual inspection, logged at `ERROR` (TL-9).
+- **E2 — Database unavailable:** transient; retried 3 times with backoff, then DLT (TL-9).
 
 ## Business rules
 
@@ -63,9 +63,9 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| `actorId`, `action`, `resourceType`, `resourceId`, `occurredAt` | Present | Retry, then DLT |
-| `actorRoles` | At least one value | Retry, then DLT |
-| `action`, `resourceType` | `^[A-Z][A-Z0-9_]*$` | Retry, then DLT |
+| `actorId`, `action`, `resourceType`, `resourceId`, `occurredAt` | Present | No retry; DLT + `ERROR` log (TL-9) |
+| `actorRoles` | At least one value | No retry; DLT + `ERROR` log (TL-9) |
+| `action`, `resourceType` | `^[A-Z][A-Z0-9_]*$` | No retry; DLT + `ERROR` log (TL-9) |
 | `details` | JSON object; > 16 KB replaced by `{"truncated": true}` | — |
 
 ## Data created or changed
@@ -96,4 +96,4 @@ sequenceDiagram
 - [ ] A system actor `system:inventory-service` with roles `["SYSTEM"]` is stored unchanged.
 - [ ] `details` larger than 16 KB are stored as `{"truncated": true}`.
 - [ ] `UPDATE`, `DELETE` and `TRUNCATE` on `audit_entry` fail for the app role and for the owner role (trigger).
-- [ ] An event without `action` ends in `audit.events.dlt` after retries.
+- [ ] An event without `action` ends in `audit.events.dlt` on the first attempt (no retries) and is logged at `ERROR`.

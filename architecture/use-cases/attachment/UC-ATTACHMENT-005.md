@@ -57,8 +57,9 @@ sequenceDiagram
 
 ## Error flows
 
-- **E1 — ID unknown, `DELETED`, `UPLOADING`, or seller mismatch:** no change for that ID; a warning is logged and metric `attachment_link_rejected_total{reason}` incremented. The event is **not** sent to the DLT (retrying cannot fix it). The remaining IDs are processed normally.
-- **E2 — Malformed event:** retry 3 times, then DLT `<topic>.dlt`.
+- **E1 — ID unknown, `DELETED`, `UPLOADING`, or seller mismatch:** no change for that ID; a warning is logged and metric `attachment_link_rejected_total{reason}` incremented. The event is **not** sent to the DLT: this is a documented late/superseded case (the attachment may have been deleted or cleaned up after validation), acknowledged and ignored per TL-9. The remaining IDs are processed normally.
+- **E2 — Malformed event** (unparseable, or `sellerId` missing): non-retryable, straight to the DLT `<topic>.dlt`, logged at `ERROR` (TL-9).
+- **E3 — Database unavailable:** transient; retried 3 times, then DLT (TL-9).
 
 ## Business rules
 
@@ -72,7 +73,7 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| Event `sellerId` | Present | Retry, then DLT |
+| Event `sellerId` | Present | No retry; DLT + `ERROR` log (TL-9) |
 | Per attachment | Exists, readable, same seller | Skipped with warning and metric |
 
 ## Data created or changed

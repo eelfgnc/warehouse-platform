@@ -48,8 +48,8 @@ sequenceDiagram
 
 ## Error flows
 
-- **E1 — Malformed or unknown event type:** unknown types are ignored; an unparseable payload is retried 3 times with backoff and then sent to `<topic>.dlt` (ADR-0006).
-- **E2 — Database unavailable:** retried with backoff, then dead-letter topic; repaired by replay or backfill.
+- **E1 — Malformed or unknown event type:** unknown types are ignored; an unparseable payload or a missing required field is **non-retryable**: sent straight to `<topic>.dlt` without retries and logged at `ERROR` (TL-9).
+- **E2 — Database unavailable (transient):** retried 3 times with backoff, then dead-letter topic; repaired by replay or backfill (TL-9).
 
 ## Business rules
 
@@ -62,8 +62,8 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| Event envelope | CloudEvents 1.0 with `id`, `type`, `data` | Retry then DLT |
-| `data.version` | Present | Retry then DLT |
+| Event envelope | CloudEvents 1.0 with `id`, `type`, `data` | No retry; DLT + `ERROR` log (TL-9) |
+| `data.version` | Present | No retry; DLT + `ERROR` log (TL-9) |
 
 ## Data created or changed
 
@@ -94,4 +94,5 @@ sequenceDiagram
 - [ ] After `LocationDeactivated`, a put away to that location returns `422 INVALID_LOCATION`.
 - [ ] After the default-for-inbound flag moves, new shipments are assigned to the new default.
 - [ ] Read-model changes never alter `SUBMITTED` or later shipments.
-- [ ] A poison message ends in the dead-letter topic after 3 attempts without blocking later messages.
+- [ ] An unparseable message goes to the dead-letter topic on the first attempt (no retries), is logged at `ERROR`, and does not block later messages.
+- [ ] With the database unavailable, the event is retried 3 times and then dead-lettered.

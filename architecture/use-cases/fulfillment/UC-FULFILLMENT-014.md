@@ -11,7 +11,7 @@
 
 ## Preconditions
 
-- The order exists and is `SHIPPED` (type `STANDARD` or `RETURN_TO_SELLER`).
+- The order exists, has type `STANDARD` and is `SHIPPED` (TL-29: return-to-seller orders cannot be corrected).
 - Manager: the order's warehouse is in the caller's `warehouse_ids`. Admin: any order.
 
 ## Trigger
@@ -21,7 +21,7 @@
 ## Main flow
 
 1. The manager opens the shipped order in the ops view (UC-FULFILLMENT-009), enters the corrected carrier and/or tracking number and confirms.
-2. The service handles the idempotency key (if sent), loads the order within scope, checks status `SHIPPED` and `version`, and validates the body.
+2. The service handles the idempotency key (if sent), loads the order within scope, checks type `STANDARD` (else `409 INVALID_STATE_TRANSITION`), status `SHIPPED` and `version`, and validates the body.
 3. The service compares the new values with the stored ones. At least one of `carrier`, `trackingNumber` differs.
 4. In one transaction:
    - `carrier`, `tracking_number`, `updated_at`, `updated_by`, `version + 1`; `status`, `shipped_at` and `shipped_by` stay unchanged;
@@ -51,15 +51,15 @@ sequenceDiagram
 ## Alternative flows
 
 - **A1 — Same values as stored:** `carrier` and `trackingNumber` equal the current values (after trimming). `200` with the current order; no write, no audit, `version` unchanged (TL-7).
-- **A2 — Return-to-seller order:** same flow; the corrected values belong to the return parcel.
-- **A3 — Replay with the same `Idempotency-Key` and body:** the stored response is returned; no second audit entry.
-- **A4 — Repeated correction:** a shipped order may be corrected more than once; each change is audited.
+- **A2 — Replay with the same `Idempotency-Key` and body:** the stored response is returned; no second audit entry.
+- **A3 — Repeated correction:** a shipped order may be corrected more than once; each change is audited.
 
 ## Error flows
 
 - **E1 — `trackingNumber` missing or blank:** `422` `TRACKING_NUMBER_REQUIRED`.
 - **E2 — `carrier` missing or blank, a field longer than 100, or `version` missing:** `422` `VALIDATION_FAILED`.
 - **E3 — Status not `SHIPPED`:** `409` `INVALID_STATE_TRANSITION` (before shipping, the values are entered with UC-FULFILLMENT-012).
+- **E3a — Order type `RETURN_TO_SELLER`** (any status): `409` `INVALID_STATE_TRANSITION`; nothing changes (TL-29). inventory-service copies the return carrier and tracking number onto the quarantine lot and into `QuarantineLotReturned`, so a correction here would leave two different seller-visible values.
 - **E4 — `version` mismatch:** `409` `CONCURRENT_MODIFICATION`.
 - **E5 — Idempotency problems (key sent):** reused with another body `422` `IDEMPOTENCY_KEY_REUSED`; in progress `409` `IDEMPOTENCY_KEY_IN_PROGRESS`.
 - **E6 — Order outside the manager's scope:** `404` `RESOURCE_NOT_FOUND`.
@@ -74,6 +74,7 @@ sequenceDiagram
 - **BR-4:** `version` is required (optimistic locking, TL-6).
 - **BR-5:** No business event is published in v1; inventory and activity-service are not involved. The seller learns the new values from the order detail.
 - **BR-6:** A no-change request writes nothing (TL-7).
+- **BR-7:** Only `STANDARD` orders can be corrected (TL-29). For `RETURN_TO_SELLER` orders the shipped values are final in v1, because they are also stored on the quarantine lot (UC-INVENTORY-017) and shown to the seller there.
 
 ## Validations
 
@@ -85,6 +86,7 @@ sequenceDiagram
 | `trackingNumber` | Max 100 | `422` `VALIDATION_FAILED` |
 | `Idempotency-Key` | Optional, max 64 | `422` `IDEMPOTENCY_KEY_REUSED` / `409` `IDEMPOTENCY_KEY_IN_PROGRESS` |
 | Status | `SHIPPED` | `409` `INVALID_STATE_TRANSITION` |
+| Order type | `STANDARD` | `409` `INVALID_STATE_TRANSITION` |
 
 ## Data created or changed
 
@@ -108,7 +110,7 @@ sequenceDiagram
 
 ## Open decisions
 
-- None.
+- Resolved: see phase-4-decisions.md PO-3 (correction allowed), TL-29 (only `STANDARD` orders).
 
 ## Acceptance criteria
 
@@ -117,8 +119,10 @@ sequenceDiagram
 - [ ] The seller view of the order then shows the corrected `carrier` and `trackingNumber`.
 - [ ] A request with the current values returns `200` with no write, no audit and unchanged `version`.
 - [ ] Correcting a `PACKED` order returns `409 INVALID_STATE_TRANSITION`.
+- [ ] Correcting a `SHIPPED` `RETURN_TO_SELLER` order returns `409 INVALID_STATE_TRANSITION`; the order, its `version` and the outbox are unchanged.
 - [ ] A stale `version` returns `409 CONCURRENT_MODIFICATION`.
-- [ ] A blank tracking number returns `422 TRACKING_NUMBER_REQUIRED`.
+- [ ] A blank tracking number returns `422 TRACKING_NUMBER_REQUIRED`; a blank carrier returns `422 VALIDATION_FAILED`.
+- [ ] A replay with the same `Idempotency-Key` and body returns the stored `200` and writes no second audit entry; the same key with another body returns `422 IDEMPOTENCY_KEY_REUSED`.
 - [ ] A manager of another warehouse gets `404`; a worker gets `403`; an Admin can correct any order.
 - [ ] Error flows return the specified HTTP status and error code.
 - [ ] Unauthorized roles get 403; missing/invalid credentials get 401.

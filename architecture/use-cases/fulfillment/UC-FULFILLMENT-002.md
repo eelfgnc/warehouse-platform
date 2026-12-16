@@ -27,11 +27,11 @@
    - `id`, `orderNumber`, `type`, `status`, `externalOrderReference`, `salesChannel`, `version`, `createdAt`, `updatedAt`;
    - `recipient` (name, phone, e-mail, address);
    - `lines[]` (`lineId`, `productId`, `sku`, `productName`, `trackingMode`, `quantity`);
-   - while `ON_HOLD`: `holdReason` (`INSUFFICIENT_STOCK`, `PRODUCT_INACTIVE`), `holdShortages[]` (`productId`, `sku`, `requestedQuantity`), `heldAt`, and `reservationAttempts`;
+   - while `ON_HOLD`: `holdReason` (`INSUFFICIENT_STOCK`, `PRODUCT_INACTIVE`), `holdShortages[]` (`productId`, `sku`, `requested`, `availableTotal`, `reason`: `INSUFFICIENT_STOCK`, `NOT_IN_SINGLE_WAREHOUSE`, `PRODUCT_INACTIVE`; TL-32), `heldAt`, and `reservationAttempts`;
    - step timestamps: `readyForPickingAt`, `pickingStartedAt`, `pickedAt`, `packedAt`, `shippedAt`;
    - once packed: `packingAttachmentIds[]` (packing photo IDs; the seller downloads them from attachment-service, UC-ATTACHMENT-002);
    - once `SHIPPED`: `carrier`, `trackingNumber` (the current values, including a correction made with UC-FULFILLMENT-014);
-   - once `CANCELLED`: `cancelledAt`, `cancelledFromStatus`, `cancellationReason`, `cancelledByRole` (`SELLER`, `WAREHOUSE_MANAGER`, `ADMIN`).
+   - once `CANCELLED`: `cancelledAt`, `cancelledFromStatus`, `cancellationReason` (seller's own text), `cancellationReasonCode` (staff cancellations: `ITEM_NOT_FOUND`, `ITEM_DAMAGED`, `SELLER_REQUEST`, `ADDRESS_ISSUE`, `OTHER`; TL-33, TL-36; the UI shows a fixed seller text per code; the staff-only note is never shown), `cancelledByRole` (`SELLER`, `WAREHOUSE_MANAGER`, `ADMIN`).
 
 ```mermaid
 sequenceDiagram
@@ -111,7 +111,7 @@ sequenceDiagram
 - [ ] A seller sees only their own orders in the list; orders of another seller never appear, even with a `sellerId` parameter.
 - [ ] `GET` on another seller's order returns `404 RESOURCE_NOT_FOUND`.
 - [ ] Neither the list nor the detail response contains `warehouseId`, location codes, unit barcodes, pick list, reservation ID or staff user IDs, in any order status (verified by schema test of the seller OpenAPI).
-- [ ] An `ON_HOLD` order shows `holdReason` and `holdShortages` with SKU and requested quantity.
+- [ ] An `ON_HOLD` order shows `holdReason` and `holdShortages` with SKU, `requested`, `availableTotal` and per-product `reason`, and no warehouse data.
 - [ ] A `SHIPPED` order shows `carrier` and `trackingNumber`; an order not yet shipped shows neither.
 - [ ] A packed order with photos shows their IDs in `packingAttachmentIds`; an order not yet packed returns `packingAttachmentIds: []`.
 - [ ] A cancelled order shows `cancelledByRole` but no canceller user ID.

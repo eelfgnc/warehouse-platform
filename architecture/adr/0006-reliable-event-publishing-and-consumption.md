@@ -57,6 +57,10 @@ Schema format:
 - **Negative / accepted risks:** Two technical tables and relay code per service; up to about a second of extra latency; DLT handling is manual.
 - **Revisit when:** Latency or relay code duplication becomes a problem (consider Debezium or a shared starter), or schema drift causes incidents (consider a schema registry).
 
+## Refinement (phase 4)
+
+Rule 3 is refined by phase-4 decision **TL-9** ([`../use-cases/phase-4-decisions.md`](../use-cases/phase-4-decisions.md)): the 3 retries apply to **transient** errors only (database or broker unavailable, lock conflicts, a read-model row not yet replicated). **Non-transient** errors (unparseable payload, missing required field, unknown enum value, a state that should be impossible) go to `<topic>.dlt` without retries and are logged at `ERROR`. Late events whose effect has already happened or been superseded, as documented per use case, are acknowledged and ignored, not dead-lettered.
+
 ## Open questions
 
 - None.

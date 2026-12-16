@@ -49,8 +49,8 @@ sequenceDiagram
 ## Error flows
 
 - **E1 — Attachment is `LINKED`:** `409` `ATTACHMENT_LINKED`; nothing changes.
-- **E2 — Unknown ID, already `DELETED`, still `UPLOADING`, or (for sellers) another seller's attachment:** `404` `RESOURCE_NOT_FOUND`.
-- **E3 — Staff caller who is not the uploader and not Admin, or a seller who did not upload an attachment of their own seller (e.g. a staff-uploaded packing photo, readable per PO-2):** `403` `ACCESS_DENIED` (see Open decisions).
+- **E2 — Unknown ID, already `DELETED`, still `UPLOADING`, or (for sellers) another seller's attachment or an unlinked staff upload (not seller-readable, TL-30):** `404` `RESOURCE_NOT_FOUND`.
+- **E3 — Staff caller who is not the uploader and not Admin:** `403` `ACCESS_DENIED` (see Open decisions). A seller and a `LINKED` staff upload of their own seller (readable per PO-2) gets E1 `409 ATTACHMENT_LINKED`, because only unlinked attachments are deletable.
 - **E4 — Missing/invalid token:** `401`.
 
 ## Business rules
@@ -84,7 +84,7 @@ sequenceDiagram
 
 ## Audit and traceability
 
-- Audit `ATTACHMENT_DELETED`: actor = caller `sub` + roles, `sellerId`, resource `ATTACHMENT` / ID, `details`: `deletionReason = USER_REQUEST`. Seller-visible.
+- Audit `ATTACHMENT_DELETED` for a seller upload, `STAFF_ATTACHMENT_DELETED` (not seller-visible, TL-37) for a staff upload: actor = caller `sub` + roles, `sellerId`, resource `ATTACHMENT` / ID, `details`: `deletionReason = USER_REQUEST`. Seller-visible.
 
 ## Open decisions
 
@@ -96,6 +96,7 @@ sequenceDiagram
 - [ ] Deleting a `LINKED` attachment returns `409 ATTACHMENT_LINKED`.
 - [ ] A worker deleting another worker's upload gets `403`; an Admin can delete it.
 - [ ] A seller deleting another seller's attachment gets `404`.
+- [ ] A seller deleting an unlinked staff upload that carries their `sellerId` gets `404` (TL-30).
 - [ ] If `DeleteObject` fails, the row is `DELETED` with `object_deleted_at` empty, and the purge job removes the object later.
 - [ ] Error flows return the specified HTTP status and error code.
 - [ ] Unauthorized roles get 403; missing/invalid credentials get 401.

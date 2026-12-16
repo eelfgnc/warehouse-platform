@@ -323,7 +323,7 @@ stateDiagram-v2
 | Consume `InboundShipmentSubmitted` | `processed_event` insert. For each distinct `productId` in `lines[]`: if the product is unlocked, or its mode differs from the line's `trackingMode`, it gets a `product` update and one `outbox_event` `ProductUpdated`, plus one audit `TRACKING_MODE_RESTORED` if the mode was restored. Products that are already locked with a matching mode get no write. |
 
 Lock handler details:
-- Products are loaded with `WHERE id = ANY(:ids) AND seller_id = :eventSellerId`. A missing product, or one with a different seller, is an inconsistency. The handler throws a retryable error, and after the retries the event goes to the DLT (ADR-0006).
+- Products are loaded with `WHERE id = ANY(:ids) AND seller_id = :eventSellerId`. A missing product, or one with a different seller, is an impossible state. The handler throws a non-retryable error: the event goes straight to the DLT and is logged at `ERROR`; nothing is committed (phase-4 decision TL-9).
 - If a product is already locked but its mode differs from the line, the mode can only have been set by an earlier restore for a different shipment. This should be impossible, because inbound validates against a read model that reflects the lock. The handler logs it and does not change the product (a locked mode is never changed twice).
 - The handler uses the same `@Version` check. If a seller `PUT` runs at the same time, either the `PUT` commits first (the handler retries and re-reads) or the `PUT` gets `409 CONCURRENT_MODIFICATION`.
 

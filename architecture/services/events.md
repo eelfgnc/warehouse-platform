@@ -175,7 +175,7 @@ Topic `inbound.inbound-shipment.events`, key `shipmentId`, `sellerid` set. Commo
 
 ### `inbound.InboundShipmentCancelled.v1`
 - **When:** cancelled by the seller (draft/submitted) or a manager (submitted).
-- **Payload:** common fields, `previousStatus`, `reason`, `cancelledByUserId`, `cancelledAt`.
+- **Payload:** common fields, `previousStatus`, `reason` (optional; seller's own text, seller cancellations only), `reasonCode` (staff cancellations only: `NOT_ARRIVED`, `SELLER_REQUEST`, `DAMAGED_IN_TRANSIT`, `OTHER`; phase-4 decision TL-33), `cancelledByUserId`, `cancelledAt`. The staff-only cancellation note is never published.
 
 ### `inbound.InboundShipmentReceived.v1`
 - **When:** receipt recorded.
@@ -215,7 +215,7 @@ Topic `inbound.inbound-shipment.events`, key `shipmentId`, `sellerid` set. Commo
 
 ### `inventory.InventoryReservationFailed.v1`
 - **When:** no single warehouse can supply all lines at reservation time.
-- **Payload:** `fulfillmentOrderId`, `sellerId`, `reason` (`INSUFFICIENT_STOCK`, `PRODUCT_INACTIVE`), `shortages[]` (`productId`, `requestedQuantity`), `failedAt`.
+- **Payload:** `fulfillmentOrderId`, `sellerId`, `reason` (`INSUFFICIENT_STOCK`, `PRODUCT_INACTIVE`; `PRODUCT_INACTIVE` if any shortage entry has it), `shortages[]` (non-empty; one entry per short product: `productId`, `requested`, `availableTotal` (the seller's reservable available stock summed over **all** warehouses; no warehouse IDs), `reason`: `INSUFFICIENT_STOCK` (total < requested), `NOT_IN_SINGLE_WAREHOUSE` (total enough but no single warehouse can ship all lines; then every line's product is listed), `PRODUCT_INACTIVE`), `failedAt`. Reservation is single-warehouse per order (phase-4 decision TL-32).
 - **Note:** contains no warehouse data, so it can feed seller-facing messages directly.
 
 ### `inventory.InventoryReservationReleased.v1`
@@ -281,7 +281,7 @@ Topic `fulfillment.fulfillment-order.events`, key `orderId`, `sellerid` set. Com
 
 ### `fulfillment.FulfillmentOrderPutOnHold.v1`
 - **When:** `InventoryReservationFailed` processed.
-- **Payload:** common fields, `reason`, `shortages[]` (`productId`, `sku`, `requestedQuantity`), `heldAt`.
+- **Payload:** common fields, `reason`, `shortages[]` (`productId`, `sku`, `requested`, `availableTotal`, `reason`; copied from `InventoryReservationFailed`), `heldAt`.
 
 ### `fulfillment.FulfillmentOrderReadyForPicking.v1`
 - **When:** reservation confirmed (standard) or return order created.
@@ -301,7 +301,7 @@ Topic `fulfillment.fulfillment-order.events`, key `orderId`, `sellerid` set. Com
 
 ### `fulfillment.FulfillmentOrderCancelled.v1`
 - **When:** a standard order is cancelled by the seller (before picking starts) or by a manager/admin (before picked). Return-to-seller (`RS-`) orders are never cancelled.
-- **Payload:** common fields, `previousStatus`, `reason`, `cancelledByUserId`, `cancelledAt`.
+- **Payload:** common fields, `previousStatus`, `reason` (optional; seller's own text, seller cancellations only), `reasonCode` (manager/admin cancellations only: `ITEM_NOT_FOUND`, `ITEM_DAMAGED`, `SELLER_REQUEST`, `ADDRESS_ISSUE`, `OTHER`; phase-4 decisions TL-33, TL-36; inbound uses its own list), `cancelledByUserId`, `cancelledAt`. The staff-only cancellation note is never published.
 
 ---
 

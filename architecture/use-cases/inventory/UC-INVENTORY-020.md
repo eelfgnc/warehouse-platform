@@ -7,12 +7,12 @@
 | Use case code | `UC-INVENTORY-020` |
 | Service(s) | `inventory-service` (provider); caller warehouse-service |
 | Actors | system (warehouse-service, acting with the forwarded user token or its own `SERVICE` client-credentials token) |
-| Goal | warehouse-service learns synchronously and without side effects whether a location still holds any stock, so it can block deactivating a non-empty location (UC-WAREHOUSE-009, `409 LOCATION_NOT_EMPTY`). |
+| Goal | warehouse-service learns synchronously and without side effects whether a location still holds any stock, so it can block deactivating a non-empty location (UC-WAREHOUSE-009, PO-5) and changing the type of a non-empty location (UC-WAREHOUSE-008, TL-26), both with `409 LOCATION_NOT_EMPTY`. |
 
 ## Preconditions
 
 - The call comes from warehouse-service on `/internal/v1/...` (not routed by the gateway).
-- The token is either the forwarded token of the Manager/Admin who asked to deactivate the location, or a client-credentials token with realm role `SERVICE`.
+- The token is either the forwarded token of the Manager/Admin who asked to deactivate the location or change its type, or a client-credentials token with realm role `SERVICE`.
 
 ## Trigger
 
@@ -27,7 +27,7 @@
    - `inventoryUnitCount`: serialized units whose current location is the location (`inventory_unit.location_id = locationId`; by the data model these are units in `AVAILABLE`, `RESERVED` or `QUARANTINED`);
    - `quarantineLotCount`: quarantine lots at the location (`quarantine_lot.location_id = locationId`) in status `AWAITING_DECISION` or `DISPOSAL_REQUESTED`, or in `RETURN_REQUESTED` whose goods have not yet been picked (`return_picked_at IS NULL`).
 4. It returns `200 OK` with `{ "locationId", "occupied", "stockItemCount", "inventoryUnitCount", "quarantineLotCount" }`, where `occupied` is `true` if any count is greater than `0`.
-5. warehouse-service refuses the deactivation with `409 LOCATION_NOT_EMPTY` if `occupied = true` (UC-WAREHOUSE-009).
+5. warehouse-service refuses the deactivation (UC-WAREHOUSE-009) or the type change (UC-WAREHOUSE-008) with `409 LOCATION_NOT_EMPTY` if `occupied = true`.
 
 ```mermaid
 sequenceDiagram
@@ -57,7 +57,7 @@ sequenceDiagram
 
 - **BR-1:** Read-only: no locks, no writes, no events, no audit.
 - **BR-2:** A location is occupied if it holds sellable stock (`onHand > 0`), any serialized unit, or quarantined goods that have not left it (PO-5).
-- **BR-3:** The answer is a snapshot; a put away or lot placement racing with the deactivation is possible but harmless, because a deactivated location only blocks new put aways, placements and reservations (existing stock is unaffected).
+- **BR-3:** The answer is a snapshot; a put away or lot placement racing with the deactivation or type change is possible but harmless: a deactivated location only blocks new put aways, placements and reservations (existing stock is unaffected), and such stock can be moved out with UC-INVENTORY-021.
 - **BR-4:** The endpoint never calls another service (one-hop rule).
 - **BR-5:** The response may carry the location ID because `/internal/v1/...` APIs are never shown to sellers (api-conventions section 10).
 
@@ -78,11 +78,11 @@ sequenceDiagram
 
 ## Authorization
 
-- Internal endpoint for warehouse-service only. Accepted tokens: forwarded `WAREHOUSE_MANAGER` (location's warehouse in `warehouse_ids`), forwarded `ADMIN` (unrestricted), or realm role `SERVICE` (phase-4 decision TL-4). All other roles `403`.
+- Internal endpoint for warehouse-service only (location deactivation and type change). Accepted tokens: forwarded `WAREHOUSE_MANAGER` (location's warehouse in `warehouse_ids`), forwarded `ADMIN` (unrestricted), or realm role `SERVICE` (phase-4 decision TL-4). All other roles `403`.
 
 ## Audit and traceability
 
-- Not audited (read-only); the deactivation itself is audited by warehouse-service. Logs carry the trace ID of the user's request.
+- Not audited (read-only); the deactivation or update itself is audited by warehouse-service. Logs carry the trace ID of the user's request.
 
 ## Open decisions
 

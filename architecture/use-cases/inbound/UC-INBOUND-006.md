@@ -23,7 +23,7 @@
 1. **List:** the frontend calls `GET /api/v1/inbound-shipments?status=&q=&createdFrom=&createdTo=&page=&size=&sort=`.
 2. inbound-service filters by `seller_id` from the token (Admin: optional `sellerId` filter, otherwise all sellers), applies the filters and returns a page (api-conventions section 6) of summaries: `id`, `shipmentNumber`, `status`, `expectedArrivalDate`, line count, total expected quantity, `hasDiscrepancy`, `createdAt`, `submittedAt`, `completedAt`, `version`.
 3. **Detail:** the frontend calls `GET /api/v1/inbound-shipments/{shipmentId}`; inbound-service loads the shipment filtered by seller and returns:
-   - header: number, status, `expectedArrivalDate`, `shipTo`, timestamps (`submittedAt`, `receivedAt`, `inspectedAt`, `completedAt`, `cancelledAt`), `cancelReason`, `hasDiscrepancy`, `packagesReceivedCount`, `version`;
+   - header: number, status, `expectedArrivalDate`, `shipTo`, timestamps (`submittedAt`, `receivedAt`, `inspectedAt`, `completedAt`, `cancelledAt`), `cancelReason` (seller's own text, seller cancellations), `cancelReasonCode` (staff cancellations: `NOT_ARRIVED`, `SELLER_REQUEST`, `DAMAGED_IN_TRANSIT`, `OTHER`; TL-33; the staff-only note is never shown), `hasDiscrepancy`, `packagesReceivedCount`, `version`;
    - packages: number, carrier, tracking number, receipt flags;
    - lines: product ID, SKU, name, tracking mode, `expectedQuantity`, `receivedQuantity`, `acceptedQuantity`, `rejectedQuantity`, stored quantity (`putAwayQuantity`), rejection reasons (code, quantity, note), photo attachment IDs, units (barcode, manufacturer serial, outcome, per-unit reason) for SERIALIZED lines.
 

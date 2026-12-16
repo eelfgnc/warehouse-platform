@@ -48,7 +48,7 @@ sequenceDiagram
 
 ## Alternative flows
 
-- **A1 — Idempotent replay:** stored `200` without password.
+- **A1 — Idempotent replay** (same `Idempotency-Key` and body, first request completed): the stored `200` response is returned with `temporaryPassword: null`; **no second execution**: no Keycloak call, no new password, no new sync job, no audit entry. To get a new password the Admin uses the password reset (UC-WAREHOUSE-015) with a new key. In progress: `409 IDEMPOTENCY_KEY_IN_PROGRESS`.
 
 ## Error flows
 
@@ -95,6 +95,7 @@ sequenceDiagram
 ## Acceptance criteria
 
 - [ ] For a `PROVISIONING` member, a retry with Keycloak available returns `200` with a new password and the member becomes `ACTIVE` with sync `SYNCED`.
+- [ ] Replaying that request with the same `Idempotency-Key` returns `200` with `temporaryPassword: null`; Keycloak is not called again and the first password still works.
 - [ ] A Keycloak user with our marker is linked, not duplicated.
 - [ ] For a linked member with sync `FAILED` or `SYNCED`, retry sets `PENDING`, `attempts = 0`, writes `STAFF_PROVISIONING_RETRIED` and returns no password; the worker then pushes.
 - [ ] Keycloak down returns `503`; username clash returns `409 USERNAME_TAKEN`.

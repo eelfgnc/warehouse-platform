@@ -26,7 +26,7 @@ Same transaction pattern as UC-WAREHOUSE-022 (inbox, context upsert for (`FULFIL
 | `FulfillmentOrderReadyForPicking` | Create `PICKING` (`sourceNumber = orderNumber` (`FO-`/`RS-`), `warehouseId` from the event) + auto-assign; `TaskCreated` | status `READY_FOR_PICKING`; attributes `orderType`, `quarantineLotId`; lines from `pickList` `{productId, sku, quantity, locationCode, unitCount}` |
 | `FulfillmentOrderPicked` | Complete `PICKING` (`pickedAt`, `pickedByUserId`); create `PACKING` + auto-assign | status `PICKED` |
 | `FulfillmentOrderPacked` | Complete `PACKING` (`packedAt`, `packedByUserId`) | status `PACKED` |
-| `FulfillmentOrderCancelled` | Cancel open tasks of the order (`reason`, `cancelledAt`); `TaskCancelled` | status `CANCELLED` |
+| `FulfillmentOrderCancelled` | Cancel open tasks of the order (`cancel_reason` = the event's `reasonCode` if present (fulfillment list `ITEM_NOT_FOUND`, `ITEM_DAMAGED`, `SELLER_REQUEST`, `ADDRESS_ISSUE`, `OTHER`, TL-33, TL-36), otherwise its optional `reason`; `cancelledAt`); `TaskCancelled` | status `CANCELLED` |
 
 ```mermaid
 sequenceDiagram
@@ -52,7 +52,8 @@ sequenceDiagram
 
 ## Error flows
 
-- **E1 — Unknown `warehouseId`:** retryable error, then DLT.
+- **E1 — Unknown `warehouseId`:** impossible state (warehouse-service owns warehouses and never deletes them) → non-retryable: straight to the dead-letter topic, logged at `ERROR`, nothing changed (TL-9).
+- **E1a — Unparseable payload:** non-retryable, DLT + `ERROR` log (TL-9). **Database unavailable:** transient; retried 3 times, then DLT.
 - **E2 — Result/cancel for a finished or missing task:** no-op.
 
 ## Business rules
@@ -64,7 +65,7 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| Event | Valid `v1` payload | Unparseable → DLT |
+| Event | Valid `v1` payload | Unparseable → DLT without retry, `ERROR` log (TL-9) |
 
 ## Data created or changed
 

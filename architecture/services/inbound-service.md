@@ -38,6 +38,7 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
   - Concurrent put aways are serialized with a row lock on the shipment, so the client `version` is not required.
   - The shipment is completed when all accepted items are placed.
 - Validate products (active, belongs to the seller, tracking mode) and locations (active, in the shipment's warehouse, right type) against read models.
+- **Limits** (phase-4 decision TL-12; `422 VALIDATION_FAILED`): max **100 lines** per shipment; max **50 packages** per shipment; quantity per line **1–100 000** (SERIALIZED lines additionally at most 2,000 units, `TOO_MANY_UNITS`); max **10 photos** per inspection line.
 
 ## Not responsible for
 
@@ -72,9 +73,9 @@ Staff view (full schema incl. warehouse and locations):
 | GET | `/api/v1/ops/inbound-shipments` | List, filter `status`, `warehouseId`, `sellerId`, `q`, `expectedArrivalFrom/To` | Worker, Manager, Admin |
 | GET | `/api/v1/ops/inbound-shipments/{shipmentId}` | Details incl. warehouse, quarantine and put-away locations | Worker, Manager, Admin |
 | POST | `/api/v1/ops/inbound-shipments/{shipmentId}/receive` | Record the receipt: received count per line, number of packages arrived, optional per-package flags. Only from `SUBMITTED`. **Idempotency-Key required** | Worker, Manager |
-| POST | `/api/v1/ops/inbound-shipments/{shipmentId}/inspect` | Record the inspection: per line accepted/rejected, reason codes (+ note for `OTHER`), optional per-unit reason, attachment IDs, manufacturer serials; quarantine location. accepted + rejected must equal received. Returns generated unit barcodes for label printing. Only from `RECEIVED`. **Idempotency-Key required** | Worker, Manager |
+| POST | `/api/v1/ops/inbound-shipments/{shipmentId}/inspect` | Record the inspection: per line accepted/rejected, reason codes (+ note for `OTHER`), attachment IDs (max 10 per line); quarantine location. For SERIALIZED lines an optional **ordered** `units[]` (one entry per received unit: `outcome`, optional `manufacturerSerial`, optional rejection `reasonCode`); the generated barcodes come back in the same order (phase-4 decision TL-31). accepted + rejected must equal received. Returns generated unit barcodes for label printing. Only from `RECEIVED`. **Idempotency-Key required** | Worker, Manager |
 | POST | `/api/v1/ops/inbound-shipments/{shipmentId}/put-aways` | Record a (partial) put away: location per quantity or per unit barcode. Only from `INSPECTED`. No `version` needed (row lock). **Idempotency-Key required** | Worker, Manager |
-| POST | `/api/v1/ops/inbound-shipments/{shipmentId}/cancel` | Cancel a submitted shipment that will not arrive (`reason` required) | Manager, Admin |
+| POST | `/api/v1/ops/inbound-shipments/{shipmentId}/cancel` | Cancel a submitted shipment that will not arrive: `reasonCode` **required** (`NOT_ARRIVED`, `SELLER_REQUEST`, `DAMAGED_IN_TRANSIT`, `OTHER`; seller-visible) plus optional staff-only `note` (max 1,000; never in seller views or events) (phase-4 decisions PO-4, TL-33) | Manager, Admin |
 
 Task assignment is **not a lock** (product owner decision): any in-scope worker or manager may receive, inspect and put away; only the warehouse boundary is enforced, and the audit log records who did the work.
 

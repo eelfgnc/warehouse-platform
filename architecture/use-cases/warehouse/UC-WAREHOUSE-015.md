@@ -41,7 +41,8 @@ sequenceDiagram
 
 ## Alternative flows
 
-- **A1 — Idempotent replay:** same key → stored `200` **without** password; no new password is set.
+- **A1 — Idempotent replay** (same `Idempotency-Key` and body, first request completed): the stored `200` response is returned with `temporaryPassword: null`; **no second reset** happens: no Keycloak call, no new password, no session revocation, no audit entry. The SPA shows "The password was already shown once; reset again to get a new one". A new reset needs a new key.
+- **A2 — Replay while the first request is still running:** `409 IDEMPOTENCY_KEY_IN_PROGRESS` (TL-2); same key with another body: `422 IDEMPOTENCY_KEY_REUSED`.
 
 ## Error flows
 
@@ -58,6 +59,7 @@ sequenceDiagram
 - **BR-3:** Only the linked Keycloak user is modified.
 - **BR-4:** A reset revokes all existing sessions of the user; refresh tokens stop working at once, already issued access tokens expire within 5 minutes (TL-16).
 - **BR-5:** Not allowed for `INACTIVE` members (TL-16).
+- **BR-6:** The idempotency record stores the response **without** the password; a replay therefore can never return it and never triggers a second reset.
 
 ## Validations
 
@@ -90,7 +92,7 @@ sequenceDiagram
 
 - [ ] Reset for a linked member returns `200` with a password; logging in with it forces a password change.
 - [ ] The password is not in any table, outbox row, idempotency record or log.
-- [ ] A replay with the same key returns `200` without the password and sets no new password.
+- [ ] A replay with the same key returns `200` with `temporaryPassword: null`; Keycloak is not called, the earlier password still works, sessions are not revoked again and no second `STAFF_PASSWORD_RESET` audit is written.
 - [ ] With Keycloak down the response is `503 IDENTITY_PROVIDER_UNAVAILABLE`.
 - [ ] A `PROVISIONING` member returns `409`; an `INACTIVE` member returns `409 INVALID_STATE_TRANSITION`.
 - [ ] After a reset, the user's existing sessions are revoked (refresh fails).

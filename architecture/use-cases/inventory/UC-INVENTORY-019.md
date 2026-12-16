@@ -47,7 +47,8 @@ sequenceDiagram
 
 ## Error flows
 
-- **E1 — Unparseable payload:** retry 3 times, then DLT.
+- **E1 — Unparseable payload or missing `data.version`:** non-retryable; straight to the DLT, logged at `ERROR` (TL-9).
+- **E2 — Database unavailable (transient):** retried 3 times, then DLT (TL-9).
 
 ## Business rules
 
@@ -59,7 +60,7 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| `data.version` | Present | Retry then DLT |
+| `data.version` | Present | No retry; DLT + `ERROR` log (TL-9) |
 
 ## Data created or changed
 

@@ -57,7 +57,8 @@ sequenceDiagram
 ## Error flows
 
 - **E1 — `TaskCreated` with neither `assigneeUserId` nor `status = UNASSIGNED`:** no notification; warning logged; inbox row recorded.
-- **E2 — Missing `taskId`/`warehouseId`:** retry, then DLT `warehouse.task.events.dlt`.
+- **E2 — Missing `taskId`/`warehouseId`, or unparseable payload:** non-retryable, straight to the DLT `warehouse.task.events.dlt`, logged at `ERROR` (TL-9).
+- **E3 — Database unavailable:** transient; retried 3 times, then DLT (TL-9).
 
 ## Business rules
 
@@ -70,7 +71,7 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| `taskId`, `warehouseId`, `taskType`, `sourceNumber` | Present | Retry, then DLT |
+| `taskId`, `warehouseId`, `taskType`, `sourceNumber` | Present | No retry; DLT + `ERROR` log (TL-9) |
 
 ## Data created or changed
 

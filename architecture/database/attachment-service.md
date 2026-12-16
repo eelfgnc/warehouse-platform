@@ -243,9 +243,9 @@ Only `audit.AuditRecorded.v1` is written. Topic `audit.events`; `message_key` an
 
 | Action | `actorId` / `actorRoles` | `sellerId` | `resourceType` / `resourceId` | `details` |
 |---|---|---|---|---|
-| `ATTACHMENT_UPLOADED` | uploader `sub` / token roles | `attachment.seller_id` | `ATTACHMENT` / attachment ID | `contentType`, `sizeBytes`, `fileName` |
-| `ATTACHMENT_DELETED` (user) | deleting user `sub` / token roles | `attachment.seller_id` | `ATTACHMENT` / attachment ID | `deletionReason = USER_REQUEST` |
-| `ATTACHMENT_DELETED` (cleanup) | `system:attachment-service` / `["SYSTEM"]` | `attachment.seller_id` | `ATTACHMENT` / attachment ID | `deletionReason = ORPHAN_CLEANUP`, `validated` (boolean: whether the 7-day rule applied) |
+| `ATTACHMENT_UPLOADED` (`uploaded_by_role = 'SELLER'`) / `STAFF_ATTACHMENT_UPLOADED` (staff or Admin upload; not seller-visible, phase-4 TL-37) | uploader `sub` / token roles | `attachment.seller_id` | `ATTACHMENT` / attachment ID | `contentType`, `sizeBytes`, `fileName` |
+| `ATTACHMENT_DELETED` / `STAFF_ATTACHMENT_DELETED` (by uploader role, TL-37) (user) | deleting user `sub` / token roles | `attachment.seller_id` | `ATTACHMENT` / attachment ID | `deletionReason = USER_REQUEST` |
+| `ATTACHMENT_DELETED` / `STAFF_ATTACHMENT_DELETED` (by uploader role, TL-37) (cleanup) | `system:attachment-service` / `["SYSTEM"]` | `attachment.seller_id` | `ATTACHMENT` / attachment ID | `deletionReason = ORPHAN_CLEANUP`, `validated` (boolean: whether the 7-day rule applied) |
 
 Failed uploads (`UPLOAD_FAILED`) are not audited, because the upload never completed. No `warehouseId` is ever set.
 
@@ -378,7 +378,7 @@ Tombstone rows are kept indefinitely in v1.
 
 | Caller | Rule | Predicate |
 |---|---|---|
-| `SELLER` | Own attachments only; others give `404` | `id = :id AND seller_id = :tokenSellerId AND status IN ('UPLOADED','LINKED')` |
+| `SELLER` | Own seller's attachments: own uploads, and staff uploads only when `LINKED` (phase-4 TL-30); others give `404` | `id = :id AND seller_id = :tokenSellerId AND status IN ('UPLOADED','LINKED') AND (uploaded_by_role = 'SELLER' OR status = 'LINKED')` |
 | `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER` | Any attachment by ID (no warehouse dimension, unguessable IDs) | `id = :id AND status IN ('UPLOADED','LINKED')` |
 | `ADMIN` | Unrestricted read | Same as staff |
 | `DELETE` | Uploader or `ADMIN` | Additionally `created_by = :sub` unless `ADMIN`; `SELLER` callers are also filtered by `seller_id` |
@@ -398,7 +398,7 @@ Tombstone rows are kept indefinitely in v1.
 | `inbound.InboundShipmentInspected.v1` (consumed) | `processed_event`; `attachment` (UPDATE to `LINKED`); `attachment_reference` (INSERT `INBOUND_SHIPMENT`) | |
 | `fulfillment.FulfillmentOrderPacked.v1` (consumed) | `processed_event`; `attachment`; `attachment_reference` (INSERT `FULFILLMENT_ORDER`) | |
 | `inventory.QuarantineLotCreated.v1` (consumed) | `processed_event`; `attachment`; `attachment_reference` (INSERT `QUARANTINE_LOT`) | |
-| `audit.AuditRecorded.v1` (published) | `outbox_event` | `ATTACHMENT_UPLOADED`; `ATTACHMENT_DELETED` (user or `system:attachment-service`) |
+| `audit.AuditRecorded.v1` (published) | `outbox_event` | `ATTACHMENT_UPLOADED` / `STAFF_ATTACHMENT_UPLOADED`; `ATTACHMENT_DELETED` / `STAFF_ATTACHMENT_DELETED` (user or `system:attachment-service`; staff variants for staff uploads, TL-37) |
 | Orphan cleanup job | `attachment` (UPDATE to `DELETED`); `outbox_event` | `ix_attachment_orphan_candidates`, `ix_attachment_stale_uploading` |
 | Object purge | `attachment` (UPDATE `object_deleted_at`) | `ix_attachment_object_purge` |
 | Housekeeping | `outbox_event` (sent > 7 d); `processed_event` (> 30 d); `idempotency_record` (expired, 24 h) | |

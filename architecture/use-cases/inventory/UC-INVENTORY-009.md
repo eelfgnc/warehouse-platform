@@ -7,27 +7,28 @@
 | Use case code | `UC-INVENTORY-009` |
 | Service(s) | `inventory-service`, `attachment-service` (sync validation), `frontend` |
 | Actors | Warehouse Manager |
-| Goal | A manager takes damaged goods found in storage out of sellable stock into a new quarantine lot, with a damage reason and optional photos, so the seller can decide dispose or return. |
+| Goal | A manager takes damaged goods found in storage out of sellable stock into a new quarantine lot at a `QUARANTINE` location, with a damage reason and optional photos, so the seller can decide dispose or return. |
 
 ## Preconditions
 
 - Role `WAREHOUSE_MANAGER`, the location's warehouse in `warehouse_ids`.
 - The goods are sellable stock (`AVAILABLE`) at an active `STORAGE` location.
 - Photos, if any, were uploaded to attachment-service for the product's seller.
+- An active location of type `QUARANTINE` exists in the same warehouse, and the damaged goods are physically taken there (TL-35).
 
 ## Trigger
 
-`POST /api/v1/stock-adjustments` with `reasonCode = DAMAGED`, `Idempotency-Key` and body `{ productId, locationId, reasonCode: "DAMAGED", damageReasonCode, quantityDelta? , unitBarcodes?, note, sellerNote?, attachmentIds?, quarantineLocationId? }`.
+`POST /api/v1/stock-adjustments` with `reasonCode = DAMAGED`, `Idempotency-Key` and body `{ productId, locationId, reasonCode: "DAMAGED", damageReasonCode, quantityDelta? , unitBarcodes?, note, sellerNote?, attachmentIds?, quarantineLocationId }` (`quarantineLocationId` **required**, TL-35).
 
 ## Main flow
 
-1. inventory-service handles the idempotency key and validates product, location, damage reason and optional quarantine location (active `QUARANTINE` location in the same warehouse).
+1. inventory-service handles the idempotency key and validates product, location, damage reason and the **required** quarantine location (active `QUARANTINE` location in the same warehouse; else `422 QUARANTINE_LOCATION_REQUIRED`, TL-35).
 2. If `attachmentIds` are present, it calls attachment-service `POST /internal/v1/attachment-validations` (forwarding the user token) with the product's `sellerId` **before** the transaction; all IDs must be valid.
 3. It locks the product's stock row, the stock item and the units, and checks the decrease against `onHand` and `available`.
 4. In one transaction:
    - adjustment record (`quantityDelta` negative, `damageReasonCode`, `quarantineLocationId`, staff-only `note`, `sellerNote`);
    - stock item and product `onHand` decreased; SERIALIZED units `AVAILABLE → QUARANTINED`;
-   - new quarantine lot (`QL-` number, `sourceType = ADJUSTMENT`, status `AWAITING_DECISION`) at `quarantineLocationId` if given, otherwise at the original location; one lot reason = `damageReasonCode` with the quantity and the `sellerNote` as its seller-visible note (never the staff `note`); photos stored on the lot; units linked to the lot;
+   - new quarantine lot (`QL-` number, `sourceType = ADJUSTMENT`, status `AWAITING_DECISION`) at `quarantineLocationId` (never at the original `STORAGE` location, TL-35); one lot reason = `damageReasonCode` with the quantity and the `sellerNote` as its seller-visible note (never the staff `note`); photos stored on the lot; units linked to the lot;
    - product `quarantined` increased; ledger movements (`ADJUSTMENT`, `QUARANTINE_IN`); low-stock evaluation;
    - outbox `StockAdjusted` (with `quarantineLotId`, `attachmentIds`, `damageReasonCode`), `QuarantineLotCreated`, audits `STOCK_ADJUSTED` and `QUARANTINE_LOT_CREATED`.
 5. It returns `201 Created` with the adjustment and the new lot ID.
@@ -51,8 +52,7 @@ sequenceDiagram
 
 ## Alternative flows
 
-- **A1 — No quarantine location given:** the lot stays at the original storage location (goods are still outside sellable stock).
-- **A2 — No photos:** no attachment-service call.
+- **A1 — No photos:** no attachment-service call.
 
 ## Error flows
 
@@ -60,7 +60,8 @@ sequenceDiagram
 - **E3 — Product unknown:** `404 RESOURCE_NOT_FOUND`.
 - **E4 — `damageReasonCode` missing:** `422 DAMAGE_REASON_REQUIRED`.
 - **E5 — `damageReasonCode = OTHER` without a `sellerNote`:** `422 REJECTION_NOTE_REQUIRED` (the seller must learn what "other" means). A missing staff `note` is `422 VALIDATION_FAILED` as in UC-INVENTORY-008.
-- **E6 — Storage location invalid, or `quarantineLocationId` not an active `QUARANTINE` location in the same warehouse:** `422 INVALID_LOCATION`.
+- **E6 — Storage location invalid:** `422 INVALID_LOCATION`.
+- **E6a — `quarantineLocationId` missing, unknown, inactive, not of type `QUARANTINE`, or in another warehouse:** `422 QUARANTINE_LOCATION_REQUIRED`; nothing changes (TL-35).
 - **E7 — Attachment invalid / other seller / deleted:** `422 INVALID_ATTACHMENT`. More than 10 `attachmentIds`: `422 VALIDATION_FAILED`. attachment-service unavailable: `503 SERVICE_UNAVAILABLE`, nothing stored.
 - **E8 — Decrease > `onHand`:** `422 NEGATIVE_STOCK_NOT_ALLOWED`; touches reserved stock or a `RESERVED` unit: `422 RESERVED_STOCK_PROTECTED`.
 - **E9 — Barcode unknown / other product / not at location / not `AVAILABLE`:** `422 UNKNOWN_UNIT_BARCODE`.
@@ -76,6 +77,7 @@ sequenceDiagram
 - **BR-5:** Lot numbers are `QL-` + 8 digits, global, never reused.
 - **BR-6:** The staff `note` is required (PO-4) and never shown to sellers; the optional `sellerNote` (max 500) is what the seller sees on the lot and in the notification (PO-1).
 - **BR-7:** At most 10 photos per adjustment (TL-12).
+- **BR-8:** A damaged lot never stays in a `STORAGE` location (TL-35): quarantined goods are not mixed with sellable stock in a pick bin, and a lot (which is never moved, TL-34) cannot block a storage location from being deactivated or retyped (PO-5, TL-26).
 
 ## Validations
 
@@ -84,7 +86,7 @@ sequenceDiagram
 | `damageReasonCode` | Required for `DAMAGED`; shared code | `422 DAMAGE_REASON_REQUIRED` / `422 VALIDATION_FAILED` |
 | `note` | Required, not blank, max 1,000; staff-only | `422 VALIDATION_FAILED` |
 | `sellerNote` | Optional, max 500; required non-blank if `damageReasonCode = OTHER` | `422 VALIDATION_FAILED` / `422 REJECTION_NOTE_REQUIRED` |
-| `quarantineLocationId` | Optional; active `QUARANTINE` in the same warehouse | `422 INVALID_LOCATION` |
+| `quarantineLocationId` | Required; active `QUARANTINE` location in the same warehouse | `422 QUARANTINE_LOCATION_REQUIRED` |
 | `attachmentIds` | Optional, max 10 UUIDs; valid in attachment-service | `422 VALIDATION_FAILED` / `422 INVALID_ATTACHMENT` |
 | `quantityDelta` / `unitBarcodes` | As in UC-INVENTORY-008; delta negative | `422 VALIDATION_FAILED` |
 
@@ -108,14 +110,15 @@ sequenceDiagram
 
 ## Open decisions
 
-- Resolved: see phase-4-decisions.md PO-1 (`sellerNote` becomes the lot reason note), PO-4 (`note` required), TL-12 (max 10 photos).
+- Resolved: see phase-4-decisions.md PO-1 (`sellerNote` becomes the lot reason note), PO-4 (`note` required), TL-12 (max 10 photos), TL-35 (quarantine location required).
 - **OD-3:** Can damaged goods at a non-`STORAGE` location (e.g. packing) be recorded? Only `STORAGE` locations hold sellable stock, so no; confirm.
 
 ## Acceptance criteria
 
 - [ ] A `DAMAGED` adjustment of 2 QUANTITY units with `damageReasonCode = DEFECTIVE` returns `201`; `onHand −2`, `quarantined +2`, a new `AWAITING_DECISION` lot with quantity 2 and reason `DEFECTIVE`.
 - [ ] For SERIALIZED, the given units become `QUARANTINED` and belong to the new lot.
-- [ ] Without `quarantineLocationId` the lot's location is the original location; with a valid one it is the quarantine location.
+- [ ] With a valid `quarantineLocationId` the lot's location is that quarantine location.
+- [ ] Without `quarantineLocationId`, or with a `STORAGE` location, an inactive location or a `QUARANTINE` location of another warehouse, the request returns `422 QUARANTINE_LOCATION_REQUIRED` and nothing changes.
 - [ ] Missing `damageReasonCode` returns `422 DAMAGE_REASON_REQUIRED`; `OTHER` without `sellerNote` returns `422 REJECTION_NOTE_REQUIRED`.
 - [ ] The lot's reason note equals the adjustment's `sellerNote`; the staff `note` appears in neither the seller lot view nor `StockAdjusted`.
 - [ ] 11 `attachmentIds` return `422 VALIDATION_FAILED`.

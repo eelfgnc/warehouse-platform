@@ -46,7 +46,7 @@ Binding rules for every REST API exposed through the gateway and between service
 
 | Error status | When |
 |---|---|
-| `400 Bad Request` | Malformed JSON or wrong types (`MALFORMED_REQUEST`); invalid query parameters and missing/invalid required headers, e.g. a required `Idempotency-Key` (`VALIDATION_FAILED`) |
+| `400 Bad Request` | Malformed JSON or wrong types (`MALFORMED_REQUEST`); invalid path parameters (e.g. a non-UUID ID), invalid query parameters and missing/invalid required headers, e.g. a required `Idempotency-Key` (`VALIDATION_FAILED`) |
 | `401 Unauthorized` | Missing, invalid or expired token |
 | `403 Forbidden` | Authenticated but role not allowed for this operation |
 | `404 Not Found` | Resource does not exist, **belongs to another seller, or (for staff) is in a warehouse outside the caller's scope** (never reveal foreign data; ADR-0008, ADR-0017) |

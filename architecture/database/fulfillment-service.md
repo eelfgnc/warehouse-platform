@@ -74,6 +74,7 @@ erDiagram
         uuid shipped_by
         varchar cancelled_from_status
         varchar cancellation_reason
+        varchar cancellation_reason_code
         timestamptz cancelled_at
         uuid cancelled_by
         varchar cancelled_by_role
@@ -199,7 +200,7 @@ The aggregate root. One order = one warehouse, one parcel, one carrier + trackin
 | `reservation_id` | `uuid` | NULL | — | Inventory reservation ID from `InventoryReserved` (traceability; standard only) |
 | `reservation_attempts` | `integer` | NOT NULL | `1` | Number of reservation attempts (1 = initial, +1 per retry); feeds `attempt` in `FulfillmentOrderReservationRetried` |
 | `hold_reason` | `varchar(30)` | NULL | — | `INSUFFICIENT_STOCK`, `PRODUCT_INACTIVE` (from `InventoryReservationFailed.reason`); set only while `ON_HOLD` |
-| `hold_shortages` | `jsonb` | NULL | — | Array of `{productId, sku, requestedQuantity}` from the failure event (no warehouse data, seller-safe). Set only while `ON_HOLD` |
+| `hold_shortages` | `jsonb` | NULL | — | Array of `{productId, sku, requested, availableTotal, reason}` from the failure event (`reason`: `INSUFFICIENT_STOCK`, `NOT_IN_SINGLE_WAREHOUSE`, `PRODUCT_INACTIVE`; totals across all warehouses, no warehouse data, seller-safe; phase-4 decision TL-32). Set only while `ON_HOLD` |
 | `held_at` | `timestamptz` | NULL | — | When the order went on hold (`failedAt` of the event); set only while `ON_HOLD` |
 | `ready_for_picking_at` | `timestamptz` | NULL | — | Reservation confirmed (`reservedAt`) or return order created |
 | `picking_task_id` | `uuid` | NULL | — | warehouse-service task ID from `TaskStarted` (traceability) |
@@ -218,7 +219,9 @@ The aggregate root. One order = one warehouse, one parcel, one carrier + trackin
 | `shipped_at` | `timestamptz` | NULL | — | Shipped |
 | `shipped_by` | `uuid` | NULL | — | User who marked the order shipped |
 | `cancelled_from_status` | `varchar(30)` | NULL | — | Status before cancellation (`previousStatus` in the event) |
-| `cancellation_reason` | `varchar(1000)` | NULL | — | Free-text reason given by the canceller: optional for sellers, required for Manager/Admin cancellations (API rule, phase 4 PO-4); ADR-0018 limit; must not contain recipient data, UI hint |
+| `cancellation_reason` | `varchar(1000)` | NULL | — | Seller's optional free-text reason on a seller cancellation (event `reason`); ADR-0018 limit |
+| `cancellation_reason_code` | `varchar(30)` | NULL | — | Manager/Admin cancellation reason code, seller-visible (event `reasonCode`): `ITEM_NOT_FOUND`, `ITEM_DAMAGED`, `SELLER_REQUEST`, `ADDRESS_ISSUE`, `OTHER` (fulfillment's own list, TL-36; CHECK `ck_fo_cancellation_reason_code`); required for ops cancellations (API rule; phase 4 PO-4, TL-33) |
+| `cancellation_note` | `varchar(1000)` | NULL | — | Optional staff-only note on an ops cancellation; never in seller views or events (TL-33) |
 | `cancelled_at` | `timestamptz` | NULL | — | Cancelled |
 | `cancelled_by` | `uuid` | NULL | — | User who cancelled |
 | `cancelled_by_role` | `varchar(30)` | NULL | — | `SELLER`, `WAREHOUSE_MANAGER`, `ADMIN` (lets the seller view show "cancelled by warehouse" without a staff ID; ADR-0015 seller rule) |
@@ -246,12 +249,14 @@ The aggregate root. One order = one warehouse, one parcel, one carrier + trackin
 | `ck_fo_attempts` | `reservation_attempts >= 1` | |
 | `ck_fo_picked` | `status NOT IN ('PICKED','PACKED','SHIPPED') OR (picked_at IS NOT NULL AND picked_by IS NOT NULL)` | |
 | `ck_fo_packed` | `status NOT IN ('PACKED','SHIPPED') OR (packed_at IS NOT NULL AND packed_by IS NOT NULL AND parcel_weight_grams IS NOT NULL AND parcel_length_mm IS NOT NULL AND parcel_width_mm IS NOT NULL AND parcel_height_mm IS NOT NULL)` | |
-| `ck_fo_parcel_positive` | each `parcel_*` column `IS NULL OR > 0` | |
+| `ck_fo_parcel_limits` | `parcel_weight_grams IS NULL OR parcel_weight_grams BETWEEN 1 AND 1000000`; each `parcel_*_mm` column `IS NULL OR BETWEEN 1 AND 3000` | Phase-4 decision TL-12: weight ≤ 1 000 kg, each dimension ≤ 300 cm |
 | `ck_fo_shipped` | `status <> 'SHIPPED' OR (carrier IS NOT NULL AND tracking_number IS NOT NULL AND shipped_at IS NOT NULL AND shipped_by IS NOT NULL)` | `TRACKING_NUMBER_REQUIRED` is validated in the API; this is the safety net |
 | `ck_fo_tracking_not_blank` | `tracking_number IS NULL OR length(btrim(tracking_number)) > 0`; same for `carrier` | |
 | `ck_fo_cancelled` | `(status = 'CANCELLED') = (cancelled_at IS NOT NULL AND cancelled_by IS NOT NULL AND cancelled_by_role IS NOT NULL AND cancelled_from_status IS NOT NULL)` | |
 | `ck_fo_cancelled_from` | `cancelled_from_status IS NULL OR cancelled_from_status IN ('AWAITING_RESERVATION','ON_HOLD','READY_FOR_PICKING','PICKING')` | Nothing can be cancelled once picked |
 | `ck_fo_cancelled_by_role` | `cancelled_by_role IS NULL OR cancelled_by_role IN ('SELLER','WAREHOUSE_MANAGER','ADMIN')` | |
+| `ck_fo_cancellation_reason_code` | `cancellation_reason_code IS NULL OR cancellation_reason_code IN ('ITEM_NOT_FOUND','ITEM_DAMAGED','SELLER_REQUEST','ADDRESS_ISSUE','OTHER')` | Phase-4 decision TL-36 (fulfillment's own list; inbound uses `NOT_ARRIVED`, `SELLER_REQUEST`, `DAMAGED_IN_TRANSIT`, `OTHER`) |
+| `ck_fo_cancellation_note_staff` | `cancellation_note IS NULL OR cancellation_reason_code IS NOT NULL` | The staff note exists only on ops cancellations (TL-33) |
 | `ck_fo_return_never_cancelled` | `order_type = 'STANDARD' OR status <> 'CANCELLED'` | Return-to-seller orders can never be cancelled, by anyone (product owner decision); the API answers `409 CANCELLATION_NOT_ALLOWED`, this is the safety net |
 | `ck_fo_order_number_format` | `(order_type = 'STANDARD' AND order_number ~ '^FO-[0-9]{8}$') OR (order_type = 'RETURN_TO_SELLER' AND order_number ~ '^RS-[0-9]{8}$')` | Prefix registry of ADR-0018 decision 5 |
 
@@ -295,7 +300,7 @@ Immutable after creation (orders have no edit endpoint in v1).
 | `tracking_mode` | `varchar(20)` | NOT NULL | — | `QUANTITY`, `SERIALIZED` snapshot |
 | `quantity` | `integer` | NOT NULL | — | Ordered quantity |
 
-Constraints: PK (`id`); FK `order_id`; `uq_line_order_product` UNIQUE (`order_id`, `product_id`) (one line per product, so allocations map to lines unambiguously; duplicate products in a request are rejected with `422 DUPLICATE_PRODUCT_LINE`, product owner decision); `uq_line_order_line_no` UNIQUE (`order_id`, `line_no`); `ck_line_quantity` `quantity > 0`; `ck_line_tracking_mode` `tracking_mode IN ('QUANTITY','SERIALIZED')`; `ck_line_no` `line_no >= 1`.
+Constraints: PK (`id`); FK `order_id`; `uq_line_order_product` UNIQUE (`order_id`, `product_id`) (one line per product, so allocations map to lines unambiguously; duplicate products in a request are rejected with `422 DUPLICATE_PRODUCT_LINE`, product owner decision); `uq_line_order_line_no` UNIQUE (`order_id`, `line_no`); `ck_line_quantity` `quantity BETWEEN 1 AND 100000` (phase-4 decision TL-12; max 100 lines per order is checked in the API); `ck_line_tracking_mode` `tracking_mode IN ('QUANTITY','SERIALIZED')`; `ck_line_no` `line_no >= 1`.
 
 ### 3.4 `pick_allocation`
 
@@ -315,7 +320,7 @@ The pick list: one row per (product, location) as allocated by inventory. Standa
 
 Constraints: PK (`id`); FK `order_id`; FK `line_id`; `uq_allocation_order_product_location` UNIQUE (`order_id`, `product_id`, `location_id`); `ck_allocation_quantity` `quantity > 0`.
 
-Application invariants (validated when the reservation/lot event is applied; a violation is a contract error, sent to the DLT): the sum of allocation quantities per line equals the line quantity; for SERIALIZED lines the number of units per allocation equals its quantity; for QUANTITY lines there are no units.
+Application invariants (validated when the reservation/lot event is applied; a violation is a contract error, sent to the DLT without retries and logged at `ERROR`, phase-4 decision TL-9): the sum of allocation quantities per line equals the line quantity; for SERIALIZED lines the number of units per allocation equals its quantity; for QUANTITY lines there are no units.
 
 **Pick confirmation:** because v1 requires an exact match (exact quantities per allocation and exactly the allocated barcodes, no substitution, no partial picks), a successful confirmation is by definition identical to the pick list. It is therefore stored as `picked_at` / `picked_by` on the order, without per-allocation columns. A mismatching request is rejected with `PICK_MISMATCH` and leaves no data. If partial picks or substitution are introduced later, add `picked_quantity` here and `picked` on the unit.
 
@@ -499,7 +504,7 @@ stateDiagram-v2
 | `READY_FOR_PICKING`, `PICKING` | `PICKED` | `POST /ops/.../pick` | Worker/Manager in scope; exact match else `PICK_MISMATCH` | `picked_at`, `picked_by` |
 | `PICKED` | `PACKED` | `POST /ops/.../pack` | Worker/Manager in scope | parcel columns, `parcel_attachment`, `packed_*` |
 | `PACKED` | `SHIPPED` | `POST /ops/.../ship` | Worker/Manager in scope; `TRACKING_NUMBER_REQUIRED` | `carrier`, `tracking_number`, `shipped_*` |
-| `SHIPPED` | `SHIPPED` (no status change) | `POST /ops/.../correct-tracking` | Manager in scope or Admin; `version` required (phase 4 PO-3, UC-FULFILLMENT-014) | `carrier`, `tracking_number` |
+| `SHIPPED` | `SHIPPED` (no status change) | `POST /ops/.../correct-tracking` | Manager in scope or Admin; `version` required; `order_type = 'STANDARD'` only (phase 4 PO-3, TL-29, UC-FULFILLMENT-014) | `carrier`, `tracking_number` |
 | see diagram | `CANCELLED` | `POST .../cancel` (seller view or ops view) | `STANDARD` only (`RETURN_TO_SELLER`: always `409 CANCELLATION_NOT_ALLOWED`); seller before `PICKING`, manager (in scope) / admin before `PICKED`; else `CANCELLATION_NOT_ALLOWED` | `cancelled_*` |
 
 Event handling of late or repeated messages (all after the inbox check):

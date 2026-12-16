@@ -53,6 +53,7 @@ sequenceDiagram
 
 - **E1 — Scheduler and cancel run at the same time:** the row lock (and `version`) serialises them; the reminder is either sent or cancelled, never both.
 - **E2 — Database error in the scheduler:** the transaction rolls back; the reminder stays `PENDING` and is retried next run.
+- **E3 — Consumed event with `lotId`, `sellerId` or `createdAt` missing, or unparseable:** non-retryable, straight to the DLT `inventory.quarantine-lot.events.dlt`, logged at `ERROR` (TL-9).
 
 ## Business rules
 
@@ -66,7 +67,7 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| `lotId`, `sellerId`, `createdAt` | Present | Retry, then DLT |
+| `lotId`, `sellerId`, `createdAt` | Present | No retry; DLT + `ERROR` log (TL-9) |
 
 ## Data created or changed
 

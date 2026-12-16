@@ -20,7 +20,7 @@ Consumption of `fulfillment.FulfillmentOrderCancelled.v1`.
 ## Main flow
 
 1. Inbox insert (duplicate → skip).
-2. Load the reservation of the order. If none exists or it is not `ACTIVE`, log and stop (no-op).
+2. Load the reservation of the order. If none exists (the order was never reserved, A1) or it is already `RELEASED` (late duplicate, A3), log at `INFO` and stop (no-op, documented late case per TL-9). If it is `CONSUMED`, see E1.
 3. Lock the product stock rows (ascending product ID), stock items and units of the allocations.
 4. For each allocation: `stock_item.reserved −= quantity`, product total `reserved −= quantity`; SERIALIZED units `RESERVED → AVAILABLE` (reservation reference cleared), history (`RELEASED`); ledger movement `RELEASE`.
 5. Reservation `status = RELEASED`, `releasedAt`, `releaseReason = ORDER_CANCELLED`.
@@ -45,12 +45,13 @@ sequenceDiagram
 ## Alternative flows
 
 - **A1 — Order cancelled while `ON_HOLD` (never reserved):** no reservation exists → no-op.
-- **A2 — Allocated location deactivated meanwhile:** the release still restores the counters at that location (stock there is simply not reservable again until reactivated).
+- **A2 — Allocated location deactivated meanwhile:** the release still restores the counters at that location (stock there is simply not reservable again until reactivated; it can be moved out with UC-INVENTORY-021).
+- **A3 — Reservation already `RELEASED`** (redelivery after the inbox row was purged): documented late/superseded case; acknowledged and ignored, not dead-lettered (TL-9).
 
 ## Error flows
 
-- **E1 — Reservation already `CONSUMED` (picked):** anomaly; logged, no-op (fulfillment forbids cancelling after picking).
-- **E2 — Lock wait/deadlock:** retried.
+- **E1 — Reservation already `CONSUMED` (picked):** impossible state (fulfillment forbids cancelling after picking, and both events share the order key, so they arrive in order): non-retryable, straight to the DLT `fulfillment.fulfillment-order.events.dlt`, logged at `ERROR`, nothing changed (TL-9; same rule as the inventory data model, section 6).
+- **E2 — Lock wait/deadlock:** transient; retried 3 times, then DLT.
 
 ## Business rules
 
@@ -62,7 +63,7 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| Reservation status | `ACTIVE` | Otherwise no-op |
+| Reservation status | `ACTIVE` | None or `RELEASED`: no-op; `CONSUMED`: no retry, DLT + `ERROR` log (TL-9) |
 
 ## Data created or changed
 
@@ -91,5 +92,6 @@ sequenceDiagram
 - [ ] Cancelling an order with an active reservation of 5 units returns `reserved −5`, `available +5` on stock items and product total; the reservation is `RELEASED`.
 - [ ] SERIALIZED units of the reservation return to `AVAILABLE`.
 - [ ] A cancellation for an order without reservation writes nothing but the inbox row.
-- [ ] Duplicate delivery releases only once.
+- [ ] Duplicate delivery releases only once; a redelivered cancel for a `RELEASED` reservation writes nothing but the inbox row.
+- [ ] A cancel for a `CONSUMED` reservation goes to the DLT on the first attempt (no retries), is logged at `ERROR`, and changes no counters.
 - [ ] A product in state `LOW` that is back at its threshold produces `LowStockResolved`.

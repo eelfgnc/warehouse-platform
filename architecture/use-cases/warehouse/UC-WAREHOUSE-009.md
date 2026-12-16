@@ -71,8 +71,8 @@ sequenceDiagram
 ## Business rules
 
 - **BR-1:** An inactive location accepts no new put away, quarantine placement or reservation; inbound-service and inventory-service enforce this from their location read models.
-- **BR-2:** A location that holds any stock cannot be deactivated (PO-5). warehouse-service has no stock data and asks inventory-service synchronously; the stock must be moved or adjusted first.
-- **BR-2a:** The check and the deactivation are not atomic across services; a placement racing with the deactivation is accepted (best effort). inventory-service rejects new placements once it has consumed `LocationDeactivated`.
+- **BR-2:** A location that holds any stock cannot be deactivated (PO-5). warehouse-service has no stock data and asks inventory-service synchronously. To empty a location, staff move its sellable stock to another active `STORAGE` location of the same warehouse (UC-INVENTORY-021, PO-9; not seller-visible). Reserved stock leaves the location when the order is picked or cancelled, and quarantine lots leave it by disposal or return (TL-34).
+- **BR-2a:** The check and the deactivation are not atomic across services; a placement racing with the deactivation is accepted (best effort). inbound-service rejects new put aways once its location read model has the location inactive (UC-INBOUND-010 BR-2); inventory-service no longer reserves from it and rejects it as a target of adjustments and moves. A put away that raced with the deactivation still lands (inventory applies `InboundPutAwayRecorded` as a fact); that stock is moved out with UC-INVENTORY-021 (an inactive location is allowed as the source of a move), or the location is reactivated.
 - **BR-3:** A location can be reactivated only while its warehouse is active.
 
 ## Validations
@@ -104,7 +104,7 @@ sequenceDiagram
 
 ## Open decisions
 
-- Resolved: see phase-4-decisions.md PO-5 (deactivation blocked while the location holds stock), TL-6 (optional `version`).
+- Resolved: see phase-4-decisions.md PO-5 (deactivation blocked while the location holds stock), TL-6 (optional `version`), PO-9 and TL-34 (stock moves are the way to empty a location).
 
 ## Acceptance criteria
 
@@ -114,5 +114,6 @@ sequenceDiagram
 - [ ] Reactivating publishes `LocationUpdated` with `active = true`.
 - [ ] Reactivating a location of an inactive warehouse returns `422 WAREHOUSE_INACTIVE`.
 - [ ] A Manager of another warehouse gets `404`; a Worker gets `403`.
+- [ ] After the stock of an occupied location has been moved away (UC-INVENTORY-021) and inventory-service reports `occupied = false`, deactivation returns `200`.
 - [ ] Error flows return the specified HTTP status and error code.
 - [ ] Unauthorized roles get 403; missing/invalid credentials get 401.

@@ -7,7 +7,7 @@ Describes the physical warehouses (warehouses and locations) and their staff (ac
 | Base package | `com.wfp.warehouse` |
 | Host port (IDE) | 8084 |
 | Database / roles | `warehouse`; roles `warehouse_owner` (migrations) and `warehouse_app` (runtime) (ADR-0018) |
-| Keycloak client | `warehouse-service` (confidential, client credentials). It may create/update/enable/disable users, log out sessions, set `warehouse_ids` and the marker attribute, and map **only** `WAREHOUSE_WORKER` / `WAREHOUSE_MANAGER` (ADR-0017 B1) |
+| Keycloak clients | `warehouse-service` (confidential, client credentials, realm role `SERVICE`) for service-to-service calls; `warehouse-provisioning` (confidential, client credentials) for Keycloak user provisioning. The provisioning client may create/update/enable/disable users, log out sessions, set `warehouse_ids` and the marker attribute, and map **only** `WAREHOUSE_WORKER` / `WAREHOUSE_MANAGER` (ADR-0017 B1) |
 | Public path prefixes | `/api/v1/warehouses`, `/api/v1/locations`, `/api/v1/staff-members`, `/api/v1/tasks` |
 
 Roles: Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANAGER`, Admin = `ADMIN`. **Sellers have no access** to any endpoint of this service (`403`). For its own authorization and assignment decisions this service uses its **own membership data** (always current, ADR-0017 A5); other services use the `warehouse_ids` claim.

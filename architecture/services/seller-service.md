@@ -7,7 +7,7 @@ Onboards sellers (application, admin approval or rejection, reapplication) and k
 | Base package | `com.wfp.seller` |
 | Host port (IDE) | 8081 |
 | Database / roles | `seller`; roles `seller_owner` (migrations) and `seller_app` (runtime) (ADR-0007, ADR-0018) |
-| Keycloak client | `seller-service` (confidential, client credentials). It may only map the realm role `SELLER` and set the attribute `seller_id` (ADR-0017 B1) |
+| Keycloak clients | `seller-service` (confidential, client credentials, realm role `SERVICE`) for service-to-service calls; `seller-provisioning` (confidential, client credentials) for Keycloak user provisioning. The provisioning client may only map the realm role `SELLER` and set the attribute `seller_id` (ADR-0017 B1) |
 | Public path prefixes | `/api/v1/seller-applications`, `/api/v1/sellers` |
 
 Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANAGER`, Admin = `ADMIN`. "Applicant" = authenticated user with **no role** (self-registered in Keycloak, ADR-0008 / README B4).

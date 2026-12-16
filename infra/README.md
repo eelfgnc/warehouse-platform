@@ -18,8 +18,11 @@ docker compose -f infra/docker-compose.yml down -v                 # stop and wi
 Kafka data lives in the `kafka-data` volume (`KAFKA_LOG_DIRS`, fixed `CLUSTER_ID`) and survives `down`/`up`.
 Init scripts (PostgreSQL databases/roles) and the Keycloak realm import run **only on first
 start of an empty volume**. After changing them, run `down -v` and start again.
-Per-service, `gateway`, `apps` and `observability` profiles are added by the issues that create
+Per-service, `apps` and `observability` profiles are added by the issues that create
 those components; services run outside Docker against the ports below.
+Profile `gateway` (added by the gateway issue): `docker compose -f infra/docker-compose.yml --profile gateway up -d --build`
+builds `gateway/` and serves it on `GATEWAY_HOST_PORT` (8080, limit 384 MB). Its `*_SERVICE_URL` variables default to
+`http://host.docker.internal:808x`, i.e. services started from the IDE; override them in `.env` for containerized services.
 
 ## Containers, ports and memory (`mem_limit`, ADR-0014)
 

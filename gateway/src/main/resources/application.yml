@@ -1,0 +1,98 @@
+# All environment-specific values come from environment variables (ADR-0014);
+# the defaults are for running from the IDE against locally started services.
+spring:
+  application:
+    name: gateway
+  threads:
+    virtual:
+      enabled: true
+  jackson:
+    default-property-inclusion: non_null
+  http:
+    clients:
+      # Timeouts towards the backend services (the proxy's HTTP client). A hung service gives 503, not a hung browser.
+      connect-timeout: ${GATEWAY_BACKEND_CONNECT_TIMEOUT:2s}
+      read-timeout: ${GATEWAY_BACKEND_READ_TIMEOUT:30s}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Resolved lazily on the first token, so the gateway starts without Keycloak.
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/warehouse}
+          audiences: ${GATEWAY_TOKEN_AUDIENCE:gateway}
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          # Static routes, no service discovery (ADR-0009). Path prefixes: architecture/services/README.md.
+          # /internal/v1/** is never routed. Service URLs are environment variables (compose DNS or localhost).
+          routes:
+            - id: seller-service
+              uri: ${SELLER_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/seller-applications/**,/api/v1/sellers/**
+            - id: catalog-service
+              uri: ${CATALOG_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/products/**
+            - id: inbound-service
+              uri: ${INBOUND_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/inbound-shipments/**,/api/v1/ops/inbound-shipments/**
+            - id: warehouse-service
+              uri: ${WAREHOUSE_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/v1/warehouses/**,/api/v1/locations/**,/api/v1/staff-members/**,/api/v1/tasks/**
+            - id: inventory-service
+              uri: ${INVENTORY_SERVICE_URL:http://localhost:8085}
+              predicates:
+                - Path=/api/v1/stock-summaries/**,/api/v1/inventory-units/**,/api/v1/quarantine-lots/**,/api/v1/low-stock-thresholds/**,/api/v1/stock-items/**,/api/v1/stock-adjustments/**,/api/v1/ops/inventory-units/**,/api/v1/ops/quarantine-lots/**
+            - id: fulfillment-service
+              uri: ${FULFILLMENT_SERVICE_URL:http://localhost:8086}
+              predicates:
+                - Path=/api/v1/fulfillment-orders/**,/api/v1/ops/fulfillment-orders/**
+            - id: attachment-service
+              uri: ${ATTACHMENT_SERVICE_URL:http://localhost:8087}
+              predicates:
+                - Path=/api/v1/attachments/**
+            - id: activity-service
+              uri: ${ACTIVITY_SERVICE_URL:http://localhost:8088}
+              predicates:
+                - Path=/api/v1/audit-entries/**,/api/v1/ops/audit-entries/**,/api/v1/notifications/**
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+management:
+  server:
+    # Actuator is not on the public edge port (ADR-0012); this port is not published by compose.
+    port: ${MANAGEMENT_SERVER_PORT:9080}
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.0}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+gateway:
+  cors:
+    # Local frontend origin only (ADR-0009); the Vite dev server normally proxies /api, so this is a fallback.
+    allowed-origins: ${GATEWAY_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  # Slightly above 10 MiB: a 10 MiB file plus multipart overhead must pass (UC-ATTACHMENT-001 E1).
+  max-request-size: ${GATEWAY_MAX_REQUEST_SIZE:11MB}
+  rate-limit:
+    enabled: true
+    requests-per-minute: ${GATEWAY_RATE_LIMIT_PER_MINUTE:600}

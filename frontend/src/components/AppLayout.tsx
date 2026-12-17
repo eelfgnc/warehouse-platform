@@ -1,7 +1,8 @@
 import { AppShell, Burger, Button, Group, NavLink, Text, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { NavLink as RouterLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink as RouterLink, Outlet } from 'react-router-dom';
 import { useAuth } from 'react-oidc-context';
+import { useTouchMode } from '../auth/areaPath';
 import { areasFor } from '../auth/roles';
 import { useCurrentUser } from '../auth/useCurrentUser';
 import classes from './AppLayout.module.css';
@@ -11,8 +12,7 @@ export function AppLayout() {
   const [opened, { toggle }] = useDisclosure();
   const auth = useAuth();
   const user = useCurrentUser();
-  // Warehouse screens are tablet-first: larger controls, at least 44 px (ADR-0016).
-  const touch = useLocation().pathname.startsWith('/warehouse');
+  const touch = useTouchMode();
   const areas = user ? areasFor(user.roles) : [];
 
   return (

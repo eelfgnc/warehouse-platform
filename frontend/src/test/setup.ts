@@ -25,3 +25,6 @@ class ResizeObserverStub {
   disconnect() {}
 }
 globalThis.ResizeObserver ??= ResizeObserverStub;
+
+// mantine-datatable scrolls its viewport back to the top when the page changes.
+Element.prototype.scrollTo ??= () => {};

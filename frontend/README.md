@@ -40,7 +40,8 @@ npm run dev                  # http://localhost:5173
 
 - `src/auth`: OIDC config, route guards (`RequireAuth`, `RequireRole`), roles and landing-area mapping.
 - `src/api`: API client layer (`openapi-fetch` + bearer middleware); generated types live in `src/api/generated`.
-- `src/components`: app shell, loading / empty / error state components.
+- `src/components`: app shell, loading / empty / error state components, shared `DataTable`.
+- `src/lists`: URL-synced list state and date-range filter.
 - `src/pages`: area placeholders (`/seller`, `/warehouse`, `/warehouse/manager`, `/admin`), access denied.
 
 ## Roles and areas
@@ -48,3 +49,72 @@ npm run dev                  # http://localhost:5173
 Roles come from the flat `roles` claim of the access token. Landing area precedence: `ADMIN` > `WAREHOUSE_MANAGER` >
 `WAREHOUSE_WORKER` > `SELLER`. A user without a known role sees "Access denied". The UI only hides; the backend enforces.
 Tokens are kept in memory only (a page reload signs in again silently through the Keycloak session and returns to the requested page; a failed silent renew triggers a new sign-in). PKCE state lives in `sessionStorage`.
+
+## Lists, tables and errors (shared building blocks)
+
+Every list screen uses the same pieces (ADR-0016, `architecture/api-conventions.md` sections 5 and 6):
+
+- `components/DataTable`: the only table wrapper (on `mantine-datatable`). It shows the shared loading, error and empty states (`emptyAction` for a call to action), keeps the loaded rows and shows the error above them when a refetch fails, maps the 1-based pager and sort status of the library to the API's 0-based `page`, `size` and `sort=field,dir`, and optionally supports row selection (`selection`) and clickable rows (`onRowClick`). Rows are keyed by `id`; pass `idAccessor` when the key has another name (e.g. `productId`). A sortable column sorts by its `accessor`, or by `sortKey` when the API field differs. In `/warehouse/...` the selection checkboxes, pager buttons and page-size selector are 44 px.
+- `lists/useListState`: page, size, sort and filters kept in the URL (`?page=2&size=50&sort=sku,asc&status=NEW&status=DONE`; the URL page is 1-based). Filters are declared with `singleFilter`, `multiFilter` (optionally with the allowed values, so unknown values in the URL are dropped) and `dateFilter`; `query` is typed from them and goes straight into the API client. `tableProps` (`state` + `onStateChange`) is spread onto `DataTable` and writes page, size and sort in one navigation; `setFilters` changes several filters in one navigation and resets to the first page. Default sort follows TL-13 (`createdAt desc` unless the list has a natural order). Define the options as a module constant.
+- Date filters: filters on **instants** (`createdFrom` / `createdTo`, inclusive from, exclusive to) use `dateFilter('start')` and `dateFilter('end-exclusive')`: the picked calendar day is sent as the start of that day, and for the end as the start of the next day, in the user's time zone (`toInstant`). Filters on **dates** (absence periods, overlap semantics applied by the server, TL-13) use `dateFilter()` and send `YYYY-MM-DD` as is. `lists/DateRangeFilter` is the pair of date inputs: typed text stays local and is reported on blur or Enter, only as a finished range whose end is not before its start (an inverted range shows an error and never reaches the URL or the API).
+- `api/problem`, `api/problemMessages`, `api/problemForm`: `unwrap()` turns an API-client result into data (a `204` returns `undefined`) or throws an `ApiError`; `errorMessage()` gives a friendly English message per problem `code` (fallback: by HTTP status), `errorCorrelationId()` the id for bug reports (from the problem body, else the `X-Correlation-Id` header). `applyProblemToForm(form, error, knownFields)` takes any thrown value: it sets `errors[]` entries for known fields on the `@mantine/form` form (`knownFields` are form paths, `*` stands for an array index, e.g. `lines.*.quantity`, or a predicate) and returns the messages to show as a form-level alert (unknown fields, a problem without `errors[]` such as `409 DUPLICATE_SKU`, network failures).
+- `auth/areaPath`: `isWarehousePath()` / `useTouchMode()` decide the touch-friendly sizes (`/warehouse` or `/warehouse/...`, not `/warehouse-foo`).
+- `src/styles.ts`: all library CSS is imported as layers (`*.layer.css`); import further library styles the same way.
+
+The sample below is what `src/lists/DataTableList.test.tsx` runs (page, page size, sort and date range really change):
+
+```tsx
+import { useQuery } from '@tanstack/react-query';
+import { unwrap } from '../api/problem';
+import { DataTable } from '../components/DataTable';
+import { DateRangeFilter } from '../lists/DateRangeFilter';
+import { dateFilter, multiFilter, useListState } from '../lists/useListState';
+
+const LIST_OPTIONS = {
+  defaultSort: { field: 'createdAt', direction: 'desc' },
+  allowedSortFields: ['createdAt', 'sku'],
+  filters: {
+    status: multiFilter(['NEW', 'DONE'] as const),
+    createdFrom: dateFilter('start'),
+    createdTo: dateFilter('end-exclusive'),
+  },
+} as const;
+
+function ProductList() {
+  const list = useListState(LIST_OPTIONS);
+  const products = useQuery({
+    queryKey: ['products', list.query],
+    queryFn: async () =>
+      unwrap(await catalogApi.GET('/products', { params: { query: list.query } })),
+    placeholderData: (previous) => previous,
+  });
+  return (
+    <>
+      <DateRangeFilter
+        value={{ from: list.filters.createdFrom, to: list.filters.createdTo }}
+        onChange={(range) => list.setFilters({ createdFrom: range.from, createdTo: range.to })}
+      />
+      <DataTable
+        label="Products"
+        columns={[{ accessor: 'sku', title: 'SKU', sortable: true }]}
+        data={products.data}
+        isLoading={products.isLoading}
+        isFetching={products.isFetching}
+        error={products.error}
+        onRetry={() => void products.refetch()}
+        {...list.tableProps}
+      />
+    </>
+  );
+}
+```
+
+Form submit: any failure goes through `applyProblemToForm`; show the returned messages as a form-level alert.
+
+```tsx
+try {
+  unwrap(await catalogApi.POST('/products', { body: form.getValues() }));
+} catch (e) {
+  setFormErrors(applyProblemToForm(form, e, ['sku', 'name', 'lines.*.quantity']));
+}
+```

@@ -1,6 +1,7 @@
 package com.wfp.catalog.common.config;
 
 import com.wfp.catalog.common.util.Timestamps;
+import java.math.BigDecimal;
 import java.time.Instant;
 import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -33,6 +34,9 @@ public class JacksonConfig {
                     CoercionInputShape.Integer, CoercionInputShape.Float, CoercionInputShape.Boolean}) {
                 builder.withCoercionConfig(LogicalType.Textual, cfg -> cfg.setCoercion(shape, CoercionAction.Fail));
             }
+            // api-conventions section 8: money amounts are decimal strings ("12.50"); only BigDecimal accepts them
+            builder.withCoercionConfig(BigDecimal.class,
+                    cfg -> cfg.setCoercion(CoercionInputShape.String, CoercionAction.TryConvert));
             SimpleModule instants = new SimpleModule("wfp-instants");
             instants.addSerializer(Instant.class, new ValueSerializer<Instant>() {
                 @Override

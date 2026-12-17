@@ -66,6 +66,17 @@ Realm `warehouse` is imported from `keycloak/warehouse-realm.json` (issuer
 - Sample users (**dev-only passwords**): `seller@example.test` / `seller-dev-only` (role `SELLER`, `seller_id` `00000000-0000-7000-8000-000000000001`),
   `admin@example.test` / `admin-dev-only` (role `ADMIN`), `manager@example.test` / `manager-dev-only` (`WAREHOUSE_MANAGER`)
   and `worker@example.test` / `worker-dev-only` (`WAREHOUSE_WORKER`).
+- **Fixed sample user IDs** (dev-only; the token `sub`, so dev seeds can link their records to the users) and staff record IDs:
+
+  | User | Keycloak user ID (`sub`) | `staff_record_id` | Used by |
+  |---|---|---|---|
+  | `seller@example.test` | `00000000-0000-7000-8000-000000000201` | none | seller-service dev seed (sample seller profile) |
+  | `admin@example.test` | `00000000-0000-7000-8000-000000000202` | none | none |
+  | `manager@example.test` | `00000000-0000-7000-8000-000000000203` | `00000000-0000-7000-8000-000000000301` | warehouse-service dev seed (#66, staff membership) |
+  | `worker@example.test` | `00000000-0000-7000-8000-000000000204` | `00000000-0000-7000-8000-000000000302` | warehouse-service dev seed (#66, staff membership) |
+
+  `staff_record_id` is the ADR-0017 B.3 marker: admin-only in the user profile, not in tokens and not user-editable;
+  the warehouse dev seed must create its staff records with exactly these IDs.
 - **Default dev warehouse ID** `00000000-0000-7000-8000-000000000101`: the manager and the worker carry it as
   `warehouse_ids`. warehouse-service's dev seed must create its default warehouse with exactly this ID.
 - The `roles` claim of users created later through the Admin API also contains Keycloak's default roles

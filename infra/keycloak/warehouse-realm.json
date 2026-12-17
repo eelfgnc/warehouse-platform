@@ -458,6 +458,7 @@
   ],
   "users": [
     {
+      "id": "00000000-0000-7000-8000-000000000201",
       "username": "seller@example.test",
       "email": "seller@example.test",
       "emailVerified": true,
@@ -481,6 +482,7 @@
       ]
     },
     {
+      "id": "00000000-0000-7000-8000-000000000202",
       "username": "admin@example.test",
       "email": "admin@example.test",
       "emailVerified": true,
@@ -499,6 +501,7 @@
       ]
     },
     {
+      "id": "00000000-0000-7000-8000-000000000203",
       "username": "manager@example.test",
       "email": "manager@example.test",
       "emailVerified": true,
@@ -508,6 +511,9 @@
       "attributes": {
         "warehouse_ids": [
           "00000000-0000-7000-8000-000000000101"
+        ],
+        "staff_record_id": [
+          "00000000-0000-7000-8000-000000000301"
         ]
       },
       "credentials": [
@@ -522,6 +528,7 @@
       ]
     },
     {
+      "id": "00000000-0000-7000-8000-000000000204",
       "username": "worker@example.test",
       "email": "worker@example.test",
       "emailVerified": true,
@@ -531,6 +538,9 @@
       "attributes": {
         "warehouse_ids": [
           "00000000-0000-7000-8000-000000000101"
+        ],
+        "staff_record_id": [
+          "00000000-0000-7000-8000-000000000302"
         ]
       },
       "credentials": [

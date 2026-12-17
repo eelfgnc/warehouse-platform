@@ -153,7 +153,8 @@ class OutboxIntegrationTest extends IntegrationTestBase {
             var futures = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
             for (int i = 0; i < 18; i++) {
                 var instance = instances.get(i % 3);
-                futures.add(pool.submit(instance::publishPending));
+                // instances created with new are not proxied: run each call in a transaction, as the scheduler does
+                futures.add(pool.submit(() -> tx.execute(status -> instance.publishPending())));
             }
             for (var f : futures) {
                 f.get();

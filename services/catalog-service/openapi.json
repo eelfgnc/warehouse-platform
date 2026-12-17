@@ -8,8 +8,444 @@
     "url" : "http://localhost",
     "description" : "Generated server url"
   } ],
-  "paths" : { },
+  "paths" : {
+    "/api/v1/products" : {
+      "get" : {
+        "tags" : [ "products" ],
+        "summary" : "List products",
+        "description" : "A seller sees own products only (a sellerId parameter is ignored); staff see all and may filter by sellerId.",
+        "operationId" : "listProducts",
+        "parameters" : [ {
+          "name" : "q",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "sku",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "active",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "trackingMode",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "QUANTITY", "SERIALIZED" ]
+            }
+          }
+        }, {
+          "name" : "sellerId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 21474836,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "description" : "sku, name, createdAt or updatedAt with asc or desc; repeatable. Default createdAt,desc.",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "400" : {
+            "description" : "Invalid query parameter (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "ACCESS_DENIED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "products" ],
+        "summary" : "Create a product (seller)",
+        "operationId" : "createProduct",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateProductRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "DUPLICATE_SKU, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/products/{productId}" : {
+      "get" : {
+        "tags" : [ "products" ],
+        "summary" : "Get a product",
+        "operationId" : "getProduct",
+        "parameters" : [ {
+          "name" : "productId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The product",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "productId is not a UUID (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "ACCESS_DENIED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not found, or another seller's product (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "components" : {
+    "schemas" : {
+      "CreateProductRequest" : {
+        "type" : "object",
+        "properties" : {
+          "sku" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "description" : {
+            "type" : "string",
+            "maxLength" : 4000,
+            "minLength" : 0
+          },
+          "weightGrams" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          },
+          "lengthMm" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          },
+          "widthMm" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          },
+          "heightMm" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          },
+          "trackingMode" : {
+            "type" : "string",
+            "enum" : [ "QUANTITY", "SERIALIZED" ]
+          },
+          "barcode" : {
+            "type" : "string"
+          },
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Optional; must equal the seller of the token, otherwise 422 (api-conventions section 10)."
+          }
+        },
+        "required" : [ "heightMm", "lengthMm", "name", "sku", "trackingMode", "weightGrams", "widthMm" ]
+      },
+      "ProductResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "weightGrams" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lengthMm" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "widthMm" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "heightMm" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "trackingMode" : {
+            "type" : "string",
+            "enum" : [ "QUANTITY", "SERIALIZED" ]
+          },
+          "trackingModeLocked" : {
+            "type" : "boolean"
+          },
+          "barcode" : {
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "active", "createdAt", "heightMm", "id", "lengthMm", "name", "sellerId", "sku", "trackingMode", "trackingModeLocked", "updatedAt", "version", "weightGrams", "widthMm" ]
+      },
+      "FieldViolation" : {
+        "type" : "object",
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "field", "message" ]
+      },
+      "ProblemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "example" : "urn:wfp:problem:duplicate-sku"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string",
+            "example" : "DUPLICATE_SKU"
+          },
+          "correlationId" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldViolation"
+            }
+          }
+        },
+        "required" : [ "code", "correlationId", "status", "title", "type" ]
+      }
+    },
     "securitySchemes" : {
       "bearer-jwt" : {
         "type" : "http",

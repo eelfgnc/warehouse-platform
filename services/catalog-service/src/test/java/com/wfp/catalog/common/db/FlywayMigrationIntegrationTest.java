@@ -16,14 +16,26 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
     JdbcClient jdbc;
 
     @Test
-    void createsExactlyTheTechnicalTablesOfAdr0018() {
+    void createsTheTechnicalTablesOfAdr0018AndTheProductTable() {
         List<String> tables = jdbc.sql("""
                 SELECT table_name FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name
                 """).query(String.class).list();
 
         assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "outbox_event",
-                "processed_event");
+                "processed_event", "product");
+    }
+
+    @Test
+    void productHasTheSkuUniquenessIndexAndTheTrigramSearchIndex() {
+        List<String> indexes = jdbc.sql("SELECT indexname FROM pg_indexes WHERE tablename = 'product' ORDER BY indexname")
+                .query(String.class).list();
+        assertThat(indexes).contains("pk_product", "uq_product_seller_sku", "ix_product_seller_created",
+                "ix_product_created", "ix_product_sku", "ix_product_updated", "ix_product_search_trgm");
+        assertThat(jdbc.sql("SELECT count(*) FROM pg_extension WHERE extname = 'pg_trgm'").query(Long.class).single())
+                .isEqualTo(1);
+        assertThat(jdbc.sql("SELECT indexdef FROM pg_indexes WHERE indexname = 'uq_product_seller_sku'")
+                .query(String.class).single()).contains("UNIQUE").contains("lower((sku)::text)");
     }
 
     @Test

@@ -44,6 +44,6 @@ class OpenApiDriftTest extends IntegrationTestBase {
     @Test
     void testOnlyEndpointsAreNotPartOfTheContract() throws Exception {
         String generated = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
-        assertThat(json.readTree(generated).path("paths").propertyNames()).isEmpty();
+        assertThat(json.readTree(generated).path("paths").propertyNames()).allMatch(path -> path.startsWith("/api/"));
     }
 }

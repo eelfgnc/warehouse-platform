@@ -173,4 +173,45 @@ class ProblemDetailsIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.code").value("UNSUPPORTED_MEDIA_TYPE"));
     }
+
+    private org.springframework.test.web.servlet.ResultActions enumBody(String json) throws Exception {
+        return mvc.perform(asSeller(post("/test/enum")).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Test
+    void unknownEnumString_returns422WithBeanValidationStylePath() throws Exception {
+        for (String value : new String[] {"\"BOX\"", "\"a\"", "\"\"", "\"1\""}) {
+            enumBody("{\"items\":[{\"mode\":\"A\"},{\"mode\":" + value + "}]}")
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.errors[0].field").value("items[1].mode"))
+                    .andExpect(jsonPath("$.errors[0].message").value("must be one of A, B"));
+        }
+        enumBody("{\"items\":[{\"modes\":[\"A\",\"X\"]}]}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errors[0].field").value("items[0].modes[1]"));
+        enumBody("{\"items\":[{\"mode\":\"B\"}]}").andExpect(status().isOk());
+    }
+
+    @Test
+    void nonStringEnumValuesAndWrongTypes_stayMalformed400_numbersAreNeverOrdinals() throws Exception {
+        for (String bad : new String[] {
+                "{\"items\":[{\"mode\":1}]}", "{\"items\":[{\"mode\":0}]}", "{\"items\":[{\"mode\":true}]}",
+                "{\"items\":[{\"mode\":{}}]}", "{\"items\":[{\"mode\":[]}]}",
+                "{\"items\":[{\"count\":1.9}]}", "{\"items\":[{\"count\":\"5\"}]}",
+                "{\"items\":[{\"text\":12345}]}", "{\"items\":[{\"text\":true}]}", "{\"items\":[{\"text\":1.5}]}"}) {
+            enumBody(bad).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+        }
+        enumBody("{\"items\":[{\"count\":5,\"text\":\"x\"}]}").andExpect(status().isOk());
+    }
+
+    @Test
+    void booleanParametersAreStrict_primitiveAndWrapper() throws Exception {
+        for (String bad : new String[] {"yes", "1", "on", "TRUE", "%20true", "maybe"}) {
+            mvc.perform(asSeller(get(java.net.URI.create("/test/flag?flag=" + bad)))).andExpect(status().isBadRequest());
+            mvc.perform(asSeller(get(java.net.URI.create("/test/flag?flag=true&wrapper=" + bad)))).andExpect(status().isBadRequest());
+        }
+        mvc.perform(asSeller(get("/test/flag?flag=true&wrapper=false"))).andExpect(status().isOk());
+    }
 }

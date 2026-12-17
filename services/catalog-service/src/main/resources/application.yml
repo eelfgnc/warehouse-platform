@@ -11,6 +11,11 @@ spring:
     url: ${CATALOG_DB_URL:jdbc:postgresql://localhost:5432/catalog_db}
     username: ${CATALOG_DB_APP_USER:catalog_app}
     password: ${CATALOG_DB_APP_PASSWORD:}
+    hikari:
+      # Search text is a bound parameter. After 5 executions PostgreSQL may switch a prepared statement to a generic
+      # plan that cannot use the trigram index for an unknown LIKE pattern (about 5x slower). Always plan with the
+      # actual values.
+      connection-init-sql: SET plan_cache_mode = force_custom_plan
   flyway:
     # Flyway runs as the owner role; the application runs as the app role (ADR-0018 decision 7).
     user: ${CATALOG_DB_OWNER_USER:catalog_owner}

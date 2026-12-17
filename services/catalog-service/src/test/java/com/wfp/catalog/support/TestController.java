@@ -45,6 +45,14 @@ class TestController {
     record Order(@Valid @NotEmpty List<@Valid Line> lines) {
     }
 
+    enum Mode { A, B }
+
+    record Item(Mode mode, List<Mode> modes, Integer count, String text) {
+    }
+
+    record Items(@Valid List<Item> items) {
+    }
+
     final AtomicInteger executions = new AtomicInteger();
     private final CurrentUserProvider currentUser;
     private final IdempotencyService idempotency;
@@ -79,6 +87,17 @@ class TestController {
     @PostMapping("/combined")
     String combined(@RequestHeader("Idempotency-Key") @Size(max = 8) String key, @Valid @RequestBody Order order) {
         return key;
+    }
+
+    /** Strict body reading: enum values, number types, text types. */
+    @PostMapping("/enum")
+    String enums(@RequestBody Items body) {
+        return "ok";
+    }
+
+    @GetMapping("/flag")
+    boolean flag(@RequestParam boolean flag, @RequestParam(required = false) Boolean wrapper) {
+        return flag;
     }
 
     @GetMapping("/list")

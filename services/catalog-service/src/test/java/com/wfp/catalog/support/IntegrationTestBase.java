@@ -39,6 +39,16 @@ public abstract class IntegrationTestBase {
         registry.add("catalog.outbox.relay-delay", () -> "100ms");
     }
 
+    /** Runs DDL as the owner role (the application role has DML only), for example a failure-injecting trigger. */
+    protected static void executeAsOwner(String sql) {
+        try (var connection = java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(), "catalog_owner", "owner");
+             var statement = connection.createStatement()) {
+            statement.execute(sql);
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     protected static String kafkaBootstrapServers() {
         return KAFKA.getBootstrapServers();
     }

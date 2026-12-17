@@ -4,8 +4,10 @@ import com.wfp.catalog.common.web.CorrelationContext;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
@@ -17,6 +19,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.method.ParameterErrors;
@@ -34,12 +37,14 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.exc.InvalidFormatException;
 
 /**
  * Renders every error as RFC 9457 problem details (api-conventions section 5, TL-1):
  * <ul>
  *   <li>request body rule violations: {@code 422 VALIDATION_FAILED}, {@code errors[].field} is the JSON path;</li>
- *   <li>malformed JSON / wrong body types: {@code 400 MALFORMED_REQUEST};</li>
+ *   <li>malformed JSON / wrong body types: {@code 400 MALFORMED_REQUEST}; an unknown enum string is {@code 422 VALIDATION_FAILED};</li>
  *   <li>invalid or missing path/query parameters and headers: {@code 400 VALIDATION_FAILED}, {@code errors[].field} is the name.</li>
  * </ul>
  * Spring MVC's own exceptions go through {@link #handleExceptionInternal}, so they get the same extra members
@@ -183,6 +188,43 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         }
         parameterErrors.addAll(bodyErrors);
         return respond(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "The request is invalid.", headers, parameterErrors, request);
+    }
+
+    /**
+     * Malformed JSON and wrong body types stay {@code 400 MALFORMED_REQUEST} (TL-1). The one exception is an unknown
+     * <em>string</em> for an enum field (for example {@code "trackingMode": "BOX"}): that is a wrong value, a field rule
+     * violation, so {@code 422 VALIDATION_FAILED} with the field path in Bean Validation format ({@code lines[1].mode}).
+     * Numbers, booleans, objects and arrays for an enum are wrong types and stay 400 (ordinals are disabled in
+     * {@code JacksonConfig}). Reading stops at the first bad value, so other field errors are not reported in the same response.
+     */
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (ex.getCause() instanceof InvalidFormatException invalid && invalid.getValue() instanceof String
+                && invalid.getTargetType() != null && invalid.getTargetType().isEnum()) {
+            String allowed = Arrays.stream(invalid.getTargetType().getEnumConstants()).map(Object::toString)
+                    .collect(Collectors.joining(", "));
+            return respond(HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED", "The request is invalid.", headers,
+                    List.of(new FieldViolation(jsonPath(invalid), "INVALID_ENUM_VALUE", "must be one of " + allowed)),
+                    request);
+        }
+        return super.handleHttpMessageNotReadable(ex, headers, status, request);
+    }
+
+    /** Property names joined with dots, indexes as {@code [i]}: the same format as Bean Validation paths. */
+    private static String jsonPath(InvalidFormatException ex) {
+        StringBuilder path = new StringBuilder();
+        for (JacksonException.Reference ref : ex.getPath()) {
+            if (ref.getPropertyName() != null) {
+                if (!path.isEmpty()) {
+                    path.append('.');
+                }
+                path.append(ref.getPropertyName());
+            } else if (ref.getIndex() >= 0) {
+                path.append('[').append(ref.getIndex()).append(']');
+            }
+        }
+        return path.toString();
     }
 
     /** A required header (for example {@code Idempotency-Key}) is missing: 400 VALIDATION_FAILED. */

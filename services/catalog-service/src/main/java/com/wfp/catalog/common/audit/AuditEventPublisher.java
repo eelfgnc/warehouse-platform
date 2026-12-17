@@ -4,9 +4,9 @@ import com.wfp.catalog.common.outbox.OutboundEvent;
 import com.wfp.catalog.common.outbox.OutboxPublisher;
 import com.wfp.catalog.common.security.CurrentUser;
 import com.wfp.catalog.common.security.CurrentUserProvider;
+import com.wfp.catalog.common.util.Timestamps;
 import com.wfp.catalog.common.web.CorrelationContext;
 import java.time.Clock;
-import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,7 +65,7 @@ public class AuditEventPublisher {
         data.put("action", action);
         data.put("resourceType", resourceType);
         data.put("resourceId", resourceId.toString());
-        data.put("occurredAt", clock.instant().truncatedTo(ChronoUnit.MILLIS).toString());
+        data.put("occurredAt", Timestamps.format(clock.instant()));
         correlation.traceId().ifPresent(id -> data.put("traceId", id));
         data.put("details", details == null ? Map.of() : details);
         outbox.publish(new OutboundEvent(TOPIC, resourceId.toString(), EVENT_TYPE, resourceId.toString(),

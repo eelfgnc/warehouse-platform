@@ -1,6 +1,7 @@
 package com.wfp.catalog.common.outbox;
 
 import com.wfp.catalog.common.util.Ids;
+import com.wfp.catalog.common.util.Timestamps;
 import com.wfp.catalog.common.web.CorrelationContext;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
@@ -47,7 +48,7 @@ public class OutboxPublisher {
         envelope.put("source", SOURCE);
         envelope.put("type", event.type());
         envelope.put("subject", event.subject());
-        envelope.put("time", now.toString());
+        envelope.put("time", Timestamps.format(now));
         envelope.put("datacontenttype", "application/json");
         if (event.sellerId() != null) {
             envelope.put("sellerid", event.sellerId().toString());

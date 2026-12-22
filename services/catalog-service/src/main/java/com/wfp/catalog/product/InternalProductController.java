@@ -36,8 +36,9 @@ class InternalProductController {
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "listProductSnapshots", summary = "Product snapshots for a read-model backfill (services only)",
             description = "All sellers' products ordered by updatedAt, id. A product changed while a caller pages moves to the "
-                    + "end and shifts the later pages by one, so a caller should repeat the backfill from its start time "
-                    + "(updatedFrom) until nothing new arrives, and keep the snapshot with the higher version.")
+                    + "end and shifts the later pages by one, so the next page number would skip a product. Read on "
+                    + "with updatedFrom = updatedAt of the last item and page 0 instead (page + 1 only if that time did "
+                    + "not change), and keep the snapshot with the higher version.")
     @ApiResponse(responseCode = "200", description = "A page of snapshots", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "Invalid query parameter (VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
     @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))

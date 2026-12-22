@@ -85,7 +85,7 @@ export interface paths {
         };
         /**
          * Product snapshots for a read-model backfill (services only)
-         * @description All sellers' products ordered by updatedAt, id. A product changed while a caller pages moves to the end and shifts the later pages by one, so a caller should repeat the backfill from its start time (updatedFrom) until nothing new arrives, and keep the snapshot with the higher version.
+         * @description All sellers' products ordered by updatedAt, id. A product changed while a caller pages moves to the end and shifts the later pages by one, so the next page number would skip a product. Read on with updatedFrom = updatedAt of the last item and page 0 instead (page + 1 only if that time did not change), and keep the snapshot with the higher version.
          */
         get: operations["listProductSnapshots"];
         put?: never;

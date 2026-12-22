@@ -328,6 +328,37 @@ services:
       retries: 12
       start_period: 40s
 
+  # activity-service (issue #62), profiles `activity` and `apps`. Builds services/activity-service.
+  activity:
+    profiles: [activity, apps]
+    build: ../services/activity-service
+    image: warehouse-activity-service:local
+    mem_limit: 384m
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      <<: *backend-service-env
+      ACTIVITY_DB_URL: jdbc:postgresql://postgres:5432/activity_db
+      ACTIVITY_DB_APP_USER: activity_app
+      ACTIVITY_DB_APP_PASSWORD: ${ACTIVITY_DB_APP_PASSWORD:?}
+      ACTIVITY_DB_OWNER_USER: activity_owner
+      ACTIVITY_DB_OWNER_PASSWORD: ${ACTIVITY_DB_OWNER_PASSWORD:?}
+    ports:
+      - "${ACTIVITY_HOST_PORT:-8088}:8088"
+    healthcheck:
+      # `bash`, not CMD-SHELL: /bin/sh in the Temurin image (dash) has no /dev/tcp; the image has no curl.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8088 && printf 'GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
   # The other services (each with its own profile plus `apps`) and the `observability` profile are added by
   # their own issues (ADR-0014). Services that do not exist yet are intentionally absent.
 

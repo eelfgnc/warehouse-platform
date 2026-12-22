@@ -30,6 +30,7 @@ Profile `seller` (also `apps`): `docker compose -f infra/docker-compose.yml --pr
 Profile `catalog` (also `apps`): `docker compose -f infra/docker-compose.yml --profile catalog up -d --build --wait` builds `services/catalog-service` and serves it on `CATALOG_HOST_PORT` (8082, limit 384 MB). The gateway reaches it through the default `CATALOG_SERVICE_URL` (`host.docker.internal:8082`, the published port); if you change `CATALOG_HOST_PORT`, set `CATALOG_SERVICE_URL=http://catalog:8082` in `.env`. Tokens are validated against issuer `http://localhost:8180/realms/warehouse` with keys fetched from `keycloak:8180`; see `services/catalog-service/README.md`.
 Profile `inbound` (also `apps`): `docker compose -f infra/docker-compose.yml --profile inbound up -d --build --wait` builds `services/inbound-service` and serves it on `INBOUND_HOST_PORT` (8083, limit 384 MB). It works like the `catalog` profile above; if you change `INBOUND_HOST_PORT`, set `INBOUND_SERVICE_URL=http://inbound:8083` in `.env`. See `services/inbound-service/README.md`.
 Profile `warehouse` (also `apps`): `docker compose -f infra/docker-compose.yml --profile warehouse up -d --build --wait` builds `services/warehouse-service` and serves it on `WAREHOUSE_HOST_PORT` (8084, limit 384 MB). It works like the `catalog` profile above; if you change `WAREHOUSE_HOST_PORT`, set `WAREHOUSE_SERVICE_URL=http://warehouse:8084` in `.env`. See `services/warehouse-service/README.md`.
+Profile `activity` (also `apps`): `docker compose -f infra/docker-compose.yml --profile activity up -d --build --wait` builds `services/activity-service` and serves it on `ACTIVITY_HOST_PORT` (8088, limit 384 MB). It works like the `catalog` profile above; if you change `ACTIVITY_HOST_PORT`, set `ACTIVITY_SERVICE_URL=http://activity:8088` in `.env`. See `services/activity-service/README.md`.
 
 ## Containers, ports and memory (`mem_limit`, ADR-0014)
 
@@ -45,6 +46,7 @@ Profile `warehouse` (also `apps`): `docker compose -f infra/docker-compose.yml -
 | catalog (`catalog`, `apps`) | built from `services/catalog-service` | 8082 | 384 MB |
 | inbound (`inbound`, `apps`) | built from `services/inbound-service` | 8083 | 384 MB |
 | warehouse (`warehouse`, `apps`) | built from `services/warehouse-service` | 8084 | 384 MB |
+| activity (`activity`, `apps`) | built from `services/activity-service` | 8088 | 384 MB |
 
 Host ports can be changed in `.env` (`*_HOST_PORT`; defaults as shown). Containers use `restart: "no"`, so nothing starts again with Docker Desktop.
 Infrastructure budget: about 2 GB limits. Ports 8080 (gateway) and 8081-8088 (services) are reserved for the applications, in or outside Docker.

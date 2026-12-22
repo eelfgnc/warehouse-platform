@@ -25,6 +25,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.net.URI;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Sort;
@@ -111,7 +112,9 @@ class LocationController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size, HttpServletRequest http) {
         var sort = SortParameter.parse(http.getParameterValues("sort"), Sort.by("code"),
                 Set.of("code", "type", "createdAt"));
-        return new PagedModel<>(service.list(currentUser.require(), warehouseId, type, q, active, page, size, sort));
+        // an empty value ("type=") is no filter
+        List<LocationType> types = type == null ? null : type.stream().filter(Objects::nonNull).toList();
+        return new PagedModel<>(service.list(currentUser.require(), warehouseId, types, q, active, page, size, sort));
     }
 
     @GetMapping(value = "/{locationId}", produces = MediaType.APPLICATION_JSON_VALUE)

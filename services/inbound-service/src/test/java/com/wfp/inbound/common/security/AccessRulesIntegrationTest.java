@@ -39,7 +39,6 @@ class AccessRulesIntegrationTest extends IntegrationTestBase {
         return Stream.of(
                 arguments("/api/v1/ops/inbound-shipments", staff),
                 arguments("/api/v1/ops/inbound-shipments/0198c3a0-0000-7000-8000-0000000000c1/receive", staff),
-                arguments("/api/v1/inbound-shipments", seller),
                 arguments("/api/v1/inbound-shipments/0198c3a0-0000-7000-8000-0000000000c1/submit", seller),
                 arguments("/no/such/path", USER_ROLES),
                 arguments("/internal/v1/anything", List.of()));

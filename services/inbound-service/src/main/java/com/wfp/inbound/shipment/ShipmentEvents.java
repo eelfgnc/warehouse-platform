@@ -1,0 +1,102 @@
+package com.wfp.inbound.shipment;
+
+import com.wfp.inbound.common.audit.AuditEventPublisher;
+import com.wfp.inbound.common.outbox.OutboundEvent;
+import com.wfp.inbound.common.outbox.OutboxPublisher;
+import com.wfp.inbound.common.util.Timestamps;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+
+/** Events and audit entries of a shipment (architecture/services/events.md), written in the caller's transaction. */
+@Component
+class ShipmentEvents {
+
+    static final String TOPIC = "inbound.inbound-shipment.events";
+    static final String SUBMITTED = "inbound.InboundShipmentSubmitted.v1";
+    static final String CANCELLED = "inbound.InboundShipmentCancelled.v1";
+
+    private final OutboxPublisher outbox;
+    private final AuditEventPublisher audit;
+
+    ShipmentEvents(OutboxPublisher outbox, AuditEventPublisher audit) {
+        this.outbox = outbox;
+        this.audit = audit;
+    }
+
+    void submitted(InboundShipment s) {
+        Map<String, Object> data = commonFields(s);
+        data.put("expectedArrivalDate", s.getExpectedArrivalDate().toString());
+        data.put("lines", s.getLines().stream().map(ShipmentEvents::line).toList());
+        data.put("packageCount", s.getPackages().size());
+        data.put("packages", s.getPackages().stream().map(ShipmentEvents::pack).toList());
+        data.put("submittedAt", Timestamps.format(s.getSubmittedAt()));
+        publish(SUBMITTED, s, data);
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("shipmentNumber", s.getShipmentNumber());
+        details.put("lineCount", s.getLines().size());
+        details.put("packageCount", s.getPackages().size());
+        details.put("expectedArrivalDate", s.getExpectedArrivalDate().toString());
+        record("INBOUND_SHIPMENT_SUBMITTED", s, details);
+    }
+
+    /** Cancelled by the seller: with the seller's own text and without a reason code (TL-33). */
+    void cancelledBySeller(InboundShipment s, UUID userId) {
+        Map<String, Object> data = commonFields(s);
+        data.put("previousStatus", s.getCancelledFromStatus().name());
+        putIfPresent(data, "reason", s.getCancelReason());
+        data.put("cancelledByUserId", userId.toString());
+        data.put("cancelledAt", Timestamps.format(s.getCancelledAt()));
+        publish(CANCELLED, s, data);
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("shipmentNumber", s.getShipmentNumber());
+        details.put("previousStatus", s.getCancelledFromStatus().name());
+        putIfPresent(details, "reason", s.getCancelReason());
+        record("INBOUND_SHIPMENT_CANCELLED", s, details);
+    }
+
+    private static Map<String, Object> commonFields(InboundShipment s) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("shipmentId", s.getId().toString());
+        data.put("shipmentNumber", s.getShipmentNumber());
+        data.put("sellerId", s.getSellerId().toString());
+        data.put("warehouseId", s.getWarehouseId().toString());
+        return data;
+    }
+
+    private static Map<String, Object> line(InboundShipmentLine l) {
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("lineId", l.getId().toString());
+        line.put("productId", l.getProductId().toString());
+        line.put("sku", l.getSku());
+        line.put("trackingMode", l.getTrackingMode().name());
+        line.put("expectedQuantity", l.getExpectedQuantity());
+        return line;
+    }
+
+    private static Map<String, Object> pack(InboundPackage p) {
+        Map<String, Object> pack = new LinkedHashMap<>();
+        pack.put("packageId", p.getId().toString());
+        putIfPresent(pack, "carrier", p.getCarrier());
+        putIfPresent(pack, "trackingNumber", p.getTrackingNumber());
+        return pack;
+    }
+
+    private static void putIfPresent(Map<String, Object> target, String key, Object value) {
+        if (value != null) {
+            target.put(key, value);
+        }
+    }
+
+    private void publish(String type, InboundShipment s, Map<String, Object> data) {
+        String id = s.getId().toString();
+        outbox.publish(new OutboundEvent(TOPIC, id, type, id, s.getSellerId(), data));
+    }
+
+    private void record(String action, InboundShipment s, Map<String, Object> details) {
+        audit.record(action, "INBOUND_SHIPMENT", s.getId(), s.getSellerId(), s.getWarehouseId(), details);
+    }
+}

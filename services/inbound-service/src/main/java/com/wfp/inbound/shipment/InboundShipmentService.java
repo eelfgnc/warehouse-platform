@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -32,7 +33,10 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Drafts and the seller view (UC-INBOUND-001, 002, 006). Drafts are private: no event and no audit entry. */
+/**
+ * What a seller does with own shipments (UC-INBOUND-001 to 004) and the seller view (006). Drafts are private: no event
+ * and no audit entry before submit or cancel.
+ */
 @Service
 public class InboundShipmentService {
 
@@ -41,14 +45,16 @@ public class InboundShipmentService {
     private final InboundShipmentRepository shipments;
     private final ShipmentQueryRepository queries;
     private final ReadModels readModels;
+    private final ShipmentEvents events;
     private final JdbcClient jdbc;
     private final Clock clock;
 
     InboundShipmentService(InboundShipmentRepository shipments, ShipmentQueryRepository queries, ReadModels readModels,
-                           JdbcClient jdbc, Clock clock) {
+                           ShipmentEvents events, JdbcClient jdbc, Clock clock) {
         this.shipments = shipments;
         this.queries = queries;
         this.readModels = readModels;
+        this.events = events;
         this.jdbc = jdbc;
         this.clock = clock;
     }
@@ -58,8 +64,7 @@ public class InboundShipmentService {
         UUID sellerId = requireSeller(user);
         Map<UUID, ReadModels.Product> products = checkLines(sellerId, request.lines());
         ReadModels.Warehouse warehouse = readModels.receivingWarehouse()
-                .orElseThrow(() -> ApiException.unprocessable("NO_RECEIVING_WAREHOUSE",
-                        "No receiving address is currently available; please try again later."));
+                .orElseThrow(InboundShipmentService::noReceivingWarehouse);
         checkArrivalDate(request.expectedArrivalDate(), warehouse.timeZone());
 
         Instant now = now();
@@ -72,19 +77,11 @@ public class InboundShipmentService {
     @Transactional
     public ShipmentResponse update(CurrentUser user, UUID shipmentId, UpdateShipmentRequest request) {
         UUID sellerId = requireSeller(user);
-        InboundShipment shipment = shipments.findForUpdate(shipmentId, sellerId)
-                .orElseThrow(InboundShipmentService::notFound);
-        if (shipment.getStatus() != ShipmentStatus.DRAFT) {
-            throw ApiException.conflict("INVALID_STATE_TRANSITION", "Only a draft can be edited.");
-        }
-        if (!shipment.getVersion().equals(request.version())) {
-            throw ApiException.conflict("CONCURRENT_MODIFICATION",
-                    "The shipment was changed in the meantime. Reload it and try again.");
-        }
+        InboundShipment shipment = lock(sellerId, shipmentId, request.version(), Set.of(ShipmentStatus.DRAFT),
+                "Only a draft can be edited.");
         Map<UUID, ReadModels.Product> products = checkLines(sellerId, request.lines());
         // the shipment keeps its warehouse, also an inactive one, until it is submitted (UC-INBOUND-002 A1)
-        ReadModels.Warehouse assigned = readModels.warehouse(shipment.getWarehouseId()).orElseThrow(() ->
-                new IllegalStateException("Warehouse of shipment " + shipmentId + " is not in the read model"));
+        ReadModels.Warehouse assigned = assignedWarehouse(shipment);
         checkArrivalDate(request.expectedArrivalDate(),
                 readModels.receivingWarehouse().orElse(assigned).timeZone());
         if (hasContent(shipment, request)) {
@@ -98,6 +95,40 @@ public class InboundShipmentService {
         shipment.edit(ShipTo.of(assigned.address()), request.expectedArrivalDate(), user.userId(), now);
         addContent(shipment, request, products, now);
         return ShipmentResponse.from(shipments.saveAndFlush(shipment));
+    }
+
+    @Transactional
+    public ShipmentResponse submit(CurrentUser user, UUID shipmentId, long version) {
+        UUID sellerId = requireSeller(user);
+        InboundShipment shipment = lock(sellerId, shipmentId, version, Set.of(ShipmentStatus.DRAFT),
+                "Only a draft can be submitted.");
+        checkComplete(shipment);
+        Map<UUID, ReadModels.Product> products = checkLines(sellerId, shipment.getLines().stream()
+                .map(l -> new ShipmentLineRequest(l.getProductId(), l.getExpectedQuantity())).toList());
+        ReadModels.Warehouse assigned = assignedWarehouse(shipment);
+        Optional<ReadModels.Warehouse> receiving = readModels.receivingWarehouse();
+        checkArrivalDate(shipment.getExpectedArrivalDate(), receiving.orElse(assigned).timeZone());
+        // only an inactive warehouse is replaced, not one that is no longer the default (A1, A2)
+        ReadModels.Warehouse target = assigned.active() ? assigned
+                : receiving.orElseThrow(InboundShipmentService::noReceivingWarehouse);
+
+        Instant now = now();
+        shipment.getLines().forEach(l -> l.refresh(products.get(l.getProductId()), now));
+        shipment.submit(target, user.userId(), now);
+        shipments.saveAndFlush(shipment);
+        events.submitted(shipment);
+        return ShipmentResponse.from(shipment);
+    }
+
+    @Transactional
+    public ShipmentResponse cancel(CurrentUser user, UUID shipmentId, long version, String reason) {
+        InboundShipment shipment = lock(requireSeller(user), shipmentId, version,
+                Set.of(ShipmentStatus.DRAFT, ShipmentStatus.SUBMITTED),
+                "A shipment can be cancelled only before the warehouse has received it.");
+        shipment.cancelBySeller(reason, user.userId(), now());
+        shipments.saveAndFlush(shipment);
+        events.cancelledBySeller(shipment, user.userId());
+        return ShipmentResponse.from(shipment);
     }
 
     @Transactional(readOnly = true)
@@ -133,6 +164,46 @@ public class InboundShipmentService {
             throw new AccessDeniedException("Only sellers change shipments");
         }
         return user.requireSellerId();
+    }
+
+    /** Loads an own shipment for a change; parallel changes wait here and then fail on the version. */
+    private InboundShipment lock(UUID sellerId, UUID shipmentId, long version, Set<ShipmentStatus> allowed,
+                                 String otherwise) {
+        InboundShipment shipment = shipments.findForUpdate(shipmentId, sellerId)
+                .orElseThrow(InboundShipmentService::notFound);
+        if (!allowed.contains(shipment.getStatus())) {
+            throw ApiException.conflict("INVALID_STATE_TRANSITION", otherwise);
+        }
+        if (shipment.getVersion() != version) {
+            throw ApiException.conflict("CONCURRENT_MODIFICATION",
+                    "The shipment was changed in the meantime. Reload it and try again.");
+        }
+        return shipment;
+    }
+
+    private ReadModels.Warehouse assignedWarehouse(InboundShipment shipment) {
+        return readModels.warehouse(shipment.getWarehouseId()).orElseThrow(() -> new IllegalStateException(
+                "Warehouse of shipment " + shipment.getId() + " is not in the read model"));
+    }
+
+    /** What a draft may lack but a submitted shipment may not (UC-INBOUND-003 E6, E7). */
+    private static void checkComplete(InboundShipment shipment) {
+        List<FieldViolation> missing = new ArrayList<>();
+        if (shipment.getLines().isEmpty()) {
+            missing.add(new FieldViolation("lines", "REQUIRED", "At least one product is required."));
+        }
+        if (shipment.getPackages().isEmpty()) {
+            missing.add(new FieldViolation("packages", "REQUIRED", "At least one package is required."));
+        }
+        if (!missing.isEmpty()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED", "The request is invalid.",
+                    missing);
+        }
+        if (shipment.getExpectedArrivalDate() == null) {
+            String message = "The expected arrival date is required.";
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "EXPECTED_ARRIVAL_DATE_REQUIRED", message,
+                    List.of(new FieldViolation("expectedArrivalDate", "REQUIRED", message)));
+        }
     }
 
     /** The product rules of UC-INBOUND-001 E6 to E9; returns the products by ID. */
@@ -195,6 +266,11 @@ public class InboundShipmentService {
 
     private Instant now() {
         return clock.instant().truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    private static ApiException noReceivingWarehouse() {
+        return ApiException.unprocessable("NO_RECEIVING_WAREHOUSE",
+                "No receiving address is currently available; please try again later.");
     }
 
     private static ApiException notFound() {

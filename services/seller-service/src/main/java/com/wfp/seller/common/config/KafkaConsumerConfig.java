@@ -45,17 +45,19 @@ public class KafkaConsumerConfig {
         ConsumerRecordRecoverer recoverer = (record, ex) -> {
             Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
             Throwable root = NestedExceptionUtils.getMostSpecificCause(ex);
-            String traceId = traceId(record);
-            if (traceId != null) {
-                MDC.put(CorrelationContext.MDC_TRACE_ID, traceId);
+            Matcher trace = trace(record);
+            if (trace != null) {
+                MDC.put(CorrelationContext.MDC_TRACE_ID, trace.group(1));
+                MDC.put(CorrelationContext.MDC_SPAN_ID, trace.group(2));
             }
             try {
                 log.error("Dead-lettering record {}-{}@{} key={} to {}.dlt: cause={} root={}", record.topic(),
                         record.partition(), record.offset(), record.key(), record.topic(),
                         cause.getClass().getSimpleName(), root.getClass().getSimpleName());
             } finally {
-                if (traceId != null) {
+                if (trace != null) {
                     MDC.remove(CorrelationContext.MDC_TRACE_ID);
+                    MDC.remove(CorrelationContext.MDC_SPAN_ID);
                 }
             }
             publisher.accept(record, ex);
@@ -68,14 +70,15 @@ public class KafkaConsumerConfig {
         return handler;
     }
 
-    private static final Pattern TRACEPARENT = Pattern.compile("^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$");
+    private static final Pattern TRACEPARENT = Pattern.compile("^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$");
 
-    private static String traceId(ConsumerRecord<?, ?> record) {
+    /** The matched {@code traceparent} header (group 1: trace ID, group 2: span ID), or null. */
+    private static Matcher trace(ConsumerRecord<?, ?> record) {
         Header header = record.headers().lastHeader("traceparent");
         if (header == null || header.value() == null) {
             return null;
         }
         Matcher matcher = TRACEPARENT.matcher(new String(header.value(), StandardCharsets.UTF_8));
-        return matcher.matches() ? matcher.group(1) : null;
+        return matcher.matches() ? matcher : null;
     }
 }

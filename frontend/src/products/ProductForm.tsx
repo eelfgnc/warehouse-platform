@@ -55,10 +55,12 @@ const text = (label: string, max: number) => (value: string) => {
   if (length === 0) return `Enter a ${label}`;
   return length > max ? `At most ${max} characters` : null;
 };
-const positive = (value: number | string) =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_INT
+const positive = (value: number | string) => {
+  if (Number(value) > MAX_INT) return `At most ${MAX_INT.toLocaleString('en-US')}`;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1
     ? null
     : 'Enter a whole number of at least 1';
+};
 
 interface ProductFormProps {
   /** The product to edit; undefined creates a new one. */

@@ -39,19 +39,36 @@ export function ProductEditPage({ basePath }: { basePath: string }) {
   const { productId = '' } = useParams();
   const query = useProduct(productId);
 
-  // Start from the current server state, not from a cached product with an old version.
-  if (query.error && !query.isFetching) {
-    return <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />;
+  // Start from the current server state, not from a cached product with an old version. Once the form
+  // is open, later background refetches (also failed ones) must not replace it: the typed text is in it.
+  const [opened, setOpened] = useState<Product>();
+  if (
+    opened?.id !== productId &&
+    query.isSuccess &&
+    query.isFetchedAfterMount &&
+    !query.isFetching
+  ) {
+    setOpened(query.data);
   }
-  if (!query.data || !query.isFetchedAfterMount) return <LoadingState />;
+
+  if (opened?.id !== productId) {
+    return query.error && !query.isFetching ? (
+      <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
+    ) : (
+      <LoadingState />
+    );
+  }
   return (
     <Stack>
       <Title order={2}>Edit product</Title>
       <EditForm
         key={productId}
         basePath={basePath}
-        loaded={query.data}
-        reload={async () => (await query.refetch()).data}
+        loaded={opened}
+        reload={async () => {
+          const result = await query.refetch();
+          return result.isSuccess ? result.data : undefined;
+        }}
       />
     </Stack>
   );

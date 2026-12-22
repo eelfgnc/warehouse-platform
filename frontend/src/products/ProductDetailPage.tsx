@@ -1,6 +1,7 @@
 import { Alert, Button, Group, Modal, Stack, Table, Text, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { errorMessage } from '../api/problemMessages';
 import { ErrorState } from '../components/ErrorState';
@@ -91,11 +92,18 @@ export function ProductDetailPage({
 }
 
 function StatusAction({ product }: { product: Product }) {
+  // The product as it was when the dialog opened. The dialog keeps this action even if a reload shows
+  // that someone else changed the status; otherwise the same button would then do the opposite.
+  const [target, setTarget] = useState<Product>();
   const [opened, { open, close }] = useDisclosure();
   const toggle = useToggleProductActive();
-  const verb = product.active ? 'Deactivate' : 'Reactivate';
+  const verbOf = (p: Product) => (p.active ? 'Deactivate' : 'Reactivate');
+  const deactivates = target?.active ?? product.active;
+  const verb = verbOf(target ?? product);
+  const alreadyDone = target !== undefined && product.active !== target.active;
 
   const confirm = () =>
+    // same action, with the version that is current now
     toggle.mutate(product, {
       onSuccess: (changed) => {
         close();
@@ -111,20 +119,27 @@ function StatusAction({ product }: { product: Product }) {
         variant="default"
         onClick={() => {
           toggle.reset();
+          setTarget(product);
           open();
         }}
       >
-        {verb}
+        {verbOf(product)}
       </Button>
       <Modal opened={opened} onClose={close} title={`${verb} product`}>
         <Stack>
-          {toggle.error && (
+          {alreadyDone && !toggle.isPending && !toggle.isSuccess && (
+            <Alert color="blue" role="alert">
+              Someone else already {deactivates ? 'deactivated' : 'reactivated'} this product. There
+              is nothing left to do.
+            </Alert>
+          )}
+          {!alreadyDone && toggle.error && (
             <Alert color="red" role="alert">
               {errorMessage(toggle.error)}
             </Alert>
           )}
           <Text>
-            {product.active
+            {deactivates
               ? 'New inbound shipments and orders can no longer use this product. Existing stock and open orders are not affected.'
               : 'New inbound shipments and orders can use this product again.'}
           </Text>
@@ -133,7 +148,8 @@ function StatusAction({ product }: { product: Product }) {
               Cancel
             </Button>
             <Button
-              color={product.active ? 'red' : undefined}
+              color={deactivates ? 'red' : undefined}
+              disabled={alreadyDone}
               loading={toggle.isPending}
               onClick={confirm}
             >

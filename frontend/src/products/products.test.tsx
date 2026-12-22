@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useAuth } from 'react-oidc-context';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,12 +64,13 @@ const lastList = () =>
 function open(path: string, roles: string[]) {
   vi.mocked(useAuth).mockReturnValue(fakeAuth({ roles }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return renderWithProviders(
+  renderWithProviders(
     <QueryClientProvider client={client}>
       <AppRoutes />
     </QueryClientProvider>,
     [path],
   );
+  return { client };
 }
 
 /** jsdom never finishes the dropdown transition, so its options count as hidden: find them by text. */
@@ -229,6 +230,21 @@ describe('product detail (UC-CATALOG-002, UC-CATALOG-004)', () => {
     await waitFor(() => expect(sent('GET')).toHaveLength(2));
   });
 
+  it('never turns the open dialog into the opposite action', async () => {
+    let current = MUG;
+    respond = (call) =>
+      call.method === 'POST' ? problem(409, 'CONCURRENT_MODIFICATION') : { body: current };
+    open(detail, ['SELLER']);
+    await userEvent.click(await screen.findByRole('button', { name: 'Deactivate' }));
+    current = { ...MUG, active: false, version: 4 };
+    await userEvent.click(await screen.findByRole('button', { name: 'Deactivate product' }));
+
+    expect(await screen.findByText(/already deactivated this product/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Deactivate product' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Reactivate product' })).not.toBeInTheDocument();
+    expect(sent('POST')).toHaveLength(1);
+  });
+
   it.each([
     ['WAREHOUSE_WORKER', false],
     ['WAREHOUSE_MANAGER', false],
@@ -382,6 +398,16 @@ describe('edit a product (UC-CATALOG-003)', () => {
     await save();
     await waitFor(() => expect(sent('PUT').at(-1)?.body).toMatchObject({ version: 4 }));
     expect(await screen.findByRole('button', { name: 'Deactivate' })).toBeInTheDocument();
+  });
+
+  it('keeps the typed text when a background refetch fails', async () => {
+    const { client } = open(edit, ['SELLER']);
+    const name = await screen.findByLabelText(/^Name/);
+    await userEvent.type(name, ' typed');
+    respond = () => problem(503, 'SERVICE_UNAVAILABLE');
+    await act(() => client.refetchQueries());
+    expect(sent('GET')).toHaveLength(2);
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('Coffee Mug typed');
   });
 
   it('shows an error when the product cannot be loaded', async () => {

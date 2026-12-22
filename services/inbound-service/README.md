@@ -40,7 +40,7 @@ The technical code is a copy of the reference implementation; the rules for secu
 
 | Topic | In this service |
 |---|---|
-| Authorization | Default rules of the filter chain: `/api/v1/ops/**` requires `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER` or `ADMIN`; `/api/v1/inbound-shipments/**` requires `SELLER` or `ADMIN`; every other request requires one of those four roles. There is no endpoint for other services, so the technical role `SERVICE` gets `403`, as do tokens without a platform role. Endpoints still declare their own `@PreAuthorize` (for example, `ADMIN` only reads the seller view) and filter by seller and by `CurrentUser.warehouseScope()`. |
+| Authorization | Default rules of the filter chain: `/api/v1/ops/**` requires `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER` or `ADMIN`; `/api/v1/inbound-shipments/**` requires `SELLER` or `ADMIN`; `/internal/**` is closed for everybody until the first endpoint for other services exists; every other request requires one of those four roles. The technical role `SERVICE` gets `403`, as do tokens without a platform role. Endpoints still declare their own `@PreAuthorize` (for example, `ADMIN` only reads the seller view) and filter by seller and by `CurrentUser.warehouseScope()`. |
 | Outbox | `send-timeout` is 20 s, longer than the producer's `delivery.timeout.ms` (15 s), so the relay does not resend a record that can still be delivered. Delivery stays at-least-once. |
 | Search | No `pg_trgm` and no `plan_cache_mode` setting: the data model uses no trigram index. |
 

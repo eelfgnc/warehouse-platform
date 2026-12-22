@@ -44,8 +44,9 @@ public class SecurityConfig {
                         // Seller views: the owning seller, and ADMIN (read only; writes are limited per endpoint).
                         // Workers and managers use the staff views.
                         .requestMatchers("/api/v1/inbound-shipments/**").hasAnyRole(Roles.SELLER, Roles.ADMIN)
-                        // Everything else needs a user role of the platform. This service has no endpoint for other
-                        // services, so the technical SERVICE role has no access. Finer checks are per endpoint.
+                        // No endpoint for other services exists. The first one opens its path for SERVICE here.
+                        .requestMatchers("/internal/**").denyAll()
+                        // Everything else needs a user role of the platform. Finer checks are per endpoint.
                         .anyRequest().hasAnyRole(Roles.SELLER, Roles.WAREHOUSE_WORKER, Roles.WAREHOUSE_MANAGER,
                                 Roles.ADMIN))
                 .oauth2ResourceServer(oauth -> oauth

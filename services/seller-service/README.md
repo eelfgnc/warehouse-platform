@@ -5,7 +5,7 @@ Onboards sellers (application, approval or rejection) and keeps the seller's bus
 | Item | Value |
 |---|---|
 | Package | `com.wfp.seller` (technical code in `com.wfp.seller.common`) |
-| Stack | Java 25, Spring Boot 4.1.x, Maven (`mvnw`), PostgreSQL 18 + Flyway, Kafka, Keycloak JWT |
+| Stack | Java 25, Spring Boot 4.2.x, Maven (`mvnw`), PostgreSQL 18 + Flyway, Kafka, Keycloak JWT |
 | Port | 8081 |
 | Local defaults | database `seller_db`, Kafka `localhost:9094`, realm `warehouse` |
 | Database roles | `seller_owner` (Flyway only), `seller_app` (runtime), ADR-0018 |

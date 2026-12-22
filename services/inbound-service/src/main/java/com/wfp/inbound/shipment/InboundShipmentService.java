@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -37,6 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class InboundShipmentService {
 
     private static final int MAX_SERIALIZED_UNITS = 2_000;
+    /** Java knows far later dates than PostgreSQL can store. */
+    private static final int MAX_YEAR = 9999;
 
     private final InboundShipmentRepository shipments;
     private final ShipmentQueryRepository queries;
@@ -112,6 +115,8 @@ public class InboundShipmentService {
     public Page<ShipmentSummaryResponse> list(CurrentUser user, String sellerId, List<ShipmentStatus> statuses,
                                               String numberPrefix, Instant createdFrom, Instant createdTo,
                                               ShipmentSort sort, int page, int size) {
+        checkStorable("createdFrom", createdFrom);
+        checkStorable("createdTo", createdTo);
         UUID seller = user.isAdmin() ? parseSellerId(sellerId) : user.requireSellerId();
         var filter = new ShipmentQueryRepository.Filter(seller, statuses, numberPrefix, createdFrom, createdTo);
         return queries.search(filter, sort, page, size);
@@ -167,8 +172,22 @@ public class InboundShipmentService {
     /** PO-6: "today" is the date at the receiving warehouse. */
     private void checkArrivalDate(LocalDate date, ZoneId zone) {
         if (date != null && date.isBefore(LocalDate.ofInstant(clock.instant(), zone))) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED", "The request is invalid.",
-                    List.of(new FieldViolation("expectedArrivalDate", "DATE_IN_PAST", "must be today or later")));
+            throw invalidArrivalDate("DATE_IN_PAST", "must be today or later");
+        }
+        if (date != null && date.getYear() > MAX_YEAR) {
+            throw invalidArrivalDate("INVALID_DATE", "must be before the year 10000");
+        }
+    }
+
+    private static ApiException invalidArrivalDate(String code, String message) {
+        return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED", "The request is invalid.",
+                List.of(new FieldViolation("expectedArrivalDate", code, message)));
+    }
+
+    private static void checkStorable(String parameter, Instant value) {
+        int year = value == null ? 1 : value.atOffset(ZoneOffset.UTC).getYear();
+        if (year < 1 || year > MAX_YEAR) {
+            throw ApiException.invalidParameter(parameter, "INVALID_FORMAT", "must be between the years 1 and 9999");
         }
     }
 

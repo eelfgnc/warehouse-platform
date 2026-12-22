@@ -1,3 +1,4 @@
+import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -67,6 +68,7 @@ function open(path: string, roles: string[]) {
   renderWithProviders(
     <QueryClientProvider client={client}>
       <AppRoutes />
+      <Notifications />
     </QueryClientProvider>,
     [path],
   );
@@ -398,6 +400,19 @@ describe('edit a product (UC-CATALOG-003)', () => {
     await save();
     await waitFor(() => expect(sent('PUT').at(-1)?.body).toMatchObject({ version: 4 }));
     expect(await screen.findByRole('button', { name: 'Deactivate' })).toBeInTheDocument();
+  });
+
+  it('says so when the current product cannot be loaded', async () => {
+    respond = (call) =>
+      call.method === 'PUT' ? problem(409, 'CONCURRENT_MODIFICATION') : { body: MUG };
+    open(edit, ['SELLER']);
+    await userEvent.type(await screen.findByLabelText(/^Name/), ' typed');
+    await save();
+    const reload = await screen.findByRole('button', { name: /reload/ });
+    respond = () => problem(503, 'SERVICE_UNAVAILABLE');
+    await userEvent.click(reload);
+    expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue(`${MUG.name} typed`);
   });
 
   it('keeps the typed text when a background refetch fails', async () => {

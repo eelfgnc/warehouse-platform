@@ -101,7 +101,18 @@ function EditForm({ basePath, loaded, reload }: EditFormProps) {
       conflictAction={
         <Button
           variant="default"
-          onClick={() => void reload().then((current) => current && setProduct(current))}
+          onClick={() =>
+            void reload().then((current) => {
+              if (current) {
+                setProduct(current);
+              } else {
+                notifications.show({
+                  color: 'red',
+                  message: 'The product could not be loaded. Please try again.',
+                });
+              }
+            })
+          }
         >
           Discard my changes and reload
         </Button>

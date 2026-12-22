@@ -76,6 +76,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/v1/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Product snapshots for a read-model backfill (services only)
+         * @description All sellers' products ordered by updatedAt, id. A product changed while a caller pages moves to the end and shifts the later pages by one, so a caller should repeat the backfill from its start time (updatedFrom) until nothing new arrives, and keep the snapshot with the higher version.
+         */
+        get: operations["listProductSnapshots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -176,6 +196,45 @@ export interface components {
              * @description Optional; if sent it must be the current version, otherwise 409 CONCURRENT_MODIFICATION.
              */
             version?: number;
+        };
+        PageMetadata: {
+            /** Format: int64 */
+            size: number;
+            /** Format: int64 */
+            number: number;
+            /** Format: int64 */
+            totalElements: number;
+            /** Format: int64 */
+            totalPages: number;
+        };
+        PagedModelProductBackfillItem: {
+            content: components["schemas"]["ProductBackfillItem"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        ProductBackfillItem: {
+            /** Format: uuid */
+            productId: string;
+            /** Format: uuid */
+            sellerId: string;
+            sku: string;
+            name: string;
+            barcode?: string;
+            /** @enum {string} */
+            trackingMode: "QUANTITY" | "SERIALIZED";
+            active: boolean;
+            trackingModeLocked: boolean;
+            /** Format: int32 */
+            weightGrams: number;
+            /** Format: int32 */
+            lengthMm: number;
+            /** Format: int32 */
+            widthMm: number;
+            /** Format: int32 */
+            heightMm: number;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            updatedAt: string;
         };
     };
     responses: never;
@@ -598,6 +657,57 @@ export interface operations {
             };
             /** @description IDEMPOTENCY_KEY_REUSED */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listProductSnapshots: {
+        parameters: {
+            query?: {
+                updatedFrom?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of snapshots */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelProductBackfillItem"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a service client (ACCESS_DENIED) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -10,6 +10,7 @@ import com.wfp.catalog.common.security.CurrentUser;
 import com.wfp.catalog.common.util.Ids;
 import com.wfp.catalog.common.util.Timestamps;
 import com.wfp.catalog.product.dto.CreateProductRequest;
+import com.wfp.catalog.product.dto.ProductBackfillItem;
 import com.wfp.catalog.product.dto.ProductResponse;
 import com.wfp.catalog.product.dto.ProductSnapshot;
 import com.wfp.catalog.product.dto.UpdateProductRequest;
@@ -24,6 +25,8 @@ import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -35,6 +38,10 @@ public class ProductService {
 
     public static final String TOPIC = "catalog.product.events";
     static final String SKU_UNIQUE_INDEX = "uq_product_seller_sku";
+
+    /** Instants beyond these years do not fit the database type or the ISO-8601 four-digit year. */
+    private static final Instant MIN_FROM = Instant.parse("0001-01-01T00:00:00Z");
+    private static final Instant MAX_FROM = Instant.parse("9999-12-31T23:59:59.999Z");
 
     private final ProductRepository products;
     private final ProductQueryRepository queries;
@@ -249,6 +256,18 @@ public class ProductService {
         }
         var filter = new ProductFilter(sellerId, blankToNull(q), blankToNull(sku), active, trackingModes);
         return queries.search(filter, sort, page, size).map(ProductResponse::from);
+    }
+
+    /** UC-CATALOG-006: snapshots of all sellers' products for other services, ordered by {@code updatedAt, id}. */
+    @Transactional(readOnly = true)
+    public Page<ProductBackfillItem> snapshots(Instant updatedFrom, int page, int size) {
+        if (updatedFrom != null && (updatedFrom.isBefore(MIN_FROM) || updatedFrom.isAfter(MAX_FROM))) {
+            throw ApiException.invalidParameter("updatedFrom", "OUT_OF_RANGE", "must be in the years 1 to 9999");
+        }
+        var request = PageRequest.of(page, size, Sort.by("updatedAt", "id"));
+        var found = updatedFrom == null
+                ? products.findAll(request) : products.findByUpdatedAtGreaterThanEqual(updatedFrom, request);
+        return found.map(ProductBackfillItem::from);
     }
 
     /** Changed fields in contract order, each with its old and new value (null = not set) for the audit entry. */

@@ -74,6 +74,17 @@ springdoc:
     enabled: false
 
 inbound:
+  # fills empty read models on start (UC-INBOUND-011); READ_MODEL_BACKFILL=force reads everything again
+  backfill:
+    mode: ${READ_MODEL_BACKFILL:}
+    catalog-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
+    warehouse-url: ${WAREHOUSE_SERVICE_URL:http://localhost:8084}
+    token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:8180/realms/warehouse/protocol/openid-connect/token}
+    client-id: inbound-service
+    client-secret: ${INBOUND_SERVICE_CLIENT_SECRET:}
+    connect-timeout: 2s
+    read-timeout: 5s
+    retry-delay: 30s
   outbox:
     relay-delay: 500ms
     batch-size: 100

@@ -7,7 +7,7 @@ import { AppRoutes } from '../routes';
 import { fakeAuth } from '../test/auth';
 import { renderWithProviders } from '../test/render';
 import type { OwnApplication } from './api';
-import { COUNTRY_OPTIONS } from './countries';
+import { COUNTRY_OPTIONS } from '../address/countries';
 
 vi.mock('react-oidc-context', () => ({ useAuth: vi.fn(), hasAuthParams: () => false }));
 

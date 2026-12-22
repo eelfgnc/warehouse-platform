@@ -1,6 +1,6 @@
 # seller-service
 
-Onboards sellers (application, approval or rejection) and keeps the seller's business profile (see `architecture/services/seller-service.md`). Implemented so far: submit an application and view its status, and the Admin's list, view, approve and reject (UC-SELLER-001 to 005, package `application`). Approval creates the seller (package `seller`) and a `PENDING` Keycloak sync job (package `provisioning`); the worker that pushes the job to Keycloak is not implemented yet.
+Onboards sellers (application, approval or rejection) and keeps the seller's business profile (see `architecture/services/seller-service.md`). Implemented so far: submit an application and view its status, and the Admin's list, view, approve and reject (UC-SELLER-001 to 005, package `application`). Approval creates the seller (package `seller`) and a `PENDING` Keycloak sync job (package `provisioning`) and a background worker pushes it to Keycloak (UC-SELLER-006, see [Keycloak provisioning](#keycloak-provisioning)).
 
 | Item | Value |
 |---|---|
@@ -55,3 +55,14 @@ docker compose -f infra/docker-compose.yml --profile "*" down -v   # without --p
 ```
 
 It builds this folder, starts PostgreSQL, Kafka and Keycloak first (healthy), and publishes port 8081 (`SELLER_HOST_PORT`). `mem_limit` is 384 MB. Inside Docker the service uses `SELLER_DB_URL=jdbc:postgresql://postgres:5432/seller_db` and `KAFKA_BOOTSTRAP_SERVERS=kafka:9092`. Token validation works as for catalog-service: the issuer stays `http://localhost:8180/realms/warehouse` and is validated, the signing keys are fetched from `keycloak:8180`.
+
+## Keycloak provisioning
+
+`KeycloakSyncWorker` gives the login account of an approved seller the attribute `seller_id` and the realm role `SELLER`. It uses the Keycloak Admin API with the client `seller-provisioning`; the settings are under `seller.provisioning` in `application.yml`.
+
+| Variable | Meaning |
+|---|---|
+| `KEYCLOAK_ADMIN_API_URL` | Base URL of Keycloak as seen by the service (default `http://localhost:8180`) |
+| `SELLER_PROVISIONING_CLIENT_SECRET` | Secret of the client, see `infra/.env.example` |
+
+A failed attempt is repeated after 10 s, then with doubled waits up to 15 min. After 10 failed attempts the job and the seller are `FAILED`. An admin can start the sync again in any state with `POST /api/v1/sellers/{sellerId}/retry-provisioning`. The user gets the new access with the next token.

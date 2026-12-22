@@ -84,7 +84,40 @@ public class Seller {
         this.updatedBy = approvedBy;
     }
 
+    /** The Keycloak user has the seller's access. A system action, so {@code updatedBy} is null. */
+    public void provisioned(Instant now) {
+        provisioningStatus = ProvisioningStatus.SYNCED;
+        provisioningSyncedAt = now;
+        touch(null, now);
+    }
+
+    /** All attempts failed; an admin has to look at it. */
+    public void provisioningFailed(Instant now) {
+        provisioningStatus = ProvisioningStatus.FAILED;
+        touch(null, now);
+    }
+
+    public void provisioningRequested(UUID adminId, Instant now) {
+        provisioningStatus = ProvisioningStatus.PENDING;
+        touch(adminId, now);
+    }
+
+    private void touch(UUID userId, Instant now) {
+        updatedAt = now;
+        updatedBy = userId;
+    }
+
     public UUID getId() { return id; }
+    public UUID getApplicationId() { return applicationId; }
     public UUID getKeycloakUserId() { return keycloakUserId; }
+    public String getCompanyName() { return companyName; }
+    public String getContactName() { return contactName; }
+    public String getPhone() { return phone; }
+    public Address getAddress() { return address; }
+    public String getTaxNumber() { return taxNumber; }
     public ProvisioningStatus getProvisioningStatus() { return provisioningStatus; }
+    public Instant getProvisioningSyncedAt() { return provisioningSyncedAt; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public long getVersion() { return version == null ? 0L : version; }
 }

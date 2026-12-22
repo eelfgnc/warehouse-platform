@@ -39,6 +39,8 @@ public abstract class IntegrationTestBase {
         registry.add("spring.flyway.password", () -> "owner");
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("seller.outbox.relay-delay", () -> "100ms");
+        // the sync worker does not run by itself in tests; its own tests call it
+        registry.add("seller.provisioning.poll-delay", () -> "1d");
     }
 
     /** Runs DDL as the owner role (the application role has DML only), for example a failure-injecting trigger. */

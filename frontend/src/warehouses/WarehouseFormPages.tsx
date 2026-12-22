@@ -105,7 +105,18 @@ function EditForm({ loaded, reload }: EditFormProps) {
       conflictAction={
         <Button
           variant="default"
-          onClick={() => void reload().then((current) => current && setWarehouse(current))}
+          onClick={() =>
+            void reload().then((current) => {
+              if (current) {
+                setWarehouse(current);
+              } else {
+                notifications.show({
+                  color: 'red',
+                  message: 'The warehouse could not be loaded. Please try again.',
+                });
+              }
+            })
+          }
         >
           Discard my changes and reload
         </Button>

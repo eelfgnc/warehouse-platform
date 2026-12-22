@@ -1,3 +1,4 @@
+import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -57,11 +58,14 @@ const calls: Call[] = [];
 let stored: Warehouse[];
 /** Overrides the answer of writing calls. */
 let write: ((call: Call) => Reply) | undefined;
+/** Writing calls wait for this. */
+let gate: Promise<void> | undefined;
 
 beforeEach(() => {
   calls.length = 0;
   stored = [MAIN, SECOND, CLOSED];
   write = undefined;
+  gate = undefined;
   vi.stubGlobal('fetch', async (request: Request) => {
     const url = new URL(request.url);
     const text = await request.text();
@@ -73,6 +77,7 @@ beforeEach(() => {
       key: request.headers.get('Idempotency-Key'),
     };
     calls.push(call);
+    if (call.method !== 'GET') await gate;
     const reply = answer(call);
     return new Response(JSON.stringify(reply.body), {
       status: reply.status ?? 200,
@@ -102,10 +107,28 @@ function open(path: string, role = 'ADMIN') {
   renderWithProviders(
     <QueryClientProvider client={client}>
       <AppRoutes />
+      <Notifications />
     </QueryClientProvider>,
     [path],
   );
 }
+
+describe('warehouse dialog', () => {
+  it('stays open until the answer is there', async () => {
+    let release = () => {};
+    gate = new Promise((resolve) => (release = resolve));
+    write = () => problem(503, 'SERVICE_UNAVAILABLE');
+    open(`${PAGE}/${SECOND.id}`);
+    await click('Deactivate');
+    await click('Confirm');
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    release();
+    expect(await screen.findByText(/temporarily unavailable/)).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+});
 
 describe('warehouse list (UC-WAREHOUSE-002)', () => {
   it('shows the warehouses of all pages and marks the inbound default', async () => {
@@ -245,6 +268,19 @@ describe('warehouse form (UC-WAREHOUSE-001, UC-WAREHOUSE-003)', () => {
     await click('Create warehouse');
     expect(await screen.findByText('A warehouse with this code already exists.')).toBeVisible();
     expect(screen.queryByText('The warehouse was not saved')).not.toBeInTheDocument();
+  });
+
+  it('says so when the reload after a conflict fails', async () => {
+    write = () => {
+      stored = [];
+      return problem(409, 'CONCURRENT_MODIFICATION');
+    };
+    open(`${PAGE}/${MAIN.id}/edit`);
+    await type(/^Name/, 'Mine');
+    await click('Save changes');
+    await click('Discard my changes and reload');
+    expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('Mine');
   });
 
   it('saves changes without the code and reloads after a conflict', async () => {

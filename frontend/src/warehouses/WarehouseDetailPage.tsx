@@ -1,5 +1,6 @@
 import { Alert, Button, Group, Modal, Stack, Table, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { useIsMutating } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { formatAddress } from '../address/address';
@@ -57,6 +58,7 @@ export function WarehouseDetailPage() {
   const query = useWarehouse(warehouseId);
   // Kept while the dialog is open, even if a reload shows that someone else changed the warehouse.
   const [action, setAction] = useState<WarehouseAction>();
+  const changing = useIsMutating() > 0;
   const warehouse = query.data;
 
   if (!warehouse) {
@@ -81,6 +83,12 @@ export function WarehouseDetailPage() {
       : ['make-default-for-inbound', 'deactivate']
     : ['reactivate'];
   const close = () => setAction(undefined);
+  // while the request runs the dialog stays open, so its result is always shown
+  const closeIfIdle = () => {
+    if (!changing) {
+      close();
+    }
+  };
 
   return (
     <Stack>
@@ -113,7 +121,11 @@ export function WarehouseDetailPage() {
           ))}
         </Table.Tbody>
       </Table>
-      <Modal opened={action !== undefined} onClose={close} title={action && ACTIONS[action].title}>
+      <Modal
+        opened={action !== undefined}
+        onClose={closeIfIdle}
+        title={action && ACTIONS[action].title}
+      >
         {action && <ActionDialog warehouse={warehouse} action={action} onClose={close} />}
       </Modal>
     </Stack>
@@ -165,7 +177,7 @@ function ActionDialog({ warehouse, action, onClose }: ActionDialogProps) {
       )}
       <Text>{texts.effect}</Text>
       <Group justify="flex-end">
-        <Button variant="default" onClick={onClose}>
+        <Button variant="default" disabled={change.isPending} onClick={onClose}>
           Cancel
         </Button>
         <Button

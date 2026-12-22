@@ -9,6 +9,8 @@ export interface Area {
   path: string;
   /** Roles that may enter the area. The UI hides; the backend enforces (ADR-0008). */
   roles: readonly Role[];
+  /** Finished screens of the area, shown below it in the navigation. */
+  screens?: readonly { label: string; path: string }[];
 }
 
 // Role -> area mapping. ADMIN wins if several roles are held (ADR-0017).
@@ -25,8 +27,15 @@ export const AREAS: readonly Area[] = [
     label: 'Warehouse',
     path: '/warehouse',
     roles: ['WAREHOUSE_WORKER', 'WAREHOUSE_MANAGER', 'ADMIN'],
+    screens: [{ label: 'Products', path: '/warehouse/products' }],
   },
-  { id: 'seller', label: 'Seller', path: '/seller', roles: ['SELLER'] },
+  {
+    id: 'seller',
+    label: 'Seller',
+    path: '/seller',
+    roles: ['SELLER'],
+    screens: [{ label: 'Products', path: '/seller/products' }],
+  },
 ];
 
 // Highest privilege first; decides the landing area.

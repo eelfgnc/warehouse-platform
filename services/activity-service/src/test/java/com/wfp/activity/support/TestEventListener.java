@@ -40,7 +40,7 @@ public class TestEventListener {
 
     public static final String MAPPED_TOPIC = "test.mapped.events";
 
-    public static final String SUBMITTED = "inbound.InboundShipmentCompleted.v1";
+    public static final String COMPLETED = "inbound.InboundShipmentCompleted.v1";
     public static final String CANCELLED = "inbound.InboundShipmentCancelled.v1";
     public static final String MULTI_TOPIC = "test.multi.events";
     /** Types seen by the multi-type listener, as "type:handled". */
@@ -62,7 +62,7 @@ public class TestEventListener {
     @KafkaListener(topics = MAPPED_TOPIC)
     void onMapped(String json) {
         deliveries.computeIfAbsent(json, k -> new AtomicInteger()).incrementAndGet();
-        inbox.handle(MAPPED_TOPIC, json, SUBMITTED, ShipmentData.class,
+        inbox.handle(MAPPED_TOPIC, json, COMPLETED, ShipmentData.class,
                 (event, data) -> handledEventIds.add(event.id().toString()));
     }
 
@@ -74,7 +74,7 @@ public class TestEventListener {
     void onMulti(String json) {
         inbox.handle(MULTI_TOPIC, json, event -> {
             switch (event.type()) {
-                case SUBMITTED -> multiHandled.add(SUBMITTED + ":" + inbox.data(event, ShipmentData.class).lines().size());
+                case COMPLETED -> multiHandled.add(COMPLETED + ":" + inbox.data(event, ShipmentData.class).lines().size());
                 case CANCELLED -> multiHandled.add(CANCELLED + ":" + inbox.data(event, CancelData.class).reason());
                 default -> { }
             }

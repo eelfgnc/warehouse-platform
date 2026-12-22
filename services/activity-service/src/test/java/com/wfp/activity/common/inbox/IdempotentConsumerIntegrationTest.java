@@ -20,7 +20,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 
 class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
 
-    private static final String SUBMITTED = TestEventListener.SUBMITTED;
+    private static final String COMPLETED = TestEventListener.COMPLETED;
     private static final String CANCELLED = TestEventListener.CANCELLED;
 
     @Autowired IdempotentConsumer inbox;
@@ -124,7 +124,7 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
         String json = CloudEvents.inboundShipmentCompleted(id).replace("\"lines\"", "\"futureField\":1,\"lines\"");
         var seen = new ArrayList<TestEventListener.ShipmentData>();
 
-        assertThat(inbox.handle("topic", json, SUBMITTED, TestEventListener.ShipmentData.class, (e, d) -> seen.add(d))).isTrue();
+        assertThat(inbox.handle("topic", json, COMPLETED, TestEventListener.ShipmentData.class, (e, d) -> seen.add(d))).isTrue();
 
         assertThat(seen.getFirst().lines().getFirst().trackingMode()).isEqualTo(TestEventListener.Mode.QUANTITY);
     }
@@ -134,7 +134,7 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
         UUID id = UUID.randomUUID();
         String json = CloudEvents.inboundShipmentCompleted(id).replace("QUANTITY", "HOLOGRAM");
 
-        assertThatThrownBy(() -> inbox.handle("topic", json, SUBMITTED, TestEventListener.ShipmentData.class, (e, d) -> { }))
+        assertThatThrownBy(() -> inbox.handle("topic", json, COMPLETED, TestEventListener.ShipmentData.class, (e, d) -> { }))
                 .isInstanceOf(NonRetryableEventException.class);
         assertThat(processedCount(id)).isZero();
     }
@@ -143,7 +143,7 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
     void typedHandle_missingData_isNonRetryable() {
         String json = CloudEvents.inboundShipmentCompleted(UUID.randomUUID()).replaceAll("\"data\":\\{.*\\}\\}", "\"x\":1}");
 
-        assertThatThrownBy(() -> inbox.handle("topic", json, SUBMITTED, TestEventListener.ShipmentData.class, (e, d) -> { }))
+        assertThatThrownBy(() -> inbox.handle("topic", json, COMPLETED, TestEventListener.ShipmentData.class, (e, d) -> { }))
                 .isInstanceOf(NonRetryableEventException.class);
     }
 
@@ -151,7 +151,7 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
     void typedHandle_handlerFailure_staysTransient() {
         String json = CloudEvents.inboundShipmentCompleted(UUID.randomUUID());
 
-        assertThatThrownBy(() -> inbox.handle("topic", json, SUBMITTED, TestEventListener.ShipmentData.class,
+        assertThatThrownBy(() -> inbox.handle("topic", json, COMPLETED, TestEventListener.ShipmentData.class,
                 (e, d) -> { throw new IllegalStateException("read model row missing"); }))
                 .isInstanceOf(IllegalStateException.class);
     }
@@ -163,7 +163,7 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
         String json = CloudEvents.inboundEvent(id, CANCELLED, "{\"reason\":\"seller request\"}");
         var calls = new AtomicInteger();
 
-        boolean ran = inbox.handle("topic", json, SUBMITTED, TestEventListener.ShipmentData.class,
+        boolean ran = inbox.handle("topic", json, COMPLETED, TestEventListener.ShipmentData.class,
                 (e, d) -> calls.incrementAndGet());
 
         assertThat(ran).isFalse();
@@ -181,12 +181,12 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
         var traces = new ArrayList<String>();
         var inTx = new ArrayList<Boolean>();
 
-        boolean first = inbox.handle("topic", json, SUBMITTED, TestEventListener.ShipmentData.class, (e, d) -> {
+        boolean first = inbox.handle("topic", json, COMPLETED, TestEventListener.ShipmentData.class, (e, d) -> {
             calls.incrementAndGet();
             traces.add(org.slf4j.MDC.get("traceId"));
             inTx.add(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
         });
-        boolean second = inbox.handle("topic", json, SUBMITTED, TestEventListener.ShipmentData.class,
+        boolean second = inbox.handle("topic", json, COMPLETED, TestEventListener.ShipmentData.class,
                 (e, d) -> calls.incrementAndGet());
 
         assertThat(first).isTrue();
@@ -210,7 +210,7 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
         await().atMost(Duration.ofSeconds(30)).until(() ->
                 processedCount(submitted) + processedCount(cancelled) + processedCount(received) == 3);
 
-        assertThat(listener.multiHandled).containsExactlyInAnyOrder(SUBMITTED + ":1", CANCELLED + ":r1");
+        assertThat(listener.multiHandled).containsExactlyInAnyOrder(COMPLETED + ":1", CANCELLED + ":r1");
     }
 
     @Test
@@ -237,7 +237,7 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
 
     @Test
     void missingRequiredField_isDeadLetteredAfterOneDelivery() {
-        String message = CloudEvents.inboundEvent(UUID.randomUUID(), SUBMITTED, "{\"note\":\"no lines\"}");
+        String message = CloudEvents.inboundEvent(UUID.randomUUID(), COMPLETED, "{\"note\":\"no lines\"}");
         try (var dlt = KafkaTestSupport.consumer(kafkaBootstrapServers(), TestEventListener.MAPPED_TOPIC + ".dlt")) {
             kafka.send(TestEventListener.MAPPED_TOPIC, "m", message);
             awaitDeadLetter(dlt, message);
@@ -253,7 +253,7 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
         root.addAppender(appender);
         String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
         // Jackson quotes the rejected enum value in its message: the marker must never reach the log
-        String message = CloudEvents.inboundEvent(UUID.randomUUID(), SUBMITTED,
+        String message = CloudEvents.inboundEvent(UUID.randomUUID(), COMPLETED,
                 "{\"lines\":[{\"trackingMode\":\"Jane Doe\"}]}");
         try (var dlt = KafkaTestSupport.consumer(kafkaBootstrapServers(), TestEventListener.MAPPED_TOPIC + ".dlt")) {
             var record = new org.apache.kafka.clients.producer.ProducerRecord<String, String>(
@@ -281,7 +281,7 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
         appender.start();
         var root = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
         root.addAppender(appender);
-        String message = CloudEvents.inboundEvent(UUID.randomUUID(), SUBMITTED, "{\"note\":\"x\"}");
+        String message = CloudEvents.inboundEvent(UUID.randomUUID(), COMPLETED, "{\"note\":\"x\"}");
         try (var dlt = KafkaTestSupport.consumer(kafkaBootstrapServers(), TestEventListener.MAPPED_TOPIC + ".dlt")) {
             kafka.send(TestEventListener.MAPPED_TOPIC, "k", message);
             awaitDeadLetter(dlt, message);

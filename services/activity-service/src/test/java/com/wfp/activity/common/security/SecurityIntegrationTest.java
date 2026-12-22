@@ -140,4 +140,3 @@ class SecurityIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.roles", hasItem("ADMIN")));
     }
 }
- 

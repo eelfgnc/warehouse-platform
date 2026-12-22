@@ -28,7 +28,7 @@ Health: `/actuator/health/liveness`, `/actuator/health/readiness`. OpenAPI: `/v3
 ./mvnw verify
 ```
 
-Runs unit tests and Testcontainers integration tests (needs Docker running; images `postgres:18`, `apache/kafka:4.1.0`), then the JaCoCo gate: **line coverage >= 75 %** (ADR-0013).
+Runs unit tests and Testcontainers integration tests (needs Docker running; images `postgres:18`, `apache/kafka:4.1.0`, `quay.io/keycloak/keycloak:26.4.0`), then the JaCoCo gate: **line coverage >= 75 %** (ADR-0013).
 
 After an intended API change run `./mvnw test -Dtest=OpenApiDriftTest -Dopenapi.update=true`, then `npm run generate:api` in `frontend/`, and commit both diffs.
 

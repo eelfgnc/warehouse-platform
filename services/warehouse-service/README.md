@@ -1,0 +1,58 @@
+# warehouse-service
+
+Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). This is the **technical skeleton** (issue #52): there is no business endpoint, table, event or consumer yet.
+
+| Item | Value |
+|---|---|
+| Package | `com.wfp.warehouse` (technical code in `com.wfp.warehouse.common`) |
+| Stack | Java 25, Spring Boot 4.2.x, Maven (`mvnw`), PostgreSQL 18 + Flyway, Kafka, Keycloak JWT |
+| Port | 8084 |
+| Local defaults | database `warehouse_db`, Kafka `localhost:9094`, realm `warehouse` |
+| Database roles | `warehouse_owner` (Flyway only), `warehouse_app` (runtime), ADR-0018 |
+
+## Run locally
+
+Requires the infrastructure from `infra/` (PostgreSQL, Kafka, Keycloak) and `JAVA_HOME` pointing to JDK 25.
+
+```
+cp .env.example .env        # fill in the passwords, load the variables into your shell / IDE run config
+./mvnw spring-boot:run      # Windows: .\mvnw.cmd spring-boot:run
+```
+
+All settings are environment variables with local defaults (`src/main/resources/application.yml`; list in `.env.example`). Passwords have no default.
+Health: `/actuator/health/liveness`, `/actuator/health/readiness`. OpenAPI: `/v3/api-docs`. Metrics: `/actuator/prometheus`.
+
+## Build and test
+
+```
+./mvnw verify
+```
+
+Runs unit tests and Testcontainers integration tests (needs Docker running; images `postgres:18`, `apache/kafka:4.1.0`), then the JaCoCo gate: **line coverage >= 75 %** (ADR-0013).
+
+After an intended API change run `./mvnw test -Dtest=OpenApiDriftTest -Dopenapi.update=true`, then `npm run generate:api` in `frontend/`, and commit both diffs.
+
+Docker image: `docker build -t warehouse-service .`
+
+## Patterns
+
+The technical code is a copy of the reference implementation; the rules for security, errors, correlation, outbox, inbox, idempotency, audit, retention, OpenAPI and feature slices are described in [`services/catalog-service/README.md`](../catalog-service/README.md). Differences:
+
+| Topic | In this service |
+|---|---|
+| Authorization | `/internal/**` requires the technical role `SERVICE`; user tokens get `403`. Every other request requires `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER` or `ADMIN`: sellers, the technical role and tokens without a platform role get `403`. Endpoints still declare their own `@PreAuthorize`. |
+| Database | `V1` also creates the `btree_gist` extension (`architecture/database/warehouse-service.md`, section 1). |
+| Outbox | `send-timeout` is 20 s, longer than the producer's `delivery.timeout.ms` (15 s), so the relay does not resend a record that can still be delivered. Delivery stays at-least-once. |
+| Search | No `pg_trgm` and no `plan_cache_mode` setting: the data model uses no trigram index. |
+
+## Compose profile `warehouse`
+
+Defined in `infra/docker-compose.yml` (profiles `warehouse` and `apps`), from the repository root:
+
+```
+cp infra/.env.example infra/.env      # once; gitignored
+docker compose -f infra/docker-compose.yml --profile warehouse up -d --build --wait
+docker compose -f infra/docker-compose.yml --profile "*" down -v   # without --profile the service container keeps running
+```
+
+It builds this folder, starts PostgreSQL, Kafka and Keycloak first (healthy), and publishes port 8084 (`WAREHOUSE_HOST_PORT`). `mem_limit` is 384 MB. Inside Docker the service uses `WAREHOUSE_DB_URL=jdbc:postgresql://postgres:5432/warehouse_db` and `KAFKA_BOOTSTRAP_SERVERS=kafka:9092`. Token validation works as for catalog-service: the issuer stays `http://localhost:8180/realms/warehouse` and is validated, the signing keys are fetched from `keycloak:8180`.

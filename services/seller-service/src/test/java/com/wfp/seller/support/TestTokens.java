@@ -23,11 +23,19 @@ public final class TestTokens {
     }
 
     public static String token(String sub, List<String> roles, String sellerId, List<String> warehouseIds) {
+        return token(sub, roles, sellerId, warehouseIds, null);
+    }
+
+    public static String token(String sub, List<String> roles, String sellerId, List<String> warehouseIds,
+                               String email) {
         try {
             JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder().subject(sub)
                     .expirationTime(new Date(System.currentTimeMillis() + 300_000)).claim("roles", roles);
             if (sellerId != null) {
                 claims.claim("seller_id", sellerId);
+            }
+            if (email != null) {
+                claims.claim("email", email);
             }
             if (warehouseIds != null) {
                 claims.claim("warehouse_ids", warehouseIds);

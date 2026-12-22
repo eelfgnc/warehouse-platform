@@ -21,8 +21,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * The single role-less endpoint group: {@code POST /api/v1/seller-applications} and {@code GET .../me}. The
- * controllers come with the feature issue, so a request that passes authorization ends in "not found" here.
+ * The single role-less endpoint group: {@code POST /api/v1/seller-applications} and {@code GET .../me}. An
+ * empty body and an unknown applicant are used, so a request that passes authorization ends in 422 or 404 here.
  */
 class RoleLessAccessIntegrationTest extends IntegrationTestBase {
 
@@ -67,7 +67,7 @@ class RoleLessAccessIntegrationTest extends IntegrationTestBase {
     void authenticatedWithoutRole_passesTheRoleLessGroup(String token) throws Exception {
         for (var endpoint : roleLessEndpoints().map(Arguments::get).toList()) {
             int status = perform((String) endpoint[0], (String) endpoint[1], token).andReturn().getResponse().getStatus();
-            // passed authorization: neither 401 nor 403, there is just no handler yet
+            // passed authorization: neither 401 nor 403
             assertThat(status).as("%s %s", endpoint[0], endpoint[1]).isNotIn(401, 403).isLessThan(500);
         }
     }

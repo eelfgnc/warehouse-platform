@@ -68,6 +68,14 @@ class OutboxIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void relayWaitsLongerThanTheProducerKeepsTryingToDeliver() {
+        var producer = kafka.getProducerFactory().getConfigurationProperties();
+        long deliveryTimeout = Long.parseLong(producer.get("delivery.timeout.ms").toString());
+
+        assertThat(properties.sendTimeout()).isGreaterThan(Duration.ofMillis(deliveryTimeout));
+    }
+
+    @Test
     void rolledBackTransactionLeavesNoEvent() {
         String topic = "test.outbox.rollback." + UUID.randomUUID();
         try {
@@ -166,10 +174,14 @@ class OutboxIntegrationTest extends IntegrationTestBase {
         try (var consumer = KafkaTestSupport.consumer(kafkaBootstrapServers(), topic)) {
             var records = KafkaTestSupport.poll(consumer, 30, Duration.ofSeconds(30));
             records.addAll(KafkaTestSupport.poll(consumer, Integer.MAX_VALUE, Duration.ofSeconds(2)));
-            assertThat(records).hasSize(30);
-            for (int i = 0; i < 30; i++) {
-                assertThat(json.readTree(records.get(i).value()).path("data").path("n").asInt()).isEqualTo(i);
+            // delivery is at-least-once (ADR-0006): a repeated send is legitimate, so only the first copy of each event
+            // counts, as in a consumer's inbox
+            var byEventId = new java.util.LinkedHashMap<String, Integer>();
+            for (var record : records) {
+                JsonNode envelope = json.readTree(record.value());
+                byEventId.putIfAbsent(envelope.path("id").asString(), envelope.path("data").path("n").asInt());
             }
+            assertThat(byEventId.values()).containsExactlyElementsOf(java.util.stream.IntStream.range(0, 30).boxed().toList());
         }
     }
 

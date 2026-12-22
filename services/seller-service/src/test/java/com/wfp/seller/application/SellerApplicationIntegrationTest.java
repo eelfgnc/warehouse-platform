@@ -219,6 +219,40 @@ class SellerApplicationIntegrationTest extends IntegrationTestBase {
         assertThat(applications()).isEqualTo(1);
     }
 
+    /**
+     * Another application of the same user is inserted, but not committed, before the request starts. The request
+     * passes the first checks and waits at the unique index until the other transaction ends with the given status.
+     */
+    @ParameterizedTest
+    @CsvSource({"PENDING,409,APPLICATION_ALREADY_PENDING", "APPROVED,409,ALREADY_A_SELLER", "REJECTED,201,"})
+    void s_ac4_ac6_submitThatOverlapsAnotherApplication(String otherStatus, int status, String code) throws Exception {
+        try (var pool = Executors.newSingleThreadExecutor();
+             var other = java.sql.DriverManager.getConnection(jdbcUrl(), "seller_owner", "owner")) {
+            other.setAutoCommit(false);
+            try (var statement = other.createStatement()) {
+                statement.execute("""
+                        INSERT INTO seller_application (id, applicant_user_id, company_name, contact_name, phone,
+                            address_line1, address_city, address_country)
+                        VALUES (gen_random_uuid(), '%s', 'Other', 'Jane', '+905551112233', 'Street 1', 'Izmir', 'TR')
+                        """.formatted(user));
+                var response = pool.submit(() -> mvc.perform(submit(token, BODY)).andReturn().getResponse());
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(20)).until(() -> jdbc
+                        .sql("SELECT count(*) FROM pg_locks WHERE NOT granted").query(Long.class).single() >= 1);
+                if (!otherStatus.equals("PENDING")) {
+                    statement.execute("""
+                            UPDATE seller_application SET status = '%s', decided_at = now(),
+                                decided_by_user_id = gen_random_uuid(), rejection_reason = %s
+                            WHERE applicant_user_id = '%s'""".formatted(otherStatus,
+                            otherStatus.equals("REJECTED") ? "'No'" : "NULL", user));
+                }
+                other.commit();
+                assertThat(response.get().getStatus()).isEqualTo(status);
+                assertThat(json.readTree(response.get().getContentAsString()).path("code").asString(null)).isEqualTo(code);
+            }
+        }
+        assertThat(applications()).isEqualTo(status == 201 ? 2 : 1);
+    }
+
     @Test
     void s_ac5_afterARejection_aNewApplicationIsAccepted() throws Exception {
         UUID first = submitted();

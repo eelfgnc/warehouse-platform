@@ -71,7 +71,10 @@ public class ApplicationReviewService {
     public ApplicationResponse get(UUID applicationId) {
         SellerApplication application = applications.findById(applicationId)
                 .orElseThrow(() -> notFound(applicationId));
-        return ApplicationResponse.from(application, sellers.findByApplicationId(applicationId).orElse(null));
+        // only for APPROVED: an approval that commits between the two reads must not add a seller to a PENDING answer
+        Seller seller = application.getStatus() == ApplicationStatus.APPROVED
+                ? sellers.findByApplicationId(applicationId).orElse(null) : null;
+        return ApplicationResponse.from(application, seller);
     }
 
     /**

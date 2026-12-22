@@ -54,6 +54,8 @@ class DevSeed implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        // a second instance that starts at the same time waits here and then finds the data
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtext('warehouse.dev-seed'))").query(rs -> { });
         if (jdbc.sql("SELECT EXISTS (SELECT 1 FROM warehouse)").query(Boolean.class).single()) {
             return;
         }

@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.MDC;
@@ -27,7 +28,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         this.correlation = correlation;
     }
 
-    private static final Pattern TRACEPARENT = Pattern.compile("^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$");
+    private static final Pattern TRACEPARENT = Pattern.compile("^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$");
 
     private static String fromTraceparent(String header) {
         if (header != null) {
@@ -39,6 +40,10 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         return UUID.randomUUID().toString().replace("-", "");
     }
 
+    private static String newSpanId() {
+        return String.format("%016x", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
@@ -47,6 +52,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         if (traceId == null) {
             traceId = fromTraceparent(request.getHeader("traceparent"));
             MDC.put(CorrelationContext.MDC_TRACE_ID, traceId);
+            MDC.put(CorrelationContext.MDC_SPAN_ID, newSpanId());
             generated = true;
         }
         response.setHeader(HEADER, traceId);
@@ -55,6 +61,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         } finally {
             if (generated) {
                 MDC.remove(CorrelationContext.MDC_TRACE_ID);
+                MDC.remove(CorrelationContext.MDC_SPAN_ID);
             }
         }
     }

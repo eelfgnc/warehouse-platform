@@ -276,7 +276,8 @@ class IdempotentConsumerIntegrationTest extends IntegrationTestBase {
         var line = errors.getFirst();
         assertThat(line.getFormattedMessage()).contains("Dead-lettering", "key=shipment-42",
                 "cause=NonRetryableEventException").doesNotContain("Jane").doesNotContain("HOLOGRAM");
-        assertThat(line.getMDCPropertyMap()).containsEntry("traceId", traceId);
+        assertThat(line.getMDCPropertyMap()).containsEntry("traceId", traceId)
+                .containsEntry("spanId", "00f067aa0ba902b7");
     }
 
     @Test

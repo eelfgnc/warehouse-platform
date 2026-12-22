@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 public class CorrelationContext {
 
     public static final String MDC_TRACE_ID = "traceId";
+    public static final String MDC_SPAN_ID = "spanId";
 
     private final ObjectProvider<Tracer> tracer;
 

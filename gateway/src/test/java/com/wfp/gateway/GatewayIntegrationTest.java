@@ -8,11 +8,14 @@ import java.net.http.HttpResponse;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
@@ -25,6 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
         // nothing listens on port 1: simulates an unreachable backend service
         "ACTIVITY_SERVICE_URL=http://localhost:1"
 })
+@ExtendWith(OutputCaptureExtension.class)
 class GatewayIntegrationTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -150,6 +154,26 @@ class GatewayIntegrationTest {
         Map<String, String> received = TestEnvironment.RECEIVED.get("catalog");
         assertThat(received.get("x-correlation-id")).isEqualTo(correlationId);
         assertThat(received.get("traceparent")).matches("00-" + correlationId + "-[0-9a-f]{16}-0[01]");
+    }
+
+    @Test
+    void accessLogLineIsJsonWithTheTraceIdAndSpanIdSentToTheService(CapturedOutput output) throws Exception {
+        String traceId = gateway().get("/api/v1/products", auth()).headers()
+                .firstValue("X-Correlation-Id").orElseThrow();
+
+        // written just after the response is sent, so it can arrive slightly later than the response
+        String line = null;
+        for (int i = 0; line == null && i < 50; i++) {
+            Thread.sleep(100);
+            line = output.getOut().lines()
+                    .filter(l -> l.contains("gateway.access") && l.contains(traceId)).findFirst().orElse(null);
+        }
+        assertThat(line).as("access log line of trace " + traceId).isNotNull();
+        JsonNode json = JSON.readTree(line);
+        assertThat(json.path("traceId").asString()).isEqualTo(traceId);
+        assertThat(json.path("spanId").asString()).matches("[0-9a-f]{16}");
+        assertThat(TestEnvironment.RECEIVED.get("catalog").get("traceparent"))
+                .startsWith("00-" + traceId + "-" + json.path("spanId").asString() + "-");
     }
 
     @Test

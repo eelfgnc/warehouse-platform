@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 import java.io.IOException;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -40,10 +41,12 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
             // Tracing is not available (should not happen): still correlate logs and errors.
             traceId = UUID.randomUUID().toString().replace("-", "");
             MDC.put(CorrelationContext.MDC_TRACE_ID, traceId);
+            MDC.put(CorrelationContext.MDC_SPAN_ID, newSpanId());
             generated = true;
         }
         String traceparent = correlation.traceparent().orElseGet(() -> "00-" + correlation.traceId().orElseThrow()
-                + "-" + String.format("%016x", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)) + "-00");
+                + "-" + Optional.ofNullable(MDC.get(CorrelationContext.MDC_SPAN_ID))
+                        .orElseGet(CorrelationIdFilter::newSpanId) + "-00");
         response.setHeader(HEADER, traceId);
         try {
             chain.doFilter(
@@ -52,8 +55,13 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         } finally {
             if (generated) {
                 MDC.remove(CorrelationContext.MDC_TRACE_ID);
+                MDC.remove(CorrelationContext.MDC_SPAN_ID);
             }
         }
+    }
+
+    private static String newSpanId() {
+        return String.format("%016x", ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
     }
 
     /** Ignores attempts (by the proxied service's response) to set the correlation header again. */

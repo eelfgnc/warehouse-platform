@@ -22,7 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
  * back its changes and the inbox row together, so the redelivery is processed again.
  *
  * <p>The trace of the event ({@code traceparent} attribute) is put in the logging context while the handler runs,
- * so handler logs and the outbox/audit events written by the handler carry the original trace ID (ADR-0012).
+ * so handler logs and the outbox/audit events written by the handler carry the original trace ID (ADR-0012). The
+ * consumer starts no span of its own: {@code spanId} in its log lines is the span that published the event.
  *
  * <p>Errors (TL-9): an envelope that cannot be parsed throws {@link NonRetryableEventException} (straight to the
  * dead-letter topic); handlers throw the same for impossible states or unknown enum values. Any other exception is
@@ -66,7 +67,7 @@ public class IdempotentConsumer {
     private static final Logger log = LoggerFactory.getLogger(IdempotentConsumer.class);
     /** {@code <domain>.<EventName>.v<major>}, e.g. {@code inbound.InboundShipmentSubmitted.v1} (events.md). */
     private static final Pattern EVENT_TYPE = Pattern.compile("^[a-z][a-z0-9-]*\\.[A-Z][A-Za-z0-9]*\\.v[0-9]+$");
-    private static final Pattern TRACEPARENT = Pattern.compile("^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$");
+    private static final Pattern TRACEPARENT = Pattern.compile("^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$");
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
@@ -94,11 +95,13 @@ public class IdempotentConsumer {
             return false;
         }
         String previousTraceId = MDC.get(CorrelationContext.MDC_TRACE_ID);
+        String previousSpanId = MDC.get(CorrelationContext.MDC_SPAN_ID);
         String previousTraceparent = MDC.get(CorrelationContext.MDC_TRACEPARENT);
         var matcher = event.traceparent() == null ? null : TRACEPARENT.matcher(event.traceparent());
         boolean traced = matcher != null && matcher.matches();
         if (traced) {
             MDC.put(CorrelationContext.MDC_TRACE_ID, matcher.group(1));
+            MDC.put(CorrelationContext.MDC_SPAN_ID, matcher.group(2));
             MDC.put(CorrelationContext.MDC_TRACEPARENT, event.traceparent());
         }
         try {
@@ -106,6 +109,7 @@ public class IdempotentConsumer {
         } finally {
             if (traced) {
                 restore(CorrelationContext.MDC_TRACE_ID, previousTraceId);
+                restore(CorrelationContext.MDC_SPAN_ID, previousSpanId);
                 restore(CorrelationContext.MDC_TRACEPARENT, previousTraceparent);
             }
         }

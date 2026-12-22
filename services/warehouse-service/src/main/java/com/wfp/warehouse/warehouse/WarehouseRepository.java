@@ -1,6 +1,7 @@
 package com.wfp.warehouse.warehouse;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,6 +14,8 @@ import org.springframework.data.jpa.repository.Query;
 interface WarehouseRepository extends JpaRepository<Warehouse, UUID> {
 
     Page<Warehouse> findByIdIn(Collection<UUID> ids, Pageable page);
+
+    Page<Warehouse> findByUpdatedAtGreaterThanEqual(Instant updatedFrom, Pageable page);
 
     boolean existsByCode(String code);
 

@@ -9,6 +9,7 @@ import com.wfp.warehouse.common.security.WarehouseScope;
 import com.wfp.warehouse.common.util.Ids;
 import com.wfp.warehouse.common.util.Timestamps;
 import com.wfp.warehouse.location.dto.CreateLocationRequest;
+import com.wfp.warehouse.location.dto.LocationBackfillItem;
 import com.wfp.warehouse.location.dto.LocationResponse;
 import com.wfp.warehouse.location.dto.LocationSnapshot;
 import com.wfp.warehouse.location.dto.UpdateLocationRequest;
@@ -25,6 +26,7 @@ import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -101,6 +103,14 @@ public class LocationService {
     @Transactional(readOnly = true)
     public LocationResponse get(CurrentUser user, UUID id) {
         return LocationResponse.from(inScope(user, id, locations.findById(id).orElseThrow(() -> notFound(id))));
+    }
+
+    /** UC-WAREHOUSE-029: active and inactive, no staff scope. {@code updatedFrom} may be null. */
+    @Transactional(readOnly = true)
+    public Page<LocationBackfillItem> snapshots(Instant updatedFrom, Pageable page) {
+        var found = updatedFrom == null
+                ? locations.findAll(page) : locations.findByUpdatedAtGreaterThanEqual(updatedFrom, page);
+        return found.map(LocationBackfillItem::from);
     }
 
     /** UC-WAREHOUSE-008. Only a type change asks inventory-service (TL-26); no change writes nothing (TL-7). */

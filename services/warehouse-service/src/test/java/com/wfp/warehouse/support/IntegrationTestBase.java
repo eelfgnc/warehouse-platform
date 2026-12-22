@@ -21,7 +21,9 @@ public abstract class IntegrationTestBase {
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18")
             .withDatabaseName("warehouse_db")
             .withInitScript("test-db-init.sql");
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.0");
+    // The start sometimes fails with "testcontainers_start.sh: Text file busy" (exit code 126).
+    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.0")
+            .withStartupAttempts(3);
 
     static {
         POSTGRES.start();

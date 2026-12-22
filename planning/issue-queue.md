@@ -24,20 +24,25 @@ The **single source of truth** for the order of open implementation issues. Main
 | 2 | #11 | — | infra | — | done | chore(ci): GitHub Actions quality gates and Dependabot — merged |
 | 3 | #12 | — | backend | — | done | feat(catalog): technical skeleton and reference implementation — PR #17 merged |
 | 4 | #14 | — | frontend | — | done | feat(frontend): application skeleton — PR #19 merged |
-| 5 | #26 | 1 | infra | A | in-review | fix(ci): main is red — PR #27 |
-| 6 | #25 | 1 | backend | A | in-review | fix(catalog): reference implementation review follow-ups — PR #28; blocks every new service skeleton |
-| 7 | #13 | 1 | backend | A | in-progress | feat(gateway): API gateway skeleton — adds the gateway compose profile |
-| 8 | #29 | 1 | frontend | B | in-review | fix(frontend): skeleton review follow-ups — PR #31 |
-| 9 | #24 | 1 | docs | B | in-review | docs: phase 4 review follow-ups — PR #32 |
-| 10 | #30 | 1 | infra | B | blocked | chore(infra): catalog-service compose profile — infra/ serialized after #13 |
-| 11 | #7 | 1 | docs | C | in-progress | docs: phase 5 epics, issues and queue — deps #24; this backlog; stacked on PR #32 |
-| 12 | #47 | 1 | infra | C | blocked | [[EPIC-001]]/01 chore(infra): fixed IDs for the sample Keycloak users — waits for #30 |
-| 13 | #48 | 1 | backend:catalog | C | blocked | [[EPIC-002]]/01 feat(catalog): create, list and view products — waits for #25 |
-| 14 | #49 | 1 | backend:catalog | D | blocked | [[EPIC-002]]/02 feat(catalog): update, deactivate and reactivate products — waits for [[EPIC-002]]/01 (#48) |
-| 15 | #50 | 1 | backend:seller | D | blocked | [[EPIC-003]]/01 feat(seller): seller-service technical skeleton and compose profile — waits for #25, #30, [[EPIC-001]]/01 (#47) (infra/ serialization: after [[EPIC-001]]/01 (#47)) |
-| 16 | #51 | 1 | frontend | D | blocked | [[EPIC-010]]/01 feat(frontend): shared DataTable wrapper, list patterns and problem-details handling — waits for #29 |
-| 17 | #52 | 1 | backend:warehouse | E | blocked | [[EPIC-004]]/01 feat(warehouse): warehouse-service technical skeleton and compose profile — waits for #25, #30, [[EPIC-003]]/01 (#50) (infra/ serialization: after [[EPIC-003]]/01 (#50)) |
-| 18 | #53 | 1 | frontend | E | blocked | [[EPIC-011]]/03 feat(frontend): seller product list, detail and form — waits for [[EPIC-002]]/02 (#49), [[EPIC-010]]/01 (#51) |
+| 5 | #26 | 1 | infra | A | done | fix(ci): main is red — PR #27 merged |
+| 6 | #25 | 1 | backend | A | done | fix(catalog): reference implementation review follow-ups — PR #28 merged |
+| 7 | #13 | 1 | backend | A | done | feat(gateway): API gateway skeleton — PR #33 merged |
+| 8 | #29 | 1 | frontend | B | done | fix(frontend): skeleton review follow-ups — PR #31 merged |
+| 9 | #24 | 1 | docs | B | done | docs: phase 4 review follow-ups — PR #32 merged |
+| 10 | #30 | 1 | infra | B | done | chore(infra): catalog-service compose profile — PR #165 merged |
+| 11 | #7 | 1 | docs | C | done | docs: phase 5 epics, issues and queue — PR #158 merged |
+| 12 | #47 | 1 | infra | C | done | [[EPIC-001]]/01 chore(infra): fixed IDs for the sample Keycloak users — PR #169 merged |
+| 13 | #48 | 1 | backend:catalog | C | done | [[EPIC-002]]/01 feat(catalog): create, list and view products — PR #166 merged |
+| 13a | #167 | 1 | backend:catalog | — | done | fix(catalog): common code gaps before the next service skeleton — PR #170 merged |
+| 13b | #172 | 1 | infra | — | done | fix(ci): main is red after the TypeScript 7 and Spring Boot 4.2 updates — PR #173 merged |
+| 13c | #159 | 1 | backend:catalog, gateway | — | in-review | fix(observability): add spanId to JSON logs — PR #182; seller-service (#50) needs the same change |
+| 13d | #168 | 1 | docs | — | in-review | docs: enum validation rule, maximum page and product barcode index — PR #181 |
+| 13e | #180 | 1 | backend:catalog | — | in-review | perf(catalog): index on product.barcode for the product search — PR #183 |
+| 14 | #49 | 1 | backend:catalog | D | ready | [[EPIC-002]]/02 feat(catalog): update, deactivate and reactivate products — dependency #48 is merged |
+| 15 | #50 | 1 | backend:seller | D | in-progress | [[EPIC-003]]/01 feat(seller): seller-service technical skeleton and compose profile — draft PR #174 |
+| 16 | #51 | 1 | frontend | D | done | [[EPIC-010]]/01 feat(frontend): shared DataTable wrapper, list patterns and problem-details handling — PR #164 merged |
+| 17 | #52 | 1 | backend:warehouse | E | blocked | [[EPIC-004]]/01 feat(warehouse): warehouse-service technical skeleton and compose profile — waits for [[EPIC-003]]/01 (#50) (infra/ serialization: after [[EPIC-003]]/01 (#50)) |
+| 18 | #53 | 1 | frontend | E | blocked | [[EPIC-011]]/03 feat(frontend): seller product list, detail and form — waits for [[EPIC-002]]/02 (#49) |
 | 19 | #54 | 2 | backend:catalog | F | blocked | [[EPIC-002]]/03 feat(catalog): lock tracking mode on InboundShipmentSubmitted — waits for [[EPIC-002]]/02 (#49) |
 | 20 | #55 | 2 | backend:seller | F | blocked | [[EPIC-003]]/02 feat(seller): submit a seller application and view its status — waits for [[EPIC-003]]/01 (#50) |
 | 21 | #56 | 2 | backend:warehouse | F | blocked | [[EPIC-004]]/02 feat(warehouse): warehouses and the default inbound warehouse — waits for [[EPIC-004]]/01 (#52) |

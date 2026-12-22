@@ -55,6 +55,12 @@ public class WarehouseService {
     /** UC-WAREHOUSE-001. The first warehouse becomes the default for inbound. */
     @Transactional
     public WarehouseResponse create(CurrentUser user, CreateWarehouseRequest request) {
+        return create(user, Ids.newId(), request);
+    }
+
+    /** With a given ID, for the sample data of local development. */
+    @Transactional
+    public WarehouseResponse create(CurrentUser user, UUID id, CreateWarehouseRequest request) {
         warehouses.lockDefaultForInbound(); // also makes the code check race-free
         if (warehouses.existsByCode(request.code())) {
             throw ApiException.conflict("DUPLICATE_WAREHOUSE_CODE",
@@ -63,7 +69,7 @@ public class WarehouseService {
         boolean first = warehouses.findDefaultForUpdate().isEmpty();
         var now = now();
         LocalTime dayStart = request.dayStartTime() == null ? DEFAULT_DAY_START : LocalTime.parse(request.dayStartTime());
-        var warehouse = warehouses.saveAndFlush(new Warehouse(Ids.newId(), request.code(), request.name(),
+        var warehouse = warehouses.saveAndFlush(new Warehouse(id, request.code(), request.name(),
                 request.address(), request.timeZone(), dayStart, first, user.userId(), now));
 
         publish("warehouse.WarehouseCreated.v1", warehouse, now);

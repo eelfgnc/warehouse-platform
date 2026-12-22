@@ -2,11 +2,12 @@ package com.wfp.inbound.readmodel;
 
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -25,13 +26,13 @@ import org.springframework.web.client.RestClientResponseException;
 class ReadModelBackfill implements SmartInitializingSingleton {
 
     private static final Logger log = LoggerFactory.getLogger(ReadModelBackfill.class);
-    /** Later passes look back a little further than the pass before, in case the clocks of the services differ. */
-    private static final Duration OVERLAP = Duration.ofMinutes(5);
-    private static final int MAX_PASSES = 10;
 
-    /** {@code save} gets the snapshot and the start of the pass, and returns whether the row was written. */
+    /**
+     * @param cursor the time by which the owner sorts, or null if it sorts by the ID, which never changes
+     * @param save   gets the snapshot and the start of the backfill, and returns whether the row was written
+     */
     private record Source<T>(String table, String url, ParameterizedTypeReference<SnapshotClient.Page<T>> type,
-                             BiPredicate<T, Instant> save) {
+                             Function<T, Instant> cursor, BiPredicate<T, Instant> save) {
     }
 
     private final ReadModelStore store;
@@ -50,14 +51,14 @@ class ReadModelBackfill implements SmartInitializingSingleton {
         this.sources = List.of(
                 new Source<>("product_summary", properties.catalogUrl() + "/internal/v1/products",
                         new ParameterizedTypeReference<SnapshotClient.Page<ProductSnapshot>>() {
-                        }, (product, readAt) -> store.save(product)),
+                        }, ProductSnapshot::updatedAt, (product, readAt) -> store.save(product)),
                 // the snapshot has no event time; it was the current state when it was read
                 new Source<>("warehouse_summary", properties.warehouseUrl() + "/internal/v1/warehouses",
                         new ParameterizedTypeReference<SnapshotClient.Page<WarehouseSnapshot>>() {
-                        }, store::save),
+                        }, null, store::save),
                 new Source<>("location_summary", properties.warehouseUrl() + "/internal/v1/locations",
                         new ParameterizedTypeReference<SnapshotClient.Page<LocationSnapshot>>() {
-                        }, (location, readAt) -> store.save(location)));
+                        }, null, (location, readAt) -> store.save(location)));
     }
 
     /** Decided before the Kafka listeners start: their first event would make an empty table look filled. */
@@ -109,29 +110,30 @@ class ReadModelBackfill implements SmartInitializingSingleton {
     }
 
     /**
-     * A row that changes while the pages are read can move another row to a page that was already read. So the changes
-     * since the start of the pass are read again until a pass brings nothing new.
+     * A product that changes while the pages are read moves to the end of the list, and every product after its old
+     * place moves up by one. The next page would then skip one. So the reading goes on from the time of the last
+     * product instead of the next page number. Changes after the end arrive as events.
      */
     private <T> int fill(Source<T> source) {
-        int total = 0;
+        Instant started = clock.instant();
         Instant from = null;
-        for (int pass = 0; pass < MAX_PASSES; pass++) {
-            Instant started = clock.instant();
-            int written = 0;
-            int pages = 1;
-            for (int page = 0; page < pages; page++) {
-                var answer = client.page(source.url(), from, page, source.type());
-                pages = answer.page().totalPages();
-                for (T snapshot : answer.content()) {
-                    written += source.save().test(snapshot, started) ? 1 : 0;
-                }
+        int page = 0;
+        int written = 0;
+        while (true) {
+            var answer = client.page(source.url(), from, page, source.type());
+            for (T snapshot : answer.content()) {
+                written += source.save().test(snapshot, started) ? 1 : 0;
             }
-            total += written;
-            if (written == 0) {
-                break;
+            if (answer.content().isEmpty() || page + 1 >= answer.page().totalPages()) {
+                return written;
             }
-            from = started.minus(OVERLAP);
+            Instant last = source.cursor() == null ? null : source.cursor().apply(answer.content().getLast());
+            if (Objects.equals(last, from)) {
+                page++; // sorted by ID, or a whole page with the same time
+            } else {
+                from = last;
+                page = 0;
+            }
         }
-        return total;
     }
 }

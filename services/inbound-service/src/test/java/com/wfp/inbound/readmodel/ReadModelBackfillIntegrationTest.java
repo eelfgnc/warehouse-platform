@@ -13,10 +13,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,8 +39,13 @@ class ReadModelBackfillIntegrationTest extends IntegrationTestBase {
     @Autowired RestClient.Builder http;
 
     private final List<String> calls = new CopyOnWriteArrayList<>();
-    private final List<String> products = new ArrayList<>();
+    private final List<Product> products = new CopyOnWriteArrayList<>();
+    /** Runs after a page of products was answered. */
+    private volatile Runnable afterPage = () -> { };
     private volatile boolean catalogDown;
+
+    private record Product(UUID id, String sku, int version, Instant updatedAt) {
+    }
     private HttpServer stub;
     private ReadModelBackfill backfill;
 
@@ -63,28 +69,53 @@ class ReadModelBackfillIntegrationTest extends IntegrationTestBase {
 
     @Test
     void emptyTablesAreFilledFromAllPages() {
-        products.add(product("SKU-1", 1));
-        products.add(product("SKU-2", 7));
+        addProduct("SKU-1", 1, 10);
+        addProduct("SKU-2", 7, 20);
+        // changed in the same millisecond: more of them than fit on one page
+        addProduct("SKU-3", 1, 20);
+        addProduct("SKU-4", 1, 20);
 
         startBackfill("");
         await().atMost(Duration.ofSeconds(10)).until(() -> count("location_summary") == 1);
 
         assertThat(jdbc.sql("SELECT sku FROM product_summary ORDER BY sku").query(String.class).list())
-                .containsExactly("SKU-1", "SKU-2");
+                .containsExactly("SKU-1", "SKU-2", "SKU-3", "SKU-4");
         assertThat(jdbc.sql("SELECT source_occurred_at FROM warehouse_summary").query(java.sql.Timestamp.class).single()
                 .toInstant()).isEqualTo(NOW);
         assertThat(calls).contains("POST /token grant_type=client_credentials&client_id=inbound-service&client_secret=s",
-                "GET " + PRODUCTS + "?page=0&size=100 Bearer t1", "GET " + PRODUCTS + "?page=1&size=100 Bearer t1",
-                // read again from the start of the first pass, because rows can move between pages
-                "GET " + PRODUCTS + "?page=0&size=100&updatedFrom=2026-12-01T09:55:00Z Bearer t1");
+                "GET " + PRODUCTS + "?page=0&size=100 Bearer t1",
+                "GET " + PRODUCTS + "?page=0&size=100&updatedFrom=2026-12-01T09:00:20Z Bearer t1",
+                "GET " + PRODUCTS + "?page=1&size=100&updatedFrom=2026-12-01T09:00:20Z Bearer t1");
+    }
+
+    @Test
+    void aProductThatMovesToTheEndDoesNotHideAnother() {
+        for (int i = 1; i <= 6; i++) {
+            addProduct("SKU-" + i, 1, i);
+        }
+        afterPage = () -> {
+            afterPage = () -> { };
+            Product first = products.removeFirst();
+            products.add(new Product(first.id(), "SKU-1", 2, NOW));
+        };
+
+        startBackfill("");
+        await().atMost(Duration.ofSeconds(10)).until(() -> count("location_summary") == 1);
+
+        assertThat(jdbc.sql("SELECT sku FROM product_summary ORDER BY sku").query(String.class).list())
+                .containsExactly("SKU-1", "SKU-2", "SKU-3", "SKU-4", "SKU-5", "SKU-6");
+        assertThat(jdbc.sql("SELECT source_version FROM product_summary WHERE sku = 'SKU-1'").query(Integer.class)
+                .single()).isEqualTo(2);
     }
 
     @Test
     void aFilledTableIsNotTouchedUnlessForced() {
         UUID known = UUID.randomUUID();
-        store.save(new ProductSnapshot(known, known, "OLD", "Old", TrackingMode.QUANTITY, false, true, 3));
-        products.add(product("SKU-1", 1));
-        products.add(product("STALE", 2, known));
+        store.save(new ProductSnapshot(known, known, "OLD", "Old", TrackingMode.QUANTITY, false, true, 3, null));
+        products.add(new Product(known, "STALE", 2, Instant.parse("2026-12-01T09:00:05Z")));
+        addProduct("SKU-1", 1, 10);
+        addProduct("SKU-2", 1, 20);
+        addProduct("SKU-3", 1, 30);
 
         startBackfill("");
         await().atMost(Duration.ofSeconds(10)).until(() -> count("location_summary") == 1);
@@ -92,7 +123,8 @@ class ReadModelBackfillIntegrationTest extends IntegrationTestBase {
         assertThat(count("product_summary")).isEqualTo(1);
 
         startBackfill("force");
-        await().atMost(Duration.ofSeconds(10)).until(() -> count("product_summary") == 2);
+        // the stale snapshot was on the first page, so it has been handled
+        await().atMost(Duration.ofSeconds(10)).until(() -> count("product_summary") == 4);
         // the newer version wins here too
         assertThat(jdbc.sql("SELECT sku FROM product_summary WHERE product_id = ?").param(known).query(String.class)
                 .single()).isEqualTo("OLD");
@@ -101,14 +133,14 @@ class ReadModelBackfillIntegrationTest extends IntegrationTestBase {
     @Test
     void anOwnerThatIsDownIsAskedAgainAndDoesNotStopTheOthers() {
         catalogDown = true;
-        products.add(product("SKU-1", 1));
+        addProduct("SKU-1", 1, 10);
 
         startBackfill("");
         await().atMost(Duration.ofSeconds(10)).until(() -> count("location_summary") == 1);
         assertThat(count("product_summary")).isZero();
         // an event that arrives in the meantime does not make the table count as filled
         UUID fromEvent = UUID.randomUUID();
-        store.save(new ProductSnapshot(fromEvent, fromEvent, "EVENT", "New", TrackingMode.QUANTITY, false, true, 1));
+        store.save(new ProductSnapshot(fromEvent, fromEvent, "EVENT", "New", TrackingMode.QUANTITY, false, true, 1, null));
 
         catalogDown = false;
         await().atMost(Duration.ofSeconds(10)).until(() -> count("product_summary") == 2);
@@ -136,9 +168,7 @@ class ReadModelBackfillIntegrationTest extends IntegrationTestBase {
         } else {
             calls.add("GET " + path + "?" + query + " " + exchange.getRequestHeaders().getFirst("Authorization"));
             body = switch (path) {
-                // one product per page
-                case PRODUCTS -> products.isEmpty() ? NO_ROWS
-                        : page(products.get(query.startsWith("page=0") ? 0 : 1), products.size());
+                case PRODUCTS -> productPage(query);
                 case WAREHOUSES -> page("""
                         {"warehouseId":"0198c3a0-0000-7000-8000-0000000000b1","code":"WH1","name":"Main",
                          "address":{"line1":"Street 1","city":"Izmir","country":"TR"},"timeZone":"Europe/Istanbul",
@@ -154,6 +184,23 @@ class ReadModelBackfillIntegrationTest extends IntegrationTestBase {
         exchange.sendResponseHeaders(status, bytes.length);
         exchange.getResponseBody().write(bytes);
         exchange.close();
+        if (path.equals(PRODUCTS)) {
+            afterPage.run();
+        }
+    }
+
+    /** Like catalog-service: from {@code updatedFrom} on, sorted by time and ID, two products per page. */
+    private String productPage(String query) {
+        int page = Integer.parseInt(query.replaceAll("^page=(\\d+).*", "$1"));
+        Instant from = query.contains("updatedFrom=") ? Instant.parse(query.replaceAll(".*updatedFrom=", "")) : Instant.MIN;
+        List<Product> matching = products.stream().filter(p -> !p.updatedAt().isBefore(from))
+                .sorted(Comparator.comparing(Product::updatedAt).thenComparing(p -> p.id().toString())).toList();
+        if (matching.isEmpty()) {
+            return NO_ROWS;
+        }
+        String items = matching.stream().skip(page * 2L).limit(2).map(ReadModelBackfillIntegrationTest::json)
+                .collect(Collectors.joining(","));
+        return page(items, (matching.size() + 1) / 2);
     }
 
     private static String page(String item, int totalPages) {
@@ -161,15 +208,15 @@ class ReadModelBackfillIntegrationTest extends IntegrationTestBase {
                 .formatted(item, totalPages, totalPages);
     }
 
-    private static String product(String sku, int version) {
-        return product(sku, version, UUID.randomUUID());
+    private void addProduct(String sku, int version, int second) {
+        products.add(new Product(UUID.randomUUID(), sku, version, Instant.parse("2026-12-01T09:00:00Z").plusSeconds(second)));
     }
 
-    private static String product(String sku, int version, UUID id) {
+    private static String json(Product p) {
         return """
                 {"productId":"%s","sellerId":"%s","sku":"%s","name":"Mug","trackingMode":"QUANTITY","active":true,
                  "trackingModeLocked":false,"weightGrams":1,"lengthMm":1,"widthMm":1,"heightMm":1,"version":%d,
-                 "updatedAt":"2026-12-01T09:00:00.000Z"}""".formatted(id, id, sku, version);
+                 "updatedAt":"%s"}""".formatted(p.id(), p.id(), p.sku(), p.version(), p.updatedAt());
     }
 
     private long count(String table) {

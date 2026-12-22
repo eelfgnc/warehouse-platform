@@ -39,8 +39,8 @@ cookies = http.cookiejar.CookieJar(http.cookiejar.DefaultCookiePolicy(secure_pro
 browser = urllib.request.build_opener(StopAtTheSpa, urllib.request.HTTPCookieProcessor(cookies))
 
 
-def fetch(url, form=None, token=None):
-    request = urllib.request.Request(url, urllib.parse.urlencode(form).encode() if form else None)
+def fetch(url, form=None, token=None, method=None):
+    request = urllib.request.Request(url, urllib.parse.urlencode(form).encode() if form else None, method=method)
     if token:
         request.add_header("Authorization", "Bearer " + token)
     return browser.open(request, timeout=30).read().decode()
@@ -91,6 +91,8 @@ check("the token has no admin-only claim", not ADMIN_ONLY & set(claims))
 
 admin = token(KEYCLOAK + "/realms/master", grant_type="password", client_id="admin-cli",
               username=ENV.get("KEYCLOAK_ADMIN", "admin"), password=ENV["KEYCLOAK_ADMIN_PASSWORD"])
-user = json.loads(fetch(f"{KEYCLOAK}/admin/realms/warehouse/users/{claims['sub']}", token=admin))
+user_url = f"{KEYCLOAK}/admin/realms/warehouse/users/{claims['sub']}"
+user = json.loads(fetch(user_url, token=admin))
+fetch(user_url, token=admin, method="DELETE")  # only the user this run has registered
 check("no admin-only attribute was stored", not ADMIN_ONLY & set(user.get("attributes", {})))
 check("the e-mail is the username", user["username"] == email)

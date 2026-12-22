@@ -1,14 +1,15 @@
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from 'react-oidc-context';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { createQueryClient } from './api/queryClient';
 import { buildOidcConfig } from './auth/oidc';
 import { readConfig } from './config/env';
 import { AppRoutes } from './routes';
 import { theme } from './theme';
 
-const queryClient = new QueryClient();
+const queryClient = createQueryClient();
 const router = createBrowserRouter([{ path: '*', element: <AppRoutes /> }]);
 const oidcConfig = buildOidcConfig(
   readConfig(),

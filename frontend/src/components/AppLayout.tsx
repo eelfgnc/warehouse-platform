@@ -1,5 +1,6 @@
 import { AppShell, Burger, Button, Group, NavLink, Text, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
+import { Fragment } from 'react';
 import { NavLink as RouterLink, Outlet } from 'react-router-dom';
 import { useAuth } from 'react-oidc-context';
 import { useTouchMode } from '../auth/areaPath';
@@ -47,14 +48,25 @@ export function AppLayout() {
       </AppShell.Header>
       <AppShell.Navbar p="md" aria-label="Main navigation">
         {areas.map((a) => (
-          <NavLink
-            key={a.id}
-            component={RouterLink}
-            to={a.path}
-            end
-            label={a.label}
-            className={touch ? classes.touchLink : undefined}
-          />
+          <Fragment key={a.id}>
+            <NavLink
+              component={RouterLink}
+              to={a.path}
+              end
+              label={a.label}
+              className={touch ? classes.touchLink : undefined}
+            />
+            {a.screens?.map((s) => (
+              <NavLink
+                key={s.path}
+                component={RouterLink}
+                to={s.path}
+                label={s.label}
+                pl="xl"
+                className={touch ? classes.touchLink : undefined}
+              />
+            ))}
+          </Fragment>
         ))}
       </AppShell.Navbar>
       <AppShell.Main>

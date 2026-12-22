@@ -53,6 +53,12 @@ public class Product {
     @Column(nullable = false)
     private boolean active;
 
+    @Column(name = "deactivated_at")
+    private Instant deactivatedAt;
+
+    @Column(name = "deactivated_by")
+    private UUID deactivatedBy;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -92,6 +98,40 @@ public class Product {
         this.createdBy = createdBy;
         this.updatedAt = now;
         this.updatedBy = createdBy;
+    }
+
+    /** Replaces the editable fields (UC-CATALOG-003). The rules are checked by {@link ProductService}. */
+    void update(String sku, String name, String description, int weightGrams, int lengthMm, int widthMm, int heightMm,
+                TrackingMode trackingMode, String barcode, UUID userId, Instant now) {
+        this.sku = sku;
+        this.name = name;
+        this.description = description;
+        this.weightGrams = weightGrams;
+        this.lengthMm = lengthMm;
+        this.widthMm = widthMm;
+        this.heightMm = heightMm;
+        this.trackingMode = trackingMode;
+        this.barcode = barcode;
+        touch(userId, now);
+    }
+
+    void deactivate(UUID userId, Instant now) {
+        active = false;
+        deactivatedAt = now;
+        deactivatedBy = userId;
+        touch(userId, now);
+    }
+
+    void reactivate(UUID userId, Instant now) {
+        active = true;
+        deactivatedAt = null;
+        deactivatedBy = null;
+        touch(userId, now);
+    }
+
+    private void touch(UUID userId, Instant now) {
+        updatedAt = now;
+        updatedBy = userId;
     }
 
     public UUID getId() { return id; }

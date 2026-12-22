@@ -265,6 +265,8 @@ class TrackingModeLockIntegrationTest extends IntegrationTestBase {
                 valid.replace("\"trackingMode\":\"QUANTITY\"", "\"trackingMode\":\"HOLOGRAM\""),
                 valid.replace("\"trackingMode\":\"QUANTITY\",", ""),
                 valid.replace("\"lines\"", "\"other\""),
+                event(UUID.randomUUID(), SUBMITTED), // no lines
+                event(UUID.randomUUID(), SUBMITTED, "null"),
                 event(UUID.randomUUID(), SUBMITTED, line(id, "QUANTITY"), line(id, "SERIALIZED")))) {
             assertDeadLetteredWithoutRetry(sendUntilDeadLettered(bad));
         }

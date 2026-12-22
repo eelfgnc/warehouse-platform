@@ -238,6 +238,37 @@ class ProductUpdateIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.version").value(2));
         assertThat(written("catalog.ProductUpdated.v1").getLast().path("changedFields").toString())
                 .isEqualTo("[\"description\",\"barcode\"]");
+        // a side that is not set is left out of the audit details
+        assertThat(written("audit.AuditRecorded.v1").getLast().path("details")).isEqualTo(json.readTree(
+                "{\"description\":{\"old\":\"Ceramic\"},\"barcode\":{\"old\":\"" + VALID_EAN13 + "\"}}"));
+    }
+
+    @Test
+    void ac5_e4_parallelUpdatesToTheSameNewSku_onlyOneWins() throws Exception {
+        String newSku = uniqueSku();
+        var ids = new java.util.ArrayList<>(List.of(id));
+        for (int i = 0; i < 4; i++) {
+            ids.add(ProductTestSupport.createProduct(mvc, json, token, body(uniqueSku())));
+        }
+        var start = new CountDownLatch(1);
+        var statuses = new java.util.ArrayList<Integer>();
+        try (var pool = Executors.newFixedThreadPool(ids.size())) {
+            var results = ids.stream().map(product -> pool.submit(() -> {
+                start.await();
+                var response = update(token, product, withVersion(body(newSku), 0)).andReturn().getResponse();
+                if (response.getStatus() == 409) {
+                    assertThat(response.getContentAsString()).contains("DUPLICATE_SKU");
+                }
+                return response.getStatus();
+            })).toList();
+            start.countDown();
+            for (var r : results) {
+                statuses.add(r.get());
+            }
+        }
+        assertThat(statuses).containsOnlyOnce(200).allMatch(s -> s == 200 || s == 409);
+        assertThat(jdbc.sql("SELECT count(*) FROM product WHERE seller_id = ? AND sku = ?").params(seller, newSku)
+                .query(Long.class).single()).isEqualTo(1);
     }
 
     @Test

@@ -138,7 +138,9 @@ public class ProductService {
         if (!user.isSeller() && !user.isAdmin()) {
             throw new AccessDeniedException("Only sellers and admins deactivate or reactivate products");
         }
-        Product product = find(user, productId);
+        Product product = products.findForUpdate(productId)
+                .filter(p -> !user.isSeller() || p.getSellerId().equals(user.requireSellerId()))
+                .orElseThrow(() -> notFound(productId));
         if (expectedVersion != null) {
             requireVersion(product, expectedVersion); // first: TL-6, a version mismatch is always this error
         }
@@ -251,7 +253,8 @@ public class ProductService {
         return queries.search(filter, sort, page, size).map(ProductResponse::from);
     }
 
-    /** Changed fields in contract order, each with its old and new value (null = not set) for the audit entry. */
+    /** Changed fields in contract order, each with its old and new value for the audit entry. A side
+     * that is null (field not set) is left out of the JSON, as everywhere in our payloads. */
     private static Map<String, Object> changes(Product p, UpdateProductRequest r) {
         Map<String, Object> changes = new LinkedHashMap<>();
         addChange(changes, "sku", p.getSku(), r.sku());

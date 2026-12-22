@@ -4,12 +4,12 @@ import { RequireAuth } from './auth/RequireAuth';
 import { RequireRole } from './auth/RequireRole';
 import { AppLayout } from './components/AppLayout';
 import { LoadingState } from './components/LoadingState';
-import { AccessDenied } from './pages/AccessDenied';
 import { Home } from './pages/Home';
 import { NotFound } from './pages/NotFound';
 import { WarehouseTheme } from './pages/WarehouseTheme';
 
 // Each area is lazily loaded (ADR-0010).
+const ApplicantArea = lazy(() => import('./applicant/ApplicantArea'));
 const SellerArea = lazy(() => import('./pages/SellerArea'));
 const WarehouseArea = lazy(() => import('./pages/WarehouseArea'));
 const ManagerArea = lazy(() => import('./pages/ManagerArea'));
@@ -20,9 +20,9 @@ export function AppRoutes() {
     <Suspense fallback={<LoadingState />}>
       <Routes>
         <Route element={<RequireAuth />}>
-          <Route path="/access-denied" element={<AccessDenied />} />
           <Route element={<AppLayout />}>
             <Route index element={<Home />} />
+            <Route path="/apply" element={<ApplicantArea />} />
             <Route element={<RequireRole roles={['SELLER']} />}>
               <Route path="/seller/*" element={<SellerArea />} />
             </Route>

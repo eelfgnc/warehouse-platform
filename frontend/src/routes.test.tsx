@@ -17,7 +17,7 @@ describe('routing and login', () => {
   it('redirects an unauthenticated user to Keycloak login', async () => {
     const auth = fakeAuth({ authenticated: false });
     setAuth(auth);
-    renderWithProviders(<AppRoutes />);
+    renderWithProviders(<AppRoutes />, ['/seller']);
     expect(screen.getByRole('status')).toHaveTextContent('Redirecting to sign-in');
     await vi.waitFor(() => expect(auth.signinRedirect).toHaveBeenCalledTimes(1));
   });
@@ -48,12 +48,6 @@ describe('routing and login', () => {
     setAuth(fakeAuth({ roles }));
     renderWithProviders(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
-  });
-
-  it.each([[[]], [['UNKNOWN_ROLE']]])('shows access denied for roles %j', async (roles) => {
-    setAuth(fakeAuth({ roles }));
-    renderWithProviders(<AppRoutes />);
-    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument();
   });
 
   it('denies a seller access to the admin area', async () => {
@@ -119,12 +113,6 @@ describe('routing and login', () => {
     );
     renderWithProviders(<AppRoutes />);
     expect(await screen.findByRole('heading', { name: 'Seller area' })).toBeInTheDocument();
-  });
-
-  it('sends a user with only Keycloak default roles to access denied', async () => {
-    setAuth(fakeAuth({ roles: ['default-roles-warehouse', 'offline_access'] }));
-    renderWithProviders(<AppRoutes />, ['/seller']);
-    expect(await screen.findByText(/has no role for this application/)).toBeInTheDocument();
   });
 
   it('remembers the requested page when redirecting to login', async () => {

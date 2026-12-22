@@ -42,14 +42,14 @@ npm run dev                  # http://localhost:5173
 - `src/api`: API client layer (`openapi-fetch` + bearer middleware); generated types live in `src/api/generated`.
 - `src/components`: app shell, loading / empty / error state components, shared `DataTable`.
 - `src/lists`: URL-synced list state and date-range filter.
-- `src/pages`: areas (`/seller`, `/warehouse`, `/warehouse/manager`, `/admin`) with their routes, access denied. Finished screens are listed as `screens` of their area in `src/auth/roles.ts`, which feeds the navigation and the start page of the area.
+- `src/pages`: areas (`/seller`, `/warehouse`, `/warehouse/manager`, `/admin`) with their routes, and the welcome page. Finished screens are listed as `screens` of their area in `src/auth/roles.ts`, which feeds the navigation and the start page of the area.
 - `src/products`: product screens (UC-CATALOG-001 to 004) and the reference for a feature folder: `api.ts` (TanStack Query hooks on the generated types), pages, form, and tests against a stubbed `fetch`.
 - `src/applications`: admin review of seller applications (UC-SELLER-003 to 005).
 
 ## Roles and areas
 
 Roles come from the flat `roles` claim of the access token. Landing area precedence: `ADMIN` > `WAREHOUSE_MANAGER` >
-`WAREHOUSE_WORKER` > `SELLER`. A user without a known role sees "Access denied". The UI only hides; the backend enforces.
+`WAREHOUSE_WORKER` > `SELLER`. A user without a known role lands in `/apply` (`src/applicant`): the seller application form or the status of the application. Visitors who open `/` see a welcome page with "Sign in" and "Register" (`prompt=create`); every other address goes straight to the sign-in. The UI only hides; the backend enforces.
 Tokens are kept in memory only (a page reload signs in again silently through the Keycloak session and returns to the requested page; a failed silent renew triggers a new sign-in). PKCE state lives in `sessionStorage`.
 
 ## Lists, tables and errors (shared building blocks)

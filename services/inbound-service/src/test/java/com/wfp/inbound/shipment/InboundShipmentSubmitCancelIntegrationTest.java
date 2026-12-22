@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.wfp.inbound.support.TestTokens;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -31,6 +33,8 @@ class InboundShipmentSubmitCancelIntegrationTest extends ShipmentTestBase {
                 .andExpect(jsonPath("$.version").value(1))
                 .andExpect(jsonPath("$.submittedAt").isNotEmpty()));
         assertThat(read(send(get(PATH + "/" + id(draft)), seller, null))).isEqualTo(submitted);
+
+        assertThat(user(draft, "submitted_by_user_id")).isEqualTo(userId);
 
         JsonNode event = onlyEvent(draft, "inbound.InboundShipmentSubmitted.v1", "inbound.inbound-shipment.events");
         assertThat(event.get("sellerid").asString()).isEqualTo(sellerId.toString());
@@ -101,6 +105,20 @@ class InboundShipmentSubmitCancelIntegrationTest extends ShipmentTestBase {
         expectRejected(draft, submit(draft), "VALIDATION_FAILED", "expectedArrivalDate");
     }
 
+    /** The two zones are 25 hours apart, so their dates always differ. */
+    @Test
+    void uc003_br2_todayIsTheDateAtTheDefaultWarehouse() throws Exception {
+        JsonNode draft = draft();
+        LocalDate todayAtDefault = LocalDate.now(ZoneId.of("Pacific/Pago_Pago"));
+        jdbc.sql("UPDATE warehouse_summary SET default_for_inbound = false").update();
+        UUID other = warehouse("Other", true, true, "2026-06-01T00:00:00Z");
+        jdbc.sql("UPDATE warehouse_summary SET time_zone = 'Pacific/Pago_Pago' WHERE warehouse_id = ?").param(other).update();
+        // already past at the assigned warehouse, but not at the default one
+        jdbc.sql("UPDATE inbound_shipment SET expected_arrival_date = ? WHERE id = ?")
+                .params(todayAtDefault, id(draft)).update();
+        submit(draft).andExpect(status().isOk()).andExpect(jsonPath("$.shipTo.line1").value("Street 1"));
+    }
+
     @Test
     void uc003_ac7_a1_anInactiveWarehouseIsReplaced() throws Exception {
         JsonNode draft = draft();
@@ -151,6 +169,7 @@ class InboundShipmentSubmitCancelIntegrationTest extends ShipmentTestBase {
                 .andExpect(jsonPath("$.cancelReasonCode").doesNotExist()));
         assertThat(jdbc.sql("SELECT cancelled_from_status FROM inbound_shipment WHERE id = ?").param(id(draft))
                 .query(String.class).single()).isEqualTo("DRAFT");
+        assertThat(user(draft, "cancelled_by_user_id")).isEqualTo(userId);
 
         JsonNode data = onlyEvent(draft, "inbound.InboundShipmentCancelled.v1", "inbound.inbound-shipment.events").get("data");
         assertCommonFields(data, draft, warehouse);
@@ -247,6 +266,11 @@ class InboundShipmentSubmitCancelIntegrationTest extends ShipmentTestBase {
         send(get(PATH + "/" + id(draft)), seller, null).andExpect(jsonPath("$.status").value("DRAFT"))
                 .andExpect(jsonPath("$.version").value(draft.get("version").asLong()));
         assertThat(events(draft)).isZero();
+    }
+
+    private UUID user(JsonNode shipment, String column) {
+        return jdbc.sql("SELECT " + column + " FROM inbound_shipment WHERE id = ?").param(id(shipment))
+                .query(UUID.class).single();
     }
 
     private long events(JsonNode shipment) {

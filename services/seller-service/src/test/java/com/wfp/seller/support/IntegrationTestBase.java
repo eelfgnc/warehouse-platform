@@ -5,6 +5,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -16,6 +17,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestSecurityConfig.class)
+// the sync worker does not run by itself in tests; its own tests call it
+@TestPropertySource(properties = "seller.provisioning.poll-delay=1d")
 public abstract class IntegrationTestBase {
 
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18")
@@ -39,8 +42,6 @@ public abstract class IntegrationTestBase {
         registry.add("spring.flyway.password", () -> "owner");
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("seller.outbox.relay-delay", () -> "100ms");
-        // the sync worker does not run by itself in tests; its own tests call it
-        registry.add("seller.provisioning.poll-delay", () -> "1d");
     }
 
     /** Runs DDL as the owner role (the application role has DML only), for example a failure-injecting trigger. */

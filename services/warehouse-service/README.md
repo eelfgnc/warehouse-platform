@@ -1,6 +1,6 @@
 # warehouse-service
 
-Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). This is the **technical skeleton** (issue #52): there is no business endpoint, table, event or consumer yet.
+Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`).
 
 | Item | Value |
 |---|---|
@@ -41,6 +41,8 @@ The technical code is a copy of the reference implementation; the rules for secu
 | Topic | In this service |
 |---|---|
 | Authorization | `/internal/**` requires the technical role `SERVICE`; user tokens get `403`. Every other request requires `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER` or `ADMIN`: sellers, the technical role and tokens without a platform role get `403`. Endpoints still declare their own `@PreAuthorize`. |
+| Warehouse scope | Use `staff/CallerWarehouseScope`, not the token claim: this service owns the memberships, so changes count at once and inactive staff have no scope (ADR-0017 A5, TL-11). |
+| Audit | `record(...)` has an overload with `warehouseId`; use it for every resource of one warehouse. |
 | Database | `V1` also creates the `btree_gist` extension (`architecture/database/warehouse-service.md`, section 1). |
 | Outbox | `send-timeout` is 20 s, longer than the producer's `delivery.timeout.ms` (15 s), so the relay does not resend a record that can still be delivered. Delivery stays at-least-once. |
 | Search | No `pg_trgm` and no `plan_cache_mode` setting: the data model uses no trigram index. |

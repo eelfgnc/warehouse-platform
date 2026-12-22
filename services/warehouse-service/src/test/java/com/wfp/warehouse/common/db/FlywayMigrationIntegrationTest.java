@@ -23,7 +23,7 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
 
         // no business tables yet
         assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "outbox_event",
-                "processed_event");
+                "processed_event", "staff_member", "staff_membership", "warehouse");
     }
 
     @Test

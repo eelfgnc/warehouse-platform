@@ -117,6 +117,25 @@ class ProductActivationIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void e2_parallelDeactivationsWithoutVersion_oneWins_theOthersGetInvalidStateTransition() throws Exception {
+        int callers = 6;
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var bodies = new java.util.ArrayList<String>();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(callers)) {
+            var results = java.util.stream.IntStream.range(0, callers).mapToObj(i -> pool.submit(() -> {
+                start.await();
+                return mvc.perform(action(token, "deactivate")).andReturn().getResponse().getContentAsString();
+            })).toList();
+            start.countDown();
+            for (var r : results) {
+                bodies.add(r.get());
+            }
+        }
+        assertThat(bodies.stream().filter(b -> b.contains("INVALID_STATE_TRANSITION"))).hasSize(callers - 1);
+        assertThat(written("catalog.ProductDeactivated.v1")).hasSize(1);
+    }
+
+    @Test
     void ac4_e5_versionIsOptional_butMustMatchIfSent() throws Exception {
         mvc.perform(withBody(action(token, "deactivate"), "{\"version\":7}")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONCURRENT_MODIFICATION"));

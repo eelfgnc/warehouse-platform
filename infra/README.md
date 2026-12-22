@@ -26,6 +26,7 @@ Profile `apps` starts the gateway and every service that has a compose profile s
 Profile `gateway` (also `apps`): `docker compose -f infra/docker-compose.yml --profile gateway up -d --build`
 builds `gateway/` and serves it on `GATEWAY_HOST_PORT` (8080, limit 384 MB). Its `*_SERVICE_URL` variables default to
 `http://host.docker.internal:808x`, i.e. services started from the IDE; override them in `.env` for containerized services.
+Profile `seller` (also `apps`): `docker compose -f infra/docker-compose.yml --profile seller up -d --build --wait` builds `services/seller-service` and serves it on `SELLER_HOST_PORT` (8081, limit 384 MB). It works like the `catalog` profile below; if you change `SELLER_HOST_PORT`, set `SELLER_SERVICE_URL=http://seller:8081` in `.env`. See `services/seller-service/README.md`.
 Profile `catalog` (also `apps`): `docker compose -f infra/docker-compose.yml --profile catalog up -d --build --wait` builds `services/catalog-service` and serves it on `CATALOG_HOST_PORT` (8082, limit 384 MB). The gateway reaches it through the default `CATALOG_SERVICE_URL` (`host.docker.internal:8082`, the published port); if you change `CATALOG_HOST_PORT`, set `CATALOG_SERVICE_URL=http://catalog:8082` in `.env`. Tokens are validated against issuer `http://localhost:8180/realms/warehouse` with keys fetched from `keycloak:8180`; see `services/catalog-service/README.md`.
 
 ## Containers, ports and memory (`mem_limit`, ADR-0014)
@@ -38,6 +39,7 @@ Profile `catalog` (also `apps`): `docker compose -f infra/docker-compose.yml --p
 | minio | pinned `bitnamilegacy/minio` (ADR-0011) | 9000 (S3), 9001 (console) | 256 MB |
 | kafka-ui (`tools`) | `kafbat/kafka-ui:v1.4.2` | 8089 | 300 MB |
 | gateway (`gateway`, `apps`) | built from `gateway` | 8080 | 384 MB |
+| seller (`seller`, `apps`) | built from `services/seller-service` | 8081 | 384 MB |
 | catalog (`catalog`, `apps`) | built from `services/catalog-service` | 8082 | 384 MB |
 
 Host ports can be changed in `.env` (`*_HOST_PORT`; defaults as shown). Containers use `restart: "no"`, so nothing starts again with Docker Desktop.

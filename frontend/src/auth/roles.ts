@@ -15,7 +15,14 @@ export interface Area {
 
 // Role -> area mapping. ADMIN wins if several roles are held (ADR-0017).
 export const AREAS: readonly Area[] = [
-  { id: 'admin', label: 'Admin', path: '/admin', roles: ['ADMIN'] },
+  {
+    id: 'admin',
+    label: 'Admin',
+    path: '/admin',
+    roles: ['ADMIN'],
+    // opens the queue of applications that wait for a decision
+    screens: [{ label: 'Seller applications', path: '/admin/seller-applications?status=PENDING' }],
+  },
   {
     id: 'manager',
     label: 'Warehouse manager',

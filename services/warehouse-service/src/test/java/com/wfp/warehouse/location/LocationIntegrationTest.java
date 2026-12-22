@@ -317,6 +317,8 @@ class LocationIntegrationTest extends IntegrationTestBase {
         send(get(PATH).param("q", "%"), worker, null).andExpect(jsonPath("$.content.length()").value(0));
         send(get(PATH).param("type", "QUARANTINE").param("active", "true"), worker, null)
                 .andExpect(jsonPath("$.content[*].code").value(contains("A-01-2")));
+        send(get(PATH).param("type", "", "QUARANTINE").param("active", "true"), worker, null)
+                .andExpect(jsonPath("$.content[*].code").value(contains("A-01-2")));
         send(get(PATH).param("type", "QUARANTINE", "RECEIVING").param("sort", "type,desc", "code,desc"), worker, null)
                 .andExpect(jsonPath("$.content[*].code").value(contains("B-A-01", "Q-9", "A-01-2")));
         send(get(PATH).param("sort", "createdAt,desc").param("size", "1"), worker, null)

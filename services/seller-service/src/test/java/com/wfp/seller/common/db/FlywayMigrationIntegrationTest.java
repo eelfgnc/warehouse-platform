@@ -23,8 +23,8 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
                 """).query(String.class).list();
 
         // no processed_event (the service consumes no events)
-        assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "outbox_event",
-                "seller_application");
+        assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "keycloak_sync_job",
+                "outbox_event", "seller", "seller_application");
     }
 
     @Test
@@ -34,6 +34,15 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
                 "ux_seller_application_one_pending", "ux_seller_application_one_approved",
                 "ix_seller_application_applicant", "ix_seller_application_status_submitted",
                 "ix_seller_application_submitted");
+    }
+
+    @Test
+    void sellerAndSyncJobHaveTheIndexesOfTheDataModel() {
+        assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE tablename IN ('seller', 'keycloak_sync_job')")
+                .query(String.class).list()).containsExactlyInAnyOrder("pk_seller", "ux_seller_application",
+                "ux_seller_keycloak_user", "ix_seller_company_name", "ix_seller_provisioning_status",
+                "pk_keycloak_sync_job", "ux_keycloak_sync_job_one_open", "ix_keycloak_sync_job_due",
+                "ix_keycloak_sync_job_seller");
     }
 
     @Test

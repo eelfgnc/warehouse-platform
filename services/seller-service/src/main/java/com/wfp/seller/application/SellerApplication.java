@@ -47,6 +47,9 @@ public class SellerApplication {
     @Column(name = "rejection_reason")
     private String rejectionReason;
 
+    @Column(name = "decided_by_user_id")
+    private UUID decidedByUserId;
+
     @Column(name = "decided_at")
     private Instant decidedAt;
 
@@ -78,6 +81,24 @@ public class SellerApplication {
         this.updatedAt = now;
     }
 
+    /** UC-SELLER-004; the caller checks that the application is pending. */
+    void approve(UUID admin, Instant now) {
+        decide(ApplicationStatus.APPROVED, admin, now);
+    }
+
+    /** UC-SELLER-005; the caller checks that the application is pending. */
+    void reject(String reason, UUID admin, Instant now) {
+        this.rejectionReason = reason;
+        decide(ApplicationStatus.REJECTED, admin, now);
+    }
+
+    private void decide(ApplicationStatus decision, UUID admin, Instant now) {
+        this.status = decision;
+        this.decidedByUserId = admin;
+        this.decidedAt = now;
+        this.updatedAt = now;
+    }
+
     public UUID getId() { return id; }
     public UUID getApplicantUserId() { return applicantUserId; }
     public String getApplicantEmail() { return applicantEmail; }
@@ -88,6 +109,7 @@ public class SellerApplication {
     public String getTaxNumber() { return taxNumber; }
     public ApplicationStatus getStatus() { return status; }
     public String getRejectionReason() { return rejectionReason; }
+    public UUID getDecidedByUserId() { return decidedByUserId; }
     public Instant getDecidedAt() { return decidedAt; }
     public Instant getSubmittedAt() { return submittedAt; }
     public long getVersion() { return version == null ? 0L : version; }

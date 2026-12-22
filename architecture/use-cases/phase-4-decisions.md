@@ -20,7 +20,7 @@ Open decisions and design conflicts found while writing the use cases, and how t
 
 | # | Topic | Decision |
 |---|---|---|
-| TL-1 | 400 vs 422 | Request-body field rules, including "required", → `422 VALIDATION_FAILED`. Malformed JSON / wrong types in the body → `400 MALFORMED_REQUEST`. Invalid path parameters (e.g. a non-UUID id), invalid query parameters and missing/invalid required headers (e.g. a required `Idempotency-Key`) → `400 VALIDATION_FAILED`. |
+| TL-1 | 400 vs 422 | Request-body field rules, including "required", → `422 VALIDATION_FAILED`. Malformed JSON / wrong JSON types in the body → `400 MALFORMED_REQUEST`. An unknown **string** for an enum field (e.g. `"trackingMode": "BOX"`) has the right type but a wrong value → `422 VALIDATION_FAILED`; a number, boolean, object or array for an enum field is a wrong type → `400`. Invalid path parameters (e.g. a non-UUID id), invalid query parameters and missing/invalid required headers (e.g. a required `Idempotency-Key`) → `400 VALIDATION_FAILED`. |
 | TL-2 | Idempotency key still in progress | `409 IDEMPOTENCY_KEY_IN_PROGRESS` (new generic code). |
 | TL-3 | Upload limits | `413 FILE_TOO_LARGE` and `415 UNSUPPORTED_MEDIA_TYPE` are allowed statuses (added to api-conventions). |
 | TL-4 | Technical role | Realm role `SERVICE` on one client-credentials client per service. `/internal/**` accepts `SERVICE` or a forwarded user token as each UC states. |

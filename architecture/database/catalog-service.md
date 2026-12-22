@@ -168,8 +168,9 @@ Business rules enforced in the application:
 | `ix_product_sku` | `(lower(sku))` | The staff `sku` filter across all sellers. |
 | `ix_product_updated` | `(updated_at, id)` | Internal backfill `GET /internal/v1/products?updatedFrom=`, ordered by `updated_at, id`. |
 | `ix_product_search_trgm` | GIN `(lower(sku \|\| ' ' \|\| name) gin_trgm_ops)` | Free-text `q`: case-insensitive substring match on SKU and name (`LIKE '%q%'` on the lowered expression). Needs `pg_trgm`. |
+| `ix_product_barcode` | `(barcode) WHERE barcode IS NOT NULL` | Exact barcode match of `q`. Without it, a staff barcode search (no seller filter) scans the whole table: about 115 ms instead of 14 ms per request with 50,000 products (measured in PR #166). |
 
-`barcode` has no dedicated index because no API filters by it. `q` also matches an exact barcode (`OR barcode = :q`), which is a residual predicate on the seller's rows.
+`q` also matches an exact barcode, but only when it has the shape of one (8, 12, 13 or 14 digits). For other input the barcode condition is left out, so the text search uses `ix_product_search_trgm` alone.
 
 Sorting on `name` and `updatedAt` uses an in-memory sort of the filtered rows. That is acceptable at the expected volume; add `(seller_id, lower(name))` if staff lists sorted by name become slow.
 
@@ -178,9 +179,10 @@ Sorting on `name` and `updatedAt` uses an in-memory sort of the filtered rows. T
 ```
 Seller:  WHERE seller_id = :tokenSellerId [AND active = :active] [AND tracking_mode IN (:modes)]
                 [AND lower(sku) = lower(:sku)]
-                [AND (lower(sku || ' ' || name) LIKE '%' || lower(:q) || '%' OR barcode = :q)]
+                [AND (lower(sku || ' ' || name) LIKE '%' || lower(:q) || '%' [OR barcode = :q])]
          ORDER BY <sort>, id
 Staff:   same without the mandatory seller predicate; optional seller_id = :sellerId
+[OR barcode = :q] is added only when q is 8, 12, 13 or 14 digits.
 ```
 
 The allowed `sort` fields come from the service definition: `sku` (sorts by `lower(sku)`), `name`, `createdAt`, `updatedAt`. The default is `createdAt,desc`. `id` is always appended as a tie-breaker so paging is stable.

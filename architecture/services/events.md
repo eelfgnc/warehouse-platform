@@ -15,7 +15,7 @@ Contracts of all Kafka events (ADR-0005, ADR-0006). Each event is owned by its p
   - `data`: the payload.
 - **Topic and key:** one topic per producing service and aggregate type, `<domain>.<aggregate>.events`. Message key = aggregate ID (per-aggregate ordering), unless stated otherwise.
 - **Event-carried state:** payloads contain what consumers need to act and to keep read models, so consumers never call back.
-- **Versioning:** additive changes only within `v1`; consumers ignore unknown fields and unknown enum values.
+- **Versioning:** additive changes only within `v1`; consumers ignore unknown fields and event types they do not handle. An **unknown enum value** in a field the consumer maps to an enum is not ignored: the event goes to the dead-letter topic without retry (TL-9). When an enum gets a new value, deploy the consumers that read it before the producer sends it.
 - **Warehouse data** may appear in events (service-to-service, ADR-0017 C6). Consumers that show data to sellers must not expose it.
 - **Personal data:** recipient data appears only in `QuarantineDispositionDecided` (the seller's own return address). Order events carry the recipient country only.
 - Common value objects:

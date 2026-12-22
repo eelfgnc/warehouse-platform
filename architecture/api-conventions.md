@@ -46,14 +46,14 @@ Binding rules for every REST API exposed through the gateway and between service
 
 | Error status | When |
 |---|---|
-| `400 Bad Request` | Malformed JSON or wrong types (`MALFORMED_REQUEST`); invalid path parameters (e.g. a non-UUID ID), invalid query parameters and missing/invalid required headers, e.g. a required `Idempotency-Key` (`VALIDATION_FAILED`) |
+| `400 Bad Request` | Malformed JSON or wrong JSON types in the body, e.g. a number for an enum field (`MALFORMED_REQUEST`); invalid path parameters (e.g. a non-UUID ID), invalid query parameters and missing/invalid required headers, e.g. a required `Idempotency-Key` (`VALIDATION_FAILED`) |
 | `401 Unauthorized` | Missing, invalid or expired token |
 | `403 Forbidden` | Authenticated but role not allowed for this operation |
 | `404 Not Found` | Resource does not exist, **belongs to another seller, or (for staff) is in a warehouse outside the caller's scope** (never reveal foreign data; ADR-0008, ADR-0017) |
 | `409 Conflict` | Optimistic-lock version mismatch; illegal state transition; duplicate business key; idempotency key in progress (`IDEMPOTENCY_KEY_IN_PROGRESS`) |
 | `413 Content Too Large` | Uploaded file exceeds the size limit (`FILE_TOO_LARGE`) |
 | `415 Unsupported Media Type` | Uploaded file type not allowed (`UNSUPPORTED_MEDIA_TYPE`) |
-| `422 Unprocessable Content` | Syntactically valid but violates a validation or business rule, including request-body field rules such as "required" (`VALIDATION_FAILED`; e.g. reserving more than available); idempotency key reused with a different body |
+| `422 Unprocessable Content` | Syntactically valid but violates a validation or business rule, including request-body field rules such as "required" and unknown enum strings (`VALIDATION_FAILED`; e.g. reserving more than available); idempotency key reused with a different body |
 | `429 Too Many Requests` | Rate limit exceeded (gateway), with `Retry-After` |
 | `500` / `503` | Unexpected error / dependency unavailable; no internal details in the body |
 
@@ -84,7 +84,7 @@ All errors are `application/problem+json` (Spring `ProblemDetail`):
 
 ## 6. Pagination, sorting, filtering
 
-- Collections are always paginated. Query parameters: `page` (0-based, default `0`), `size` (default `20`, max `100`), `sort=<field>,<asc|desc>` (repeatable; allowed fields documented per endpoint).
+- Collections are always paginated. Query parameters: `page` (0-based, default `0`, max `21474836`), `size` (default `20`, max `100`), `sort=<field>,<asc|desc>` (repeatable; allowed fields documented per endpoint). A value outside these limits returns `400` `VALIDATION_FAILED`. The `page` maximum keeps `page * size` within a 32-bit integer; a page after the last one is an empty page (`200`), not an error.
 - Response shape:
 
 ```json
@@ -120,6 +120,13 @@ All errors are `application/problem+json` (Spring `ProblemDetail`):
 | Country | ISO 3166-1 alpha-2 | `"US"` |
 | Phone number | E.164 string | `"+15551234567"` |
 | Email | RFC 5322 address string | `"jane@example.com"` |
+
+**Money rules.** v1 has no money fields yet; the first service that adds one implements and tests these rules (the common JSON configuration alone is more lenient today).
+
+- `amount` is a JSON **string** in requests **and** responses, never a JSON number, so no client loses precision.
+- Requests: the string matches `^(0|[1-9][0-9]{0,14})(\.[0-9]{1,3})?$`, with at most as many decimals as the currency has (USD 2, JPY 0). No sign, exponent, blanks, leading zeros or thousands separators: `" 12.50"`, `"+5"`, `"-5"` and `"1e3"` are rejected.
+- A string that breaks these rules is `422` `VALIDATION_FAILED`; a JSON number is a wrong type, `400` `MALFORMED_REQUEST`.
+- Responses always write exactly the currency's number of decimals (`"12.50"`, not `"12.5"`).
 
 Field names for instants end in `At` (`createdAt`, `shippedAt`); for dates in `Date` (`expectedArrivalDate`). Display conversions (time zones, imperial units) are done in the frontend.
 

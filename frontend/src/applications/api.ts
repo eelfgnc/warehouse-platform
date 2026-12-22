@@ -76,7 +76,9 @@ export function useDecideApplication() {
             }),
       );
     },
-    onSuccess: (decided) => {
+    onSuccess: async (decided) => {
+      // an answer still on its way was read before the decision and must not replace it
+      await client.cancelQueries({ queryKey: keys.detail(decided.id) });
       client.setQueryData(keys.detail(decided.id), decided);
       void client.invalidateQueries({ queryKey: keys.lists });
     },

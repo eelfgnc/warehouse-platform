@@ -194,6 +194,23 @@ describe('application detail and decision (UC-SELLER-003 to 005)', () => {
     expect(sent('POST')).toHaveLength(1);
   });
 
+  it('looks for the result of the account setup until it is there', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      respond = () => ({ body: APPROVED });
+      open(DETAIL);
+      expect(await screen.findByText('The seller account is being set up.')).toBeInTheDocument();
+      respond = () => ({ body: { ...APPROVED, provisioningStatus: 'SYNCED' } });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await screen.findByText('The seller account is ready to use.')).toBeInTheDocument();
+      const loaded = calls.length;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(calls).toHaveLength(loaded);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows that the account setup failed', async () => {
     respond = () => ({ body: { ...APPROVED, provisioningStatus: 'FAILED' } });
     open(DETAIL);

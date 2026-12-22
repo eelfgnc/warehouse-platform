@@ -22,4 +22,12 @@ public class CurrentUserProvider {
     public CurrentUser require() {
         return current().orElseThrow(() -> new AuthenticationCredentialsNotFoundException("No authenticated user"));
     }
+
+    /** The caller's raw token, only for forwarding it to another service of the platform (ADR-0008). */
+    public String requireToken() {
+        if (SecurityContextHolder.getContext().getAuthentication() instanceof CurrentUserAuthentication token) {
+            return token.getToken().getTokenValue();
+        }
+        throw new AuthenticationCredentialsNotFoundException("No authenticated user");
+    }
 }

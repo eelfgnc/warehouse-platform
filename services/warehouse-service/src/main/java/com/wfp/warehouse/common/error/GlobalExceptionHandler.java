@@ -64,7 +64,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Object> handleApiException(ApiException ex, WebRequest request) {
-        return respond(ex.status(), ex.code(), ex.getMessage(), HttpHeaders.EMPTY, ex.errors(), request);
+        HttpHeaders headers = new HttpHeaders();
+        if (ex.status() == HttpStatus.SERVICE_UNAVAILABLE) {
+            headers.set(HttpHeaders.RETRY_AFTER, "5"); // seconds
+        }
+        return respond(ex.status(), ex.code(), ex.getMessage(), headers, ex.errors(), request);
     }
 
     @ExceptionHandler(AuthenticationException.class)

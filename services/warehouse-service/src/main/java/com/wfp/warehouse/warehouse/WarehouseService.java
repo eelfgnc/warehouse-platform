@@ -25,6 +25,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** UC-WAREHOUSE-001 to 005. The controller lets only admins call the write operations. */
@@ -170,6 +171,19 @@ public class WarehouseService {
         details.put("newWarehouseId", target.getId().toString());
         record("DEFAULT_INBOUND_WAREHOUSE_CHANGED", target, details);
         return WarehouseResponse.from(target);
+    }
+
+    /**
+     * For things created in or reactivated with a warehouse: unknown or outside the scope is {@code 404} (TL-15),
+     * inactive is {@code 422 WAREHOUSE_INACTIVE}. It stays active until the end of the caller's transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireActive(WarehouseScope scope, UUID id) {
+        Warehouse warehouse = warehouses.findForShare(id).filter(w -> scope.canAccess(id))
+                .orElseThrow(() -> notFound(id));
+        if (!warehouse.isActive()) {
+            throw ApiException.unprocessable("WAREHOUSE_INACTIVE", "The warehouse is inactive.");
+        }
     }
 
     /** Loads the warehouse with a row lock and compares the version first (TL-6: a mismatch is always this error). */

@@ -23,6 +23,11 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     @Query("select p from Product p where p.sellerId = :sellerId and p.id in :ids order by p.id")
     List<Product> findForUpdate(UUID sellerId, Collection<UUID> ids);
 
+    /** For the actions without a version: a parallel action must see the new state, not an optimistic lock error. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Product p where p.id = :id")
+    Optional<Product> findForUpdate(UUID id);
+
     @Query("select count(p) > 0 from Product p where p.sellerId = :sellerId and lower(p.sku) = lower(:sku)")
     boolean existsBySellerAndSkuIgnoreCase(UUID sellerId, String sku);
 

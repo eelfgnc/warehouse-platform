@@ -13,7 +13,10 @@ record InboundShipmentSubmitted(UUID shipmentId, UUID sellerId, List<Line> lines
     InboundShipmentSubmitted {
         Objects.requireNonNull(shipmentId, "shipmentId");
         Objects.requireNonNull(sellerId, "sellerId");
-        Objects.requireNonNull(lines, "lines");
+        lines = List.copyOf(lines); // also rejects null lines
+        if (lines.isEmpty()) {
+            throw new IllegalArgumentException("a submitted shipment has at least one line");
+        }
     }
 
     record Line(UUID productId, TrackingMode trackingMode) {

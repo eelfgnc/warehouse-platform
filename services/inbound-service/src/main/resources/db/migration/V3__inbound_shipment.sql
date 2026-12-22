@@ -107,6 +107,7 @@ CREATE TABLE inbound_shipment_line (
     CONSTRAINT ck_inbound_shipment_line_put_away
         CHECK (put_away_quantity >= 0 AND put_away_quantity <= COALESCE(accepted_quantity, 0))
 );
+CREATE INDEX ix_inbound_shipment_line_seller_product ON inbound_shipment_line (seller_id, product_id);
 
 CREATE TABLE inbound_package (
     id              uuid          NOT NULL,

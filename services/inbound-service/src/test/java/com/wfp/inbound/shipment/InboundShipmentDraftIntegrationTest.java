@@ -65,6 +65,7 @@ class InboundShipmentDraftIntegrationTest extends ShipmentTestBase {
         create(seller, body("", "", today().minusDays(1))).andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.errors[0].field").value("expectedArrivalDate"));
+        create(seller, body("", "", LocalDate.of(9_999_999, 1, 1))).andExpect(field("expectedArrivalDate"));
         create(seller, "{\"expectedArrivalDate\":\"soon\"}").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
     }
@@ -279,7 +280,7 @@ class InboundShipmentDraftIntegrationTest extends ShipmentTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"size=101", "size=0", "page=-1", "status=OPEN", "createdFrom=yesterday", "sort=sellerId",
-            "sort=createdAt,up"})
+            "sort=createdAt,up", "createdFrom=%2B300000-01-01T00:00:00Z", "createdTo=-9999-01-01T00:00:00Z"})
     void uc006_ac6_e4_invalidParameters(String query) throws Exception {
         list(seller, query).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }

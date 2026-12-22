@@ -11,6 +11,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.wfp.catalog.support.IntegrationTestBase;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +19,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -78,6 +80,40 @@ class ProductSearchSqlIntegrationTest extends IntegrationTestBase {
             assertThat(String.join("\n", plan)).contains("ix_product_search_trgm");
         } finally {
             executeAsOwner("DELETE FROM product WHERE seller_id = '" + seller + "'");
+        }
+    }
+
+    @Test
+    void barcodeIndexCanBeAddedToExistingProductsAndServesTheSearchWithoutASellerFilter() throws Exception {
+        UUID seller = UUID.randomUUID();
+        String migration = new ClassPathResource("db/migration/V3__product_barcode_index.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        executeAsOwner("DROP INDEX ix_product_barcode"); // the state before V3, now with products in the table
+        try {
+            executeAsOwner("""
+                    INSERT INTO product (id, seller_id, sku, name, weight_grams, length_mm, width_mm, height_mm,
+                                         tracking_mode, created_by, barcode)
+                    SELECT gen_random_uuid(), '%s', 'B-' || i || '-' || md5(i::text), 'name ' || md5((i * 7)::text),
+                           1, 1, 1, 1, 'QUANTITY', gen_random_uuid(),
+                           CASE WHEN i %% 2 = 0 THEN lpad(i::text, 13, '0') END
+                    FROM generate_series(1, 20000) i
+                    """.formatted(seller));
+            executeAsOwner(migration);
+            executeAsOwner("VACUUM ANALYZE product");
+            try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
+                List<String> plan = new ArrayList<>();
+                var explain = statement.executeQuery("""
+                        EXPLAIN SELECT id FROM product
+                        WHERE lower(sku || ' ' || name) LIKE lower('%0000000010000%') OR barcode = '0000000010000'
+                        """);
+                while (explain.next()) {
+                    plan.add(explain.getString(1));
+                }
+                assertThat(String.join("\n", plan)).contains("ix_product_barcode").doesNotContain("Seq Scan");
+            }
+        } finally {
+            executeAsOwner("DELETE FROM product WHERE seller_id = '" + seller + "'");
+            executeAsOwner(migration.replace("CREATE INDEX", "CREATE INDEX IF NOT EXISTS"));
         }
     }
 }

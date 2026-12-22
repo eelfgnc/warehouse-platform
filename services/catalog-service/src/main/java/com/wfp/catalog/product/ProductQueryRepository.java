@@ -72,8 +72,8 @@ public class ProductQueryRepository {
             // lower() on both sides in the database: Java and PostgreSQL lower-case some characters differently
             Expression<String> pattern = cb.lower(value(cb, "%" + escapeLike(f.q()) + "%"));
             Predicate text = cb.like(searchable, pattern, '\\');
-            // a barcode is only 8, 12, 13 or 14 digits: skip the unindexed barcode condition for other input,
-            // so the trigram index can serve the text search
+            // a barcode is only 8, 12, 13 or 14 digits: skip the barcode condition for other input, so the
+            // trigram index alone serves the text search
             list.add(GTIN_SHAPE.matcher(f.q()).matches() ? cb.or(text, cb.equal(root.get("barcode"), f.q())) : text);
         }
         return list;

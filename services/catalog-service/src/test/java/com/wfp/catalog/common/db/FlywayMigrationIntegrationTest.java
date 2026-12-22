@@ -27,11 +27,12 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    void productHasTheSkuUniquenessIndexAndTheTrigramSearchIndex() {
+    void productHasTheSkuUniquenessIndexAndTheSearchIndexes() {
         List<String> indexes = jdbc.sql("SELECT indexname FROM pg_indexes WHERE tablename = 'product' ORDER BY indexname")
                 .query(String.class).list();
         assertThat(indexes).contains("pk_product", "uq_product_seller_sku", "ix_product_seller_created",
-                "ix_product_created", "ix_product_sku", "ix_product_updated", "ix_product_search_trgm");
+                "ix_product_created", "ix_product_sku", "ix_product_updated", "ix_product_search_trgm",
+                "ix_product_barcode");
         assertThat(jdbc.sql("SELECT count(*) FROM pg_extension WHERE extname = 'pg_trgm'").query(Long.class).single())
                 .isEqualTo(1);
         assertThat(jdbc.sql("SELECT indexdef FROM pg_indexes WHERE indexname = 'uq_product_seller_sku'")

@@ -160,6 +160,21 @@ describe('applicant area (UC-SELLER-001, UC-SELLER-002)', () => {
     expect(posts[0]?.body).toMatchObject({ taxNumber: 'T1', address: { country: 'TR' } });
   });
 
+  it('shows the reason when the second application is rejected too', async () => {
+    own = { body: REJECTED };
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Apply again' }));
+    const second = { ...PENDING, id: '0198c0de-0000-7000-8000-000000000002' };
+    answer = () => ({ status: 201, body: second });
+    own = { body: second };
+    await sendForm();
+    expect(await screen.findByText('Your application is being reviewed')).toBeInTheDocument();
+    own = { body: { ...second, status: 'REJECTED', rejectionReason: 'Unknown company.' } };
+    fireEvent(window, new Event('visibilitychange')); // the user comes back to the tab
+    expect(await screen.findByText('Unknown company.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send application' })).not.toBeInTheDocument();
+  });
+
   it('fetches a new token after the approval and says when the role is not there yet', async () => {
     own = { body: APPROVED };
     const auth = open();

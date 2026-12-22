@@ -27,7 +27,8 @@ export default function ApplicantArea() {
 
 function OwnApplicationPage() {
   const query = useOwnApplication();
-  const [applyingAgain, setApplyingAgain] = useState(false);
+  // the rejected application that is being replaced: a later rejection must show its reason first
+  const [replacing, setReplacing] = useState<string>();
   const application = query.data;
 
   if (application === undefined) {
@@ -37,17 +38,18 @@ function OwnApplicationPage() {
       <LoadingState />
     );
   }
-  const showForm = application === null || (application.status === 'REJECTED' && applyingAgain);
+  const showForm =
+    application === null || (application.status === 'REJECTED' && application.id === replacing);
   return (
     <Stack maw={720}>
       <Title order={2}>{showForm ? 'Apply as a seller' : 'Your seller application'}</Title>
       {showForm ? (
         <Apply
           previous={application ?? undefined}
-          onCancel={application ? () => setApplyingAgain(false) : undefined}
+          onCancel={application ? () => setReplacing(undefined) : undefined}
         />
       ) : (
-        <Status application={application} onApplyAgain={() => setApplyingAgain(true)} />
+        <Status application={application} onApplyAgain={() => setReplacing(application.id)} />
       )}
     </Stack>
   );

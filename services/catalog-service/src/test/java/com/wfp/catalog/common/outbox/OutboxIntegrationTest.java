@@ -97,7 +97,13 @@ class OutboxIntegrationTest extends IntegrationTestBase {
             tx.executeWithoutResult(s -> audit.recordAsSystem("TRACKING_MODE_RESTORED", "PRODUCT", productId, sellerId,
                     Map.of("restoredTo", "SERIALIZED")));
 
-            var record = KafkaTestSupport.poll(consumer, 1, Duration.ofSeconds(20)).stream()
+            // the audit topic is shared with other tests: keep polling until the record of this test is there
+            var received = new java.util.ArrayList<org.apache.kafka.clients.consumer.ConsumerRecord<String, String>>();
+            await().atMost(Duration.ofSeconds(20)).until(() -> {
+                received.addAll(KafkaTestSupport.poll(consumer, 1, Duration.ofSeconds(1)));
+                return received.stream().anyMatch(r -> productId.toString().equals(r.key()));
+            });
+            var record = received.stream()
                     .filter(r -> productId.toString().equals(r.key())).findFirst().orElseThrow();
             JsonNode envelope = json.readTree(record.value());
             assertThat(envelope.path("type").asString()).isEqualTo("audit.AuditRecorded.v1");

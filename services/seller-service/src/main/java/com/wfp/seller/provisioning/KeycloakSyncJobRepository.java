@@ -12,6 +12,8 @@ public interface KeycloakSyncJobRepository extends JpaRepository<KeycloakSyncJob
 
     Optional<KeycloakSyncJob> findBySellerIdAndStatus(UUID sellerId, KeycloakSyncJob.Status status);
 
+    Optional<KeycloakSyncJob> findFirstBySellerIdOrderByCreatedAtDescIdDesc(UUID sellerId);
+
     @Query(value = """
             SELECT * FROM keycloak_sync_job WHERE status = 'PENDING' AND next_attempt_at <= :now
             ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED""", nativeQuery = true)

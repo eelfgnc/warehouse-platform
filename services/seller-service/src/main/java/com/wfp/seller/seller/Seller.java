@@ -10,6 +10,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /** An approved seller company (architecture/database/seller-service.md, 3.2). The ID is the {@code sellerId}. */
@@ -100,6 +103,36 @@ public class Seller {
     public void provisioningRequested(UUID adminId, Instant now) {
         provisioningStatus = ProvisioningStatus.PENDING;
         touch(adminId, now);
+    }
+
+    /** Replaces the editable fields and returns the names of the changed ones; without a change nothing is written. */
+    List<String> update(String companyName, String contactName, String phone, Address address, String taxNumber,
+                        UUID userId, Instant now) {
+        List<String> changed = new ArrayList<>();
+        if (!this.companyName.equals(companyName)) {
+            changed.add("companyName");
+        }
+        if (!this.contactName.equals(contactName)) {
+            changed.add("contactName");
+        }
+        if (!this.phone.equals(phone)) {
+            changed.add("phone");
+        }
+        if (!this.address.equals(address)) {
+            changed.add("address");
+        }
+        if (!Objects.equals(this.taxNumber, taxNumber)) {
+            changed.add("taxNumber");
+        }
+        if (!changed.isEmpty()) {
+            this.companyName = companyName;
+            this.contactName = contactName;
+            this.phone = phone;
+            this.address = address;
+            this.taxNumber = taxNumber;
+            touch(userId, now);
+        }
+        return changed;
     }
 
     private void touch(UUID userId, Instant now) {

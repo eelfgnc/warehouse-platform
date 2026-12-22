@@ -46,7 +46,7 @@ class KeycloakSyncWorker {
         this.tx = new TransactionTemplate(transactions);
     }
 
-    @Scheduled(fixedDelayString = "${seller.provisioning.poll-delay}",
+    @Scheduled(scheduler = ProvisioningSchedulerConfig.NAME, fixedDelayString = "${seller.provisioning.poll-delay}",
             initialDelayString = "${seller.provisioning.poll-delay}")
     void poll() {
         processDue();

@@ -1,0 +1,82 @@
+# All environment-specific values come from environment variables (ADR-0014, ADR-0018);
+# the defaults are for running from the IDE against the local compose infrastructure.
+# Passwords have no default on purpose: see .env.example.
+spring:
+  application:
+    name: inbound-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${INBOUND_DB_URL:jdbc:postgresql://localhost:5432/inbound_db}
+    username: ${INBOUND_DB_APP_USER:inbound_app}
+    password: ${INBOUND_DB_APP_PASSWORD:}
+  flyway:
+    # Flyway runs as the owner role; the application runs as the app role (ADR-0018 decision 7).
+    user: ${INBOUND_DB_OWNER_USER:inbound_owner}
+    password: ${INBOUND_DB_OWNER_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  jackson:
+    default-property-inclusion: non_null
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        # Bounded blocking when Kafka is down; keep consistent with inbound.outbox.send-timeout.
+        max.block.ms: 10000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 15000
+    consumer:
+      group-id: inbound-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Resolved lazily on the first token, so the service starts without Keycloak.
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/warehouse}
+
+server:
+  port: ${SERVER_PORT:8083}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.0}
+
+springdoc:
+  paths-to-match: /api/**, /internal/**
+  swagger-ui:
+    enabled: false
+
+inbound:
+  outbox:
+    relay-delay: 500ms
+    batch-size: 100
+    # longer than delivery.timeout.ms, so the relay sees the final result of the producer and does not
+    # send a record again while the first copy can still be delivered
+    send-timeout: 20s

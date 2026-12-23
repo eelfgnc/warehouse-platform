@@ -16,11 +16,12 @@ public record OwnApplicationResponse(
         @Schema(requiredMode = REQUIRED) String phone, @Schema(requiredMode = REQUIRED) Address address,
         String taxNumber, String applicantEmail, @Schema(requiredMode = REQUIRED) Instant submittedAt,
         Instant decidedAt, @Schema(description = "Only if REJECTED") String rejectionReason,
+        @Schema(description = "Only if APPROVED") UUID sellerId,
         @Schema(requiredMode = REQUIRED) long version) {
 
-    public static OwnApplicationResponse from(SellerApplication a) {
+    public static OwnApplicationResponse from(SellerApplication a, UUID sellerId) {
         return new OwnApplicationResponse(a.getId(), a.getStatus(), a.getCompanyName(), a.getContactName(),
                 a.getPhone(), a.getAddress(), a.getTaxNumber(), a.getApplicantEmail(), a.getSubmittedAt(),
-                a.getDecidedAt(), a.getRejectionReason(), a.getVersion());
+                a.getDecidedAt(), a.getRejectionReason(), sellerId, a.getVersion());
     }
 }

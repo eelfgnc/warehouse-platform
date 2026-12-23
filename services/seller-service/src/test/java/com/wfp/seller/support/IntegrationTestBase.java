@@ -51,6 +51,11 @@ public abstract class IntegrationTestBase {
         }
     }
 
+    /** For tests that need a connection of their own, for example to hold a lock. */
+    protected static String jdbcUrl() {
+        return POSTGRES.getJdbcUrl();
+    }
+
     protected static String kafkaBootstrapServers() {
         return KAFKA.getBootstrapServers();
     }

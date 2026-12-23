@@ -1,6 +1,6 @@
 # seller-service
 
-Onboards sellers (application, approval or rejection) and keeps the seller's business profile (see `architecture/services/seller-service.md`). Implemented so far: submit an application and view its status (UC-SELLER-001 and 002, package `application`).
+Onboards sellers (application, approval or rejection) and keeps the seller's business profile (see `architecture/services/seller-service.md`). Implemented so far: submit an application and view its status, and the Admin's list, view, approve and reject (UC-SELLER-001 to 005, package `application`). Approval creates the seller (package `seller`) and a `PENDING` Keycloak sync job (package `provisioning`); the worker that pushes the job to Keycloak is not implemented yet.
 
 | Item | Value |
 |---|---|

@@ -29,10 +29,12 @@ export function fakeAuth(opts: FakeAuthOptions = {}) {
       : null,
     signinRedirect: vi.fn(() => Promise.resolve()),
     signoutRedirect: vi.fn(() => Promise.resolve()),
+    signinSilent: vi.fn(() => Promise.resolve(null)),
     removeUser: vi.fn(() => Promise.resolve()),
   } as unknown as AuthContextProps & {
     signinRedirect: ReturnType<typeof vi.fn>;
     signoutRedirect: ReturnType<typeof vi.fn>;
+    signinSilent: ReturnType<typeof vi.fn>;
     removeUser: ReturnType<typeof vi.fn>;
   };
 }

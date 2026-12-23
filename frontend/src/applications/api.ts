@@ -22,7 +22,7 @@ const keys = {
 /** While the seller account is being set up in the background, look for the result now and then. */
 const PROVISIONING_POLL_MS = 10_000;
 
-function useSellerApi() {
+export function useSellerApi() {
   const token = useAuth().user?.access_token;
   // The generated paths already contain /api/v1.
   return useMemo(() => createApiClient<paths>(() => token, window.location.origin), [token]);

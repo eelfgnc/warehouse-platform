@@ -11,6 +11,7 @@ import com.wfp.warehouse.common.util.Timestamps;
 import com.wfp.warehouse.staff.CallerWarehouseScope;
 import com.wfp.warehouse.warehouse.dto.CreateWarehouseRequest;
 import com.wfp.warehouse.warehouse.dto.UpdateWarehouseRequest;
+import com.wfp.warehouse.warehouse.dto.WarehouseBackfillItem;
 import com.wfp.warehouse.warehouse.dto.WarehouseResponse;
 import com.wfp.warehouse.warehouse.dto.WarehouseSnapshot;
 import java.time.Clock;
@@ -23,8 +24,10 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** UC-WAREHOUSE-001 to 005. The controller lets only admins call the write operations. */
@@ -52,6 +55,12 @@ public class WarehouseService {
     /** UC-WAREHOUSE-001. The first warehouse becomes the default for inbound. */
     @Transactional
     public WarehouseResponse create(CurrentUser user, CreateWarehouseRequest request) {
+        return create(user, Ids.newId(), request);
+    }
+
+    /** With a given ID, for the sample data of local development. */
+    @Transactional
+    public WarehouseResponse create(CurrentUser user, UUID id, CreateWarehouseRequest request) {
         warehouses.lockDefaultForInbound(); // also makes the code check race-free
         if (warehouses.existsByCode(request.code())) {
             throw ApiException.conflict("DUPLICATE_WAREHOUSE_CODE",
@@ -60,7 +69,7 @@ public class WarehouseService {
         boolean first = warehouses.findDefaultForUpdate().isEmpty();
         var now = now();
         LocalTime dayStart = request.dayStartTime() == null ? DEFAULT_DAY_START : LocalTime.parse(request.dayStartTime());
-        var warehouse = warehouses.saveAndFlush(new Warehouse(Ids.newId(), request.code(), request.name(),
+        var warehouse = warehouses.saveAndFlush(new Warehouse(id, request.code(), request.name(),
                 request.address(), request.timeZone(), dayStart, first, user.userId(), now));
 
         publish("warehouse.WarehouseCreated.v1", warehouse, now);
@@ -170,6 +179,27 @@ public class WarehouseService {
         details.put("newWarehouseId", target.getId().toString());
         record("DEFAULT_INBOUND_WAREHOUSE_CHANGED", target, details);
         return WarehouseResponse.from(target);
+    }
+
+    /** UC-WAREHOUSE-029: active and inactive, no staff scope. {@code updatedFrom} may be null. */
+    @Transactional(readOnly = true)
+    public Page<WarehouseBackfillItem> snapshots(Instant updatedFrom, Pageable page) {
+        var found = updatedFrom == null
+                ? warehouses.findAll(page) : warehouses.findByUpdatedAtGreaterThanEqual(updatedFrom, page);
+        return found.map(WarehouseBackfillItem::from);
+    }
+
+    /**
+     * For things created in or reactivated with a warehouse: unknown or outside the scope is {@code 404} (TL-15),
+     * inactive is {@code 422 WAREHOUSE_INACTIVE}. It stays active until the end of the caller's transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireActive(WarehouseScope scope, UUID id) {
+        Warehouse warehouse = warehouses.findForShare(id).filter(w -> scope.canAccess(id))
+                .orElseThrow(() -> notFound(id));
+        if (!warehouse.isActive()) {
+            throw ApiException.unprocessable("WAREHOUSE_INACTIVE", "The warehouse is inactive.");
+        }
     }
 
     /** Loads the warehouse with a row lock and compares the version first (TL-6: a mismatch is always this error). */

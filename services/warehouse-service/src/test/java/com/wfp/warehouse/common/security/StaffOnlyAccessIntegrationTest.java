@@ -52,9 +52,9 @@ class StaffOnlyAccessIntegrationTest extends IntegrationTestBase {
     @MethodSource("publicApiPaths")
     void staff_passTheDefaultRule(String path) throws Exception {
         for (String role : List.of(Roles.WAREHOUSE_WORKER, Roles.WAREHOUSE_MANAGER, Roles.ADMIN)) {
-            // the list exists since issue #56; the other paths have no handler yet
+            // these lists exist (issues #56, #59); the other paths have no handler yet
             perform("GET", path, TestTokens.bearer(role))
-                    .andExpect(status().is(path.equals("/api/v1/warehouses") ? 200 : 404));
+                    .andExpect(status().is(List.of("/api/v1/warehouses", "/api/v1/locations").contains(path) ? 200 : 404));
         }
     }
 
@@ -70,7 +70,9 @@ class StaffOnlyAccessIntegrationTest extends IntegrationTestBase {
     @ParameterizedTest
     @MethodSource("internalPaths")
     void internalPaths_letTheTechnicalRoleIn(String path) throws Exception {
-        perform("GET", path, TestTokens.bearer(Roles.SERVICE)).andExpect(status().isNotFound());
+        // the snapshot lists exist (issue #69); a path without a handler is 404 after the authorization passed
+        perform("GET", path, TestTokens.bearer(Roles.SERVICE)).andExpect(status()
+                .is(List.of("/internal/v1/warehouses", "/internal/v1/locations").contains(path) ? 200 : 404));
     }
 
     @ParameterizedTest

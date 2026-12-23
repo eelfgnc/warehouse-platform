@@ -220,6 +220,10 @@ services:
         condition: service_healthy
     environment:
       <<: *backend-service-env
+      # creates the sample seller (services/seller-service/README.md)
+      SPRING_PROFILES_ACTIVE: dev
+      KEYCLOAK_ADMIN_API_URL: http://keycloak:8180
+      SELLER_PROVISIONING_CLIENT_SECRET: ${SELLER_PROVISIONING_CLIENT_SECRET:?}
       SELLER_DB_URL: jdbc:postgresql://postgres:5432/seller_db
       SELLER_DB_APP_USER: seller_app
       SELLER_DB_APP_PASSWORD: ${SELLER_DB_APP_PASSWORD:?}
@@ -280,8 +284,13 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       <<: *backend-service-env
+      # creates the sample warehouse, locations and staff (services/warehouse-service/README.md)
+      SPRING_PROFILES_ACTIVE: dev
+      INVENTORY_SERVICE_URL: ${INVENTORY_SERVICE_URL:-http://host.docker.internal:8085}
       WAREHOUSE_DB_URL: jdbc:postgresql://postgres:5432/warehouse_db
       WAREHOUSE_DB_APP_USER: warehouse_app
       WAREHOUSE_DB_APP_PASSWORD: ${WAREHOUSE_DB_APP_PASSWORD:?}
@@ -292,6 +301,76 @@ services:
     healthcheck:
       # `bash`, not CMD-SHELL: /bin/sh in the Temurin image (dash) has no /dev/tcp; the image has no curl.
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8084 && printf 'GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  # inbound-service (issue #60), profiles `inbound` and `apps`. Builds services/inbound-service.
+  inbound:
+    profiles: [inbound, apps]
+    build: ../services/inbound-service
+    image: warehouse-inbound-service:local
+    mem_limit: 384m
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      <<: *backend-service-env
+      INBOUND_DB_URL: jdbc:postgresql://postgres:5432/inbound_db
+      INBOUND_DB_APP_USER: inbound_app
+      INBOUND_DB_APP_PASSWORD: ${INBOUND_DB_APP_PASSWORD:?}
+      INBOUND_DB_OWNER_USER: inbound_owner
+      INBOUND_DB_OWNER_PASSWORD: ${INBOUND_DB_OWNER_PASSWORD:?}
+      # backfill of the read models: client-credentials token, then the owners' internal endpoints
+      INBOUND_SERVICE_CLIENT_SECRET: ${INBOUND_SERVICE_CLIENT_SECRET:?}
+      KEYCLOAK_TOKEN_URI: http://keycloak:8180/realms/warehouse/protocol/openid-connect/token
+      CATALOG_SERVICE_URL: ${CATALOG_SERVICE_URL:-http://host.docker.internal:8082}
+      WAREHOUSE_SERVICE_URL: ${WAREHOUSE_SERVICE_URL:-http://host.docker.internal:8084}
+      READ_MODEL_BACKFILL: ${READ_MODEL_BACKFILL:-}
+    ports:
+      - "${INBOUND_HOST_PORT:-8083}:8083"
+    healthcheck:
+      # `bash`, not CMD-SHELL: /bin/sh in the Temurin image (dash) has no /dev/tcp; the image has no curl.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8083 && printf 'GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  # activity-service (issue #62), profiles `activity` and `apps`. Builds services/activity-service.
+  activity:
+    profiles: [activity, apps]
+    build: ../services/activity-service
+    image: warehouse-activity-service:local
+    mem_limit: 384m
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      <<: *backend-service-env
+      ACTIVITY_DB_URL: jdbc:postgresql://postgres:5432/activity_db
+      ACTIVITY_DB_APP_USER: activity_app
+      ACTIVITY_DB_APP_PASSWORD: ${ACTIVITY_DB_APP_PASSWORD:?}
+      ACTIVITY_DB_OWNER_USER: activity_owner
+      ACTIVITY_DB_OWNER_PASSWORD: ${ACTIVITY_DB_OWNER_PASSWORD:?}
+    ports:
+      - "${ACTIVITY_HOST_PORT:-8088}:8088"
+    healthcheck:
+      # `bash`, not CMD-SHELL: /bin/sh in the Temurin image (dash) has no /dev/tcp; the image has no curl.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8088 && printf 'GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
       interval: 10s
       timeout: 5s
       retries: 12

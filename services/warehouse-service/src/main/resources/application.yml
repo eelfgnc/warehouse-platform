@@ -74,6 +74,11 @@ springdoc:
     enabled: false
 
 warehouse:
+  # Occupancy check before a location is deactivated or changes its type (timeouts: ADR-0005).
+  inventory:
+    url: ${INVENTORY_SERVICE_URL:http://localhost:8085}
+    connect-timeout: 2s
+    read-timeout: 5s
   outbox:
     relay-delay: 500ms
     batch-size: 100

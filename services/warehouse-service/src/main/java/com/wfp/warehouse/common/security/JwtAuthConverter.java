@@ -19,7 +19,11 @@ public class JwtAuthConverter implements Converter<Jwt, CurrentUserAuthenticatio
 
     @Override
     public CurrentUserAuthentication convert(Jwt jwt) {
-        Set<String> roles = jwt.getClaimAsStringList("roles") == null ? Set.of() : Set.copyOf(jwt.getClaimAsStringList("roles"));
+        // Keycloak also puts its own default roles (offline_access, ...) in the claim: they mean nothing here and
+        // must not appear as actorRoles in audit events.
+        Set<String> roles = new HashSet<>(Roles.ALL);
+        List<String> granted = jwt.getClaimAsStringList("roles");
+        roles.retainAll(granted == null ? List.of() : granted);
         UUID sellerId = jwt.hasClaim("seller_id") ? uuid(jwt.getClaimAsString("seller_id")) : null;
         Set<UUID> warehouseIds = new HashSet<>();
         List<String> claim = jwt.getClaimAsStringList("warehouse_ids");
@@ -29,7 +33,7 @@ public class JwtAuthConverter implements Converter<Jwt, CurrentUserAuthenticatio
         if (roles.contains(Roles.SELLER) && !roles.contains(Roles.ADMIN) && sellerId == null) {
             throw new InvalidBearerTokenException("A seller token must carry seller_id");
         }
-        CurrentUser user = new CurrentUser(uuid(jwt.getSubject()), sellerId, roles, Set.copyOf(warehouseIds));
+        CurrentUser user = new CurrentUser(uuid(jwt.getSubject()), sellerId, Set.copyOf(roles), Set.copyOf(warehouseIds));
         List<GrantedAuthority> authorities = roles.stream()
                 .<GrantedAuthority>map(role -> new SimpleGrantedAuthority("ROLE_" + role)).toList();
         return new CurrentUserAuthentication(jwt, authorities, user);

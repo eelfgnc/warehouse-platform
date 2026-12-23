@@ -1,6 +1,6 @@
 # warehouse-service
 
-Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`).
+Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`), locations (UC-WAREHOUSE-006 to 009, package `location`). Deactivating a location or changing its type needs inventory-service (`INVENTORY_SERVICE_URL`); without it these two answer `503`.
 
 | Item | Value |
 |---|---|
@@ -58,3 +58,7 @@ docker compose -f infra/docker-compose.yml --profile "*" down -v   # without --p
 ```
 
 It builds this folder, starts PostgreSQL, Kafka and Keycloak first (healthy), and publishes port 8084 (`WAREHOUSE_HOST_PORT`). `mem_limit` is 384 MB. Inside Docker the service uses `WAREHOUSE_DB_URL=jdbc:postgresql://postgres:5432/warehouse_db` and `KAFKA_BOOTSTRAP_SERVERS=kafka:9092`. Token validation works as for catalog-service: the issuer stays `http://localhost:8180/realms/warehouse` and is validated, the signing keys are fetched from `keycloak:8180`.
+
+## Sample data
+
+With the Spring profile `dev` the service fills a database without warehouses at its start: warehouse `WH1` (`00000000-0000-7000-8000-000000000101`, default for inbound), the locations `RCV-01`, `A-01-01` to `A-01-05`, `Q-01`, `PCK-01` and `SHP-01`, and the sample manager and worker of `infra/README.md` as active staff of `WH1`. The normal events and audit entries are published. The Compose profile `warehouse` uses `dev`; without the profile nothing is created.

@@ -50,6 +50,7 @@ class WarehouseIntegrationTest extends IntegrationTestBase {
     void noWarehouses() {
         jdbc.sql("DELETE FROM staff_membership").update();
         jdbc.sql("DELETE FROM staff_member").update();
+        jdbc.sql("DELETE FROM location").update();
         jdbc.sql("DELETE FROM warehouse").update();
     }
 

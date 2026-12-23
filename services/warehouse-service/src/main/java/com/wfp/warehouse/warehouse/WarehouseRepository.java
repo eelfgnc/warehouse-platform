@@ -1,6 +1,7 @@
 package com.wfp.warehouse.warehouse;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,11 +15,18 @@ interface WarehouseRepository extends JpaRepository<Warehouse, UUID> {
 
     Page<Warehouse> findByIdIn(Collection<UUID> ids, Pageable page);
 
+    Page<Warehouse> findByUpdatedAtGreaterThanEqual(Instant updatedFrom, Pageable page);
+
     boolean existsByCode(String code);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select w from Warehouse w where w.id = :id")
     Optional<Warehouse> findForUpdate(UUID id);
+
+    /** A shared lock: the warehouse cannot be deactivated until the caller's transaction ends. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select w from Warehouse w where w.id = :id")
+    Optional<Warehouse> findForShare(UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select w from Warehouse w where w.defaultForInbound = true")

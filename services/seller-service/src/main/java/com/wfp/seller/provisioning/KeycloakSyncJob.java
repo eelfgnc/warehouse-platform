@@ -23,6 +23,8 @@ public class KeycloakSyncJob {
 
     public enum Status { PENDING, SUCCEEDED, FAILED }
 
+    private static final int MAX_ERROR = 1000;
+
     @Id
     private UUID id;
 
@@ -72,16 +74,59 @@ public class KeycloakSyncJob {
 
     /** The job of a new approval, due immediately (UC-SELLER-004). */
     public static KeycloakSyncJob forApproval(UUID sellerId, UUID keycloakUserId, UUID approvedBy, Instant now) {
+        return create(Trigger.APPROVAL, sellerId, keycloakUserId, approvedBy, now);
+    }
+
+    /** A new job because an admin asked for it (UC-SELLER-006). */
+    static KeycloakSyncJob forAdminRetry(UUID sellerId, UUID keycloakUserId, UUID adminId, Instant now) {
+        return create(Trigger.ADMIN_RETRY, sellerId, keycloakUserId, adminId, now);
+    }
+
+    private static KeycloakSyncJob create(Trigger trigger, UUID sellerId, UUID keycloakUserId, UUID createdBy, Instant now) {
         var job = new KeycloakSyncJob();
         job.id = Ids.newId();
         job.sellerId = sellerId;
         job.keycloakUserId = keycloakUserId;
-        job.trigger = Trigger.APPROVAL;
+        job.trigger = trigger;
         job.status = Status.PENDING;
         job.nextAttemptAt = now;
         job.createdAt = now;
-        job.createdBy = approvedBy;
+        job.createdBy = createdBy;
         job.updatedAt = now;
         return job;
     }
+
+    void succeed(Instant now) {
+        status = Status.SUCCEEDED;
+        lastAttemptAt = now;
+        completedAt = now;
+        updatedAt = now;
+    }
+
+    /** @param retryAt the next attempt, or null if this was the last one */
+    void fail(String error, Instant retryAt, Instant now) {
+        attemptCount++;
+        lastError = error.length() > MAX_ERROR ? error.substring(0, MAX_ERROR) : error;
+        lastAttemptAt = now;
+        updatedAt = now;
+        if (retryAt == null) {
+            status = Status.FAILED;
+            completedAt = now;
+        } else {
+            nextAttemptAt = retryAt;
+        }
+    }
+
+    /** Skips the backoff; the attempts are not reset. */
+    void makeDue(Instant now) {
+        nextAttemptAt = now;
+        updatedAt = now;
+    }
+
+    public UUID getId() { return id; }
+    public UUID getSellerId() { return sellerId; }
+    public UUID getKeycloakUserId() { return keycloakUserId; }
+    public int getAttemptCount() { return attemptCount; }
+    public Instant getLastAttemptAt() { return lastAttemptAt; }
+    public String getLastError() { return lastError; }
 }

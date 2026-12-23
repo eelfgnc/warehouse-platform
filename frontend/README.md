@@ -42,7 +42,8 @@ npm run dev                  # http://localhost:5173
 - `src/api`: API client layer (`openapi-fetch` + bearer middleware); generated types live in `src/api/generated`.
 - `src/components`: app shell, loading / empty / error state components, shared `DataTable`.
 - `src/lists`: URL-synced list state and date-range filter.
-- `src/pages`: area placeholders (`/seller`, `/warehouse`, `/warehouse/manager`, `/admin`), access denied.
+- `src/pages`: areas (`/seller`, `/warehouse`, `/warehouse/manager`, `/admin`) with their routes, access denied. Finished screens are listed as `screens` of their area in `src/auth/roles.ts`, which feeds the navigation and the start page of the area.
+- `src/products`: product screens (UC-CATALOG-001 to 004) and the reference for a feature folder: `api.ts` (TanStack Query hooks on the generated types), pages, form, and tests against a stubbed `fetch`.
 
 ## Roles and areas
 

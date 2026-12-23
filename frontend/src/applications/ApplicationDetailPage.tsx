@@ -3,6 +3,7 @@ import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { formatAddress } from '../address/address';
 import { applyProblemToForm } from '../api/problemForm';
 import { errorMessage } from '../api/problemMessages';
 import { ErrorState } from '../components/ErrorState';
@@ -36,24 +37,12 @@ export function ApplicationDetailPage() {
     );
   }
 
-  const { address } = application;
   const rows: [string, React.ReactNode][] = [
     ['Contact', application.contactName],
     ['E-mail', application.applicantEmail ?? '-'],
     ['Phone', application.phone],
     ['Tax number', application.taxNumber ?? '-'],
-    [
-      'Address',
-      [
-        address.line1,
-        address.line2,
-        [address.postalCode, address.city].filter(Boolean).join(' '),
-        address.region,
-        address.country,
-      ]
-        .filter(Boolean)
-        .join(', '),
-    ],
+    ['Address', formatAddress(application.address)],
     ['Submitted', formatDateTime(application.submittedAt)],
     ...(application.decidedAt
       ? [['Decided', formatDateTime(application.decidedAt)] as [string, string]]

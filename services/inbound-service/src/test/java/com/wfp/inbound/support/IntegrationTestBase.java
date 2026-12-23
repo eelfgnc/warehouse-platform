@@ -5,6 +5,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -16,6 +17,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestSecurityConfig.class)
+// no backfill from services that happen to run on this machine; ReadModelBackfillIntegrationTest uses its own stub
+@TestPropertySource(properties = {"inbound.backfill.catalog-url=http://localhost:1",
+        "inbound.backfill.warehouse-url=http://localhost:1", "inbound.backfill.token-uri=http://localhost:1",
+        "inbound.backfill.retry-delay=1d"})
 public abstract class IntegrationTestBase {
 
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18")

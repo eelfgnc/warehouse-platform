@@ -1,6 +1,6 @@
 # inbound-service
 
-Runs the inbound shipment from the seller's announcement through Receiving, Inspection and Put Away (see `architecture/services/inbound-service.md`). This is the **technical skeleton** (issue #60): there is no business endpoint, table, event or consumer yet.
+Runs the inbound shipment from the seller's announcement through Receiving, Inspection and Put Away (see `architecture/services/inbound-service.md`). So far it has the technical code and the read models of products, warehouses and locations; there is no business endpoint yet.
 
 | Item | Value |
 |---|---|
@@ -43,6 +43,13 @@ The technical code is a copy of the reference implementation; the rules for secu
 | Authorization | Default rules of the filter chain: `/api/v1/ops/**` requires `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER` or `ADMIN`; `/api/v1/inbound-shipments/**` requires `SELLER` or `ADMIN`; `/internal/**` is closed for everybody until the first endpoint for other services exists; every other request requires one of those four roles. The technical role `SERVICE` gets `403`, as do tokens without a platform role. Endpoints still declare their own `@PreAuthorize` (for example, `ADMIN` only reads the seller view) and filter by seller and by `CurrentUser.warehouseScope()`. |
 | Outbox | `send-timeout` is 20 s, longer than the producer's `delivery.timeout.ms` (15 s), so the relay does not resend a record that can still be delivered. Delivery stays at-least-once. |
 | Search | No `pg_trgm` and no `plan_cache_mode` setting: the data model uses no trigram index. |
+
+## Read models and backfill (UC-INBOUND-011)
+
+`com.wfp.inbound.readmodel` keeps `product_summary`, `warehouse_summary` and `location_summary` up to date from the events of catalog-service and warehouse-service. A row changes only if the snapshot has a higher `version`.
+
+- **On start**, every table that is empty is filled in the background from the owner's `/internal/v1/...` endpoint, with the service's own client-credentials token (`INBOUND_SERVICE_CLIENT_SECRET`). If the owner does not answer, a `WARN` is logged and the service tries again every 30 seconds.
+- **By hand**: set `READ_MODEL_BACKFILL=force` and restart. All tables are read again and newer rows stay. Do this when the service was stopped before the log line `Backfill of <table> finished`, because a partly filled table does not count as empty. Remove the setting afterwards.
 
 ## Compose profile `inbound`
 

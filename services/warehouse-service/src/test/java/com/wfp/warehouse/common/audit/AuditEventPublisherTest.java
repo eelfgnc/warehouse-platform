@@ -49,7 +49,7 @@ class AuditEventPublisherTest {
         UUID userId = UUID.randomUUID();
         UUID warehouseId = UUID.randomUUID();
         Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject(userId.toString())
-                .claim("roles", List.of("WAREHOUSE_MANAGER", "ADMIN")).build();
+                .claim("roles", List.of("WAREHOUSE_MANAGER", "ADMIN", "offline_access", "default-roles-warehouse")).build();
         SecurityContextHolder.getContext().setAuthentication(
                 new com.wfp.warehouse.common.security.JwtAuthConverter().convert(jwt));
 

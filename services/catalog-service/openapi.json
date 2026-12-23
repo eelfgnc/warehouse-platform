@@ -578,6 +578,87 @@
           }
         }
       }
+    },
+    "/internal/v1/products" : {
+      "get" : {
+        "tags" : [ "internal" ],
+        "summary" : "Product snapshots for a read-model backfill (services only)",
+        "description" : "All sellers' products ordered by updatedAt, id. A product changed while a caller pages moves to the end and shifts the later pages by one, so the next page number would skip a product. Read on with updatedFrom = updatedAt of the last item and page 0 instead (page + 1 only if that time did not change), and keep the snapshot with the higher version.",
+        "operationId" : "listProductSnapshots",
+        "parameters" : [ {
+          "name" : "updatedFrom",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 21474836,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A page of snapshots",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelProductBackfillItem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid query parameter (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a service client (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components" : {
@@ -816,6 +897,100 @@
             "description" : "Optional; if sent it must be the current version, otherwise 409 CONCURRENT_MODIFICATION."
           }
         }
+      },
+      "PageMetadata" : {
+        "type" : "object",
+        "properties" : {
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "number", "size", "totalElements", "totalPages" ]
+      },
+      "PagedModelProductBackfillItem" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ProductBackfillItem"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "ProductBackfillItem" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "barcode" : {
+            "type" : "string"
+          },
+          "trackingMode" : {
+            "type" : "string",
+            "enum" : [ "QUANTITY", "SERIALIZED" ]
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "trackingModeLocked" : {
+            "type" : "boolean"
+          },
+          "weightGrams" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lengthMm" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "widthMm" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "heightMm" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "active", "heightMm", "lengthMm", "name", "productId", "sellerId", "sku", "trackingMode", "trackingModeLocked", "updatedAt", "version", "weightGrams", "widthMm" ]
       }
     },
     "securitySchemes" : {

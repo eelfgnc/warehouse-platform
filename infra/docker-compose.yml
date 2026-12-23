@@ -284,8 +284,11 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       <<: *backend-service-env
+      INVENTORY_SERVICE_URL: ${INVENTORY_SERVICE_URL:-http://host.docker.internal:8085}
       WAREHOUSE_DB_URL: jdbc:postgresql://postgres:5432/warehouse_db
       WAREHOUSE_DB_APP_USER: warehouse_app
       WAREHOUSE_DB_APP_PASSWORD: ${WAREHOUSE_DB_APP_PASSWORD:?}

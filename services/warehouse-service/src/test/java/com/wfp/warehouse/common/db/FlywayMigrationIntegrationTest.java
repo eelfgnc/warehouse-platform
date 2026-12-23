@@ -16,13 +16,12 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
     JdbcClient jdbc;
 
     @Test
-    void createsOnlyTheTechnicalTables() {
+    void createsOnlyTheTablesThisServiceNeeds() {
         List<String> tables = jdbc.sql("""
                 SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name
                 """).query(String.class).list();
 
-        // no business tables yet
-        assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "outbox_event",
+        assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "location", "outbox_event",
                 "processed_event", "staff_member", "staff_membership", "warehouse");
     }
 

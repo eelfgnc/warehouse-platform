@@ -5,6 +5,7 @@ import com.wfp.warehouse.common.idempotency.IdempotencyService;
 import com.wfp.warehouse.common.idempotency.RequestHasher;
 import com.wfp.warehouse.common.security.CurrentUser;
 import com.wfp.warehouse.common.security.CurrentUserProvider;
+import com.wfp.warehouse.common.web.SortParameter;
 import com.wfp.warehouse.warehouse.dto.CreateWarehouseRequest;
 import com.wfp.warehouse.warehouse.dto.UpdateWarehouseRequest;
 import com.wfp.warehouse.warehouse.dto.WarehouseActionRequest;
@@ -22,7 +23,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.net.URI;
+import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -100,8 +103,8 @@ class WarehouseController {
     PagedModel<WarehouseResponse> list(
             @RequestParam(defaultValue = "0") @Min(0) @Max(MAX_PAGE) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size, HttpServletRequest http) {
-        // read raw: Spring would split "code,asc" at the comma
-        var sort = WarehouseSort.parse(http.getParameterValues("sort"));
+        var sort = SortParameter.parse(http.getParameterValues("sort"), Sort.by("createdAt").descending(),
+                Set.of("code", "name", "createdAt"));
         return new PagedModel<>(service.list(currentUser.require(), page, size, sort));
     }
 

@@ -1,5 +1,7 @@
 package com.wfp.catalog.common.security;
 
+import java.util.Set;
+
 /**
  * Realm roles as they appear in the flat {@code roles} claim (ADR-0008, TL-4). Use in
  * {@code @PreAuthorize("hasRole('SELLER')")}. {@code SERVICE} is the technical role of the
@@ -12,6 +14,9 @@ public final class Roles {
     public static final String WAREHOUSE_MANAGER = "WAREHOUSE_MANAGER";
     public static final String ADMIN = "ADMIN";
     public static final String SERVICE = "SERVICE";
+
+    /** Every role of the platform. */
+    public static final Set<String> ALL = Set.of(SELLER, WAREHOUSE_WORKER, WAREHOUSE_MANAGER, ADMIN, SERVICE);
 
     private Roles() {
     }

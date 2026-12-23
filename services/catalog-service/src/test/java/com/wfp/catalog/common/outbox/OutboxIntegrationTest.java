@@ -68,6 +68,14 @@ class OutboxIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void relayWaitsLongerThanTheProducerKeepsTryingToDeliver() {
+        var producer = kafka.getProducerFactory().getConfigurationProperties();
+        long deliveryTimeout = Long.parseLong(producer.get("delivery.timeout.ms").toString());
+
+        assertThat(properties.sendTimeout()).isGreaterThan(Duration.ofMillis(deliveryTimeout));
+    }
+
+    @Test
     void rolledBackTransactionLeavesNoEvent() {
         String topic = "test.outbox.rollback." + UUID.randomUUID();
         try {
@@ -97,7 +105,13 @@ class OutboxIntegrationTest extends IntegrationTestBase {
             tx.executeWithoutResult(s -> audit.recordAsSystem("TRACKING_MODE_RESTORED", "PRODUCT", productId, sellerId,
                     Map.of("restoredTo", "SERIALIZED")));
 
-            var record = KafkaTestSupport.poll(consumer, 1, Duration.ofSeconds(20)).stream()
+            // the audit topic is shared with other tests: keep polling until the record of this test is there
+            var received = new java.util.ArrayList<org.apache.kafka.clients.consumer.ConsumerRecord<String, String>>();
+            await().atMost(Duration.ofSeconds(20)).until(() -> {
+                received.addAll(KafkaTestSupport.poll(consumer, 1, Duration.ofSeconds(1)));
+                return received.stream().anyMatch(r -> productId.toString().equals(r.key()));
+            });
+            var record = received.stream()
                     .filter(r -> productId.toString().equals(r.key())).findFirst().orElseThrow();
             JsonNode envelope = json.readTree(record.value());
             assertThat(envelope.path("type").asString()).isEqualTo("audit.AuditRecorded.v1");
@@ -166,10 +180,14 @@ class OutboxIntegrationTest extends IntegrationTestBase {
         try (var consumer = KafkaTestSupport.consumer(kafkaBootstrapServers(), topic)) {
             var records = KafkaTestSupport.poll(consumer, 30, Duration.ofSeconds(30));
             records.addAll(KafkaTestSupport.poll(consumer, Integer.MAX_VALUE, Duration.ofSeconds(2)));
-            assertThat(records).hasSize(30);
-            for (int i = 0; i < 30; i++) {
-                assertThat(json.readTree(records.get(i).value()).path("data").path("n").asInt()).isEqualTo(i);
+            // delivery is at-least-once (ADR-0006): a repeated send is legitimate, so only the first copy of each event
+            // counts, as in a consumer's inbox
+            var byEventId = new java.util.LinkedHashMap<String, Integer>();
+            for (var record : records) {
+                JsonNode envelope = json.readTree(record.value());
+                byEventId.putIfAbsent(envelope.path("id").asString(), envelope.path("data").path("n").asInt());
             }
+            assertThat(byEventId.values()).containsExactlyElementsOf(java.util.stream.IntStream.range(0, 30).boxed().toList());
         }
     }
 

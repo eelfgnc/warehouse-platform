@@ -22,14 +22,14 @@
     "@mantine/form": "^9.9.1",
     "@mantine/hooks": "^9.9.1",
     "@mantine/notifications": "^9.9.1",
-    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-query": "^5.108.9",
     "mantine-datatable": "^9.9.3",
     "oidc-client-ts": "^3.5.0",
     "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-oidc-context": "^3.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -28,6 +28,9 @@ builds `gateway/` and serves it on `GATEWAY_HOST_PORT` (8080, limit 384 MB). Its
 `http://host.docker.internal:808x`, i.e. services started from the IDE; override them in `.env` for containerized services.
 Profile `seller` (also `apps`): `docker compose -f infra/docker-compose.yml --profile seller up -d --build --wait` builds `services/seller-service` and serves it on `SELLER_HOST_PORT` (8081, limit 384 MB). It works like the `catalog` profile below; if you change `SELLER_HOST_PORT`, set `SELLER_SERVICE_URL=http://seller:8081` in `.env`. See `services/seller-service/README.md`.
 Profile `catalog` (also `apps`): `docker compose -f infra/docker-compose.yml --profile catalog up -d --build --wait` builds `services/catalog-service` and serves it on `CATALOG_HOST_PORT` (8082, limit 384 MB). The gateway reaches it through the default `CATALOG_SERVICE_URL` (`host.docker.internal:8082`, the published port); if you change `CATALOG_HOST_PORT`, set `CATALOG_SERVICE_URL=http://catalog:8082` in `.env`. Tokens are validated against issuer `http://localhost:8180/realms/warehouse` with keys fetched from `keycloak:8180`; see `services/catalog-service/README.md`.
+Profile `inbound` (also `apps`): `docker compose -f infra/docker-compose.yml --profile inbound up -d --build --wait` builds `services/inbound-service` and serves it on `INBOUND_HOST_PORT` (8083, limit 384 MB). It works like the `catalog` profile above; if you change `INBOUND_HOST_PORT`, set `INBOUND_SERVICE_URL=http://inbound:8083` in `.env`. See `services/inbound-service/README.md`.
+Profile `warehouse` (also `apps`): `docker compose -f infra/docker-compose.yml --profile warehouse up -d --build --wait` builds `services/warehouse-service` and serves it on `WAREHOUSE_HOST_PORT` (8084, limit 384 MB). It works like the `catalog` profile above; if you change `WAREHOUSE_HOST_PORT`, set `WAREHOUSE_SERVICE_URL=http://warehouse:8084` in `.env`. See `services/warehouse-service/README.md`.
+Profile `activity` (also `apps`): `docker compose -f infra/docker-compose.yml --profile activity up -d --build --wait` builds `services/activity-service` and serves it on `ACTIVITY_HOST_PORT` (8088, limit 384 MB). It works like the `catalog` profile above; if you change `ACTIVITY_HOST_PORT`, set `ACTIVITY_SERVICE_URL=http://activity:8088` in `.env`. See `services/activity-service/README.md`.
 
 ## Containers, ports and memory (`mem_limit`, ADR-0014)
 
@@ -41,6 +44,9 @@ Profile `catalog` (also `apps`): `docker compose -f infra/docker-compose.yml --p
 | gateway (`gateway`, `apps`) | built from `gateway` | 8080 | 384 MB |
 | seller (`seller`, `apps`) | built from `services/seller-service` | 8081 | 384 MB |
 | catalog (`catalog`, `apps`) | built from `services/catalog-service` | 8082 | 384 MB |
+| inbound (`inbound`, `apps`) | built from `services/inbound-service` | 8083 | 384 MB |
+| warehouse (`warehouse`, `apps`) | built from `services/warehouse-service` | 8084 | 384 MB |
+| activity (`activity`, `apps`) | built from `services/activity-service` | 8088 | 384 MB |
 
 Host ports can be changed in `.env` (`*_HOST_PORT`; defaults as shown). Containers use `restart: "no"`, so nothing starts again with Docker Desktop.
 Infrastructure budget: about 2 GB limits. Ports 8080 (gateway) and 8081-8088 (services) are reserved for the applications, in or outside Docker.
@@ -85,6 +91,12 @@ Realm `warehouse` is imported from `keycloak/warehouse-realm.json` (issuer
   (`default-roles-warehouse`, `offline_access`, `uma_authorization`); services must ignore unknown roles.
 - The issuer is fixed to `http://localhost:8180/realms/warehouse` (`KC_HOSTNAME`), also for containers that
   reach Keycloak as `keycloak:8180`.
+- **Self-registration** for seller applicants (UC-SELLER-001): choose "Register" on the login page of the web application.
+  The e-mail address is the username; it is not verified
+  (no mail server in v1). A new user has only Keycloak's default roles; `seller_id`, `warehouse_ids` and `staff_record_id`
+  cannot be set in the form. With the stack running, `python infra/keycloak/check-registration.py` registers a test user
+  and checks all of this.
+  Keycloak also applies "e-mail is the username" to users created through the Admin API: another username is replaced by the e-mail.
 - **Known gap (ADR-0017 B1):** `seller-provisioning` and `warehouse-provisioning` are **not yet narrowed**. With
   `manage-users` they can currently map any realm role, including `ADMIN`. Narrowing (Fine-Grained Admin
   Permissions `map-role`) and its integration test belong to the seller and warehouse service issues.

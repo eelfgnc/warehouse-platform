@@ -74,7 +74,22 @@ springdoc:
     enabled: false
 
 seller:
+  # Keycloak Admin API with the least-privilege client seller-provisioning (ADR-0017 B1); retry policy: ADR-0018 decision 8.
+  provisioning:
+    keycloak-url: ${KEYCLOAK_ADMIN_API_URL:http://localhost:8180}
+    realm: warehouse
+    client-id: seller-provisioning
+    client-secret: ${SELLER_PROVISIONING_CLIENT_SECRET:}
+    connect-timeout: 2s
+    read-timeout: 5s
+    poll-delay: 5s
+    batch-size: 20
+    max-attempts: 10
+    initial-backoff: 10s
+    max-backoff: 15m
   outbox:
     relay-delay: 500ms
     batch-size: 100
-    send-timeout: 10s
+    # longer than delivery.timeout.ms, so the relay sees the final result of the producer and does not
+    # send a record again while the first copy can still be delivered
+    send-timeout: 20s

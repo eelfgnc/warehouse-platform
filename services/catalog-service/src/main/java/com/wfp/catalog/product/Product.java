@@ -48,6 +48,12 @@ public class Product {
     @Column(name = "tracking_mode_locked", nullable = false)
     private boolean trackingModeLocked;
 
+    @Column(name = "tracking_mode_locked_at")
+    private Instant trackingModeLockedAt;
+
+    @Column(name = "tracking_mode_locked_by_shipment_id")
+    private UUID trackingModeLockedByShipmentId;
+
     private String barcode;
 
     @Column(nullable = false)
@@ -127,6 +133,15 @@ public class Product {
         deactivatedAt = null;
         deactivatedBy = null;
         touch(userId, now);
+    }
+
+    /** One-way lock by the system (UC-CATALOG-005); {@code submittedMode} replaces a mode edited in the meantime. */
+    void lockTrackingMode(TrackingMode submittedMode, UUID shipmentId, Instant now) {
+        trackingMode = submittedMode;
+        trackingModeLocked = true;
+        trackingModeLockedAt = now;
+        trackingModeLockedByShipmentId = shipmentId;
+        touch(null, now);
     }
 
     private void touch(UUID userId, Instant now) {

@@ -35,37 +35,44 @@ The **single source of truth** for the order of open implementation issues. Main
 | 13 | #48 | 1 | backend:catalog | C | done | [[EPIC-002]]/01 feat(catalog): create, list and view products — PR #166 merged |
 | 13a | #167 | 1 | backend:catalog | — | done | fix(catalog): common code gaps before the next service skeleton — PR #170 merged |
 | 13b | #172 | 1 | infra | — | done | fix(ci): main is red after the TypeScript 7 and Spring Boot 4.2 updates — PR #173 merged |
-| 13c | #159 | 1 | backend:catalog, gateway | — | in-review | fix(observability): add spanId to JSON logs — PR #182; seller-service (#50) needs the same change |
-| 13d | #168 | 1 | docs | — | in-review | docs: enum validation rule, maximum page and product barcode index — PR #181 |
-| 13e | #180 | 1 | backend:catalog | — | in-review | perf(catalog): index on product.barcode for the product search — PR #183 |
-| 14 | #49 | 1 | backend:catalog | D | ready | [[EPIC-002]]/02 feat(catalog): update, deactivate and reactivate products — dependency #48 is merged |
-| 15 | #50 | 1 | backend:seller | D | in-progress | [[EPIC-003]]/01 feat(seller): seller-service technical skeleton and compose profile — draft PR #174 |
+| 13c | #159 | 1 | backend:catalog, gateway | — | done | fix(observability): add spanId to JSON logs — PR #182 merged |
+| 13d | #168 | 1 | docs | — | done | docs: enum validation rule, maximum page and product barcode index — PR #181 merged |
+| 13e | #180 | 1 | backend:catalog | — | done | perf(catalog): index on product.barcode for the product search — PR #183 merged |
+| 13f | #186 | 1 | backend:catalog | — | in-review | flaky audit test in `OutboxIntegrationTest` — PR #187; until it is merged, the catalog job of other PRs fails now and then |
+| 13g | #191 | 1 | backend:catalog | — | in-review | retry the start of the Kafka test container — PR #192 |
+| 14 | #49 | 1 | backend:catalog | D | in-review | [[EPIC-002]]/02 feat(catalog): update, deactivate and reactivate products — PR #188 |
+| 15 | #50 | 1 | backend:seller | D | in-review | [[EPIC-003]]/01 feat(seller): seller-service technical skeleton and compose profile — PR #174 |
 | 16 | #51 | 1 | frontend | D | done | [[EPIC-010]]/01 feat(frontend): shared DataTable wrapper, list patterns and problem-details handling — PR #164 merged |
-| 17 | #52 | 1 | backend:warehouse | E | blocked | [[EPIC-004]]/01 feat(warehouse): warehouse-service technical skeleton and compose profile — waits for [[EPIC-003]]/01 (#50) (infra/ serialization: after [[EPIC-003]]/01 (#50)) |
-| 18 | #53 | 1 | frontend | E | blocked | [[EPIC-011]]/03 feat(frontend): seller product list, detail and form — waits for [[EPIC-002]]/02 (#49) |
-| 19 | #54 | 2 | backend:catalog | F | blocked | [[EPIC-002]]/03 feat(catalog): lock tracking mode on InboundShipmentSubmitted — waits for [[EPIC-002]]/02 (#49) |
-| 20 | #55 | 2 | backend:seller | F | blocked | [[EPIC-003]]/02 feat(seller): submit a seller application and view its status — waits for [[EPIC-003]]/01 (#50) |
-| 21 | #56 | 2 | backend:warehouse | F | blocked | [[EPIC-004]]/02 feat(warehouse): warehouses and the default inbound warehouse — waits for [[EPIC-004]]/01 (#52) |
-| 22 | #57 | 2 | backend:catalog | G | blocked | [[EPIC-002]]/04 feat(catalog): internal product snapshot endpoint for backfill — waits for [[EPIC-002]]/01 (#48) |
-| 23 | #58 | 2 | backend:seller | G | blocked | [[EPIC-003]]/03 feat(seller): admin lists, approves and rejects applications — waits for [[EPIC-003]]/02 (#55) |
-| 24 | #59 | 2 | backend:warehouse | G | blocked | [[EPIC-004]]/03 feat(warehouse): locations with occupancy check — waits for [[EPIC-004]]/02 (#56) |
-| 25 | #60 | 2 | backend:inbound | H | blocked | [[EPIC-005]]/01 feat(inbound): inbound-service technical skeleton and compose profile — waits for #25, #30, [[EPIC-004]]/01 (#52) (infra/ serialization: after [[EPIC-004]]/01 (#52)) |
-| 26 | #63 | 2 | frontend | H | blocked | [[EPIC-013]]/01 feat(frontend): admin seller application review — waits for [[EPIC-003]]/03 (#58), [[EPIC-010]]/01 (#51) |
-| 27 | #62 | 2 | backend:activity | I | blocked | [[EPIC-009]]/01 feat(activity): activity-service technical skeleton and compose profile — waits for #25, #30, [[EPIC-005]]/01 (#60) (infra/ serialization: after [[EPIC-005]]/01 (#60)) |
-| 28 | #64 | 2 | backend:activity | J | blocked | [[EPIC-009]]/02 feat(activity): record audit entries from audit.events — waits for [[EPIC-009]]/01 (#62) |
-| 29 | #160 | 2 | infra | J | blocked | [[EPIC-001]]/04 chore(infra): enable Keycloak self-registration for seller applicants — waits for [[EPIC-001]]/01 (#47), [[EPIC-009]]/01 (#62) (infra/ serialization: after [[EPIC-009]]/01 (#62)) |
-| 30 | #61 | 2 | frontend | K | blocked | [[EPIC-011]]/01 feat(frontend): seller application form and status page — waits for [[EPIC-003]]/02 (#55), [[EPIC-010]]/01 (#51), [[EPIC-001]]/04 (#160) |
-| 31 | #65 | 3 | backend:seller | L | blocked | [[EPIC-003]]/04 feat(seller): provision approved sellers in Keycloak with retries — waits for [[EPIC-003]]/03 (#58) |
-| 32 | #69 | 3 | backend:warehouse | L | blocked | [[EPIC-004]]/05 feat(warehouse): internal warehouse and location snapshots for backfill — waits for [[EPIC-004]]/03 (#59) |
-| 33 | #67 | 3 | backend:inbound | L | blocked | [[EPIC-005]]/02 feat(inbound): product, warehouse and location read models with backfill — waits for [[EPIC-005]]/01 (#60) |
+| 17 | #52 | 1 | backend:warehouse | E | in-review | [[EPIC-004]]/01 feat(warehouse): warehouse-service technical skeleton and compose profile — PR #194 |
+| 17a | #189 | 1 | backend:seller | — | in-review | outbox send timeout — PR #201 |
+| 17b | #198 | 1 | backend:warehouse | — | in-review | default Keycloak roles do not belong in audit entries — PR #202 |
+| 18 | #53 | 1 | frontend | E | in-review | [[EPIC-011]]/03 feat(frontend): seller product list, detail and form — PR #190 |
+| 19 | #54 | 2 | backend:catalog | F | in-review | [[EPIC-002]]/03 feat(catalog): lock tracking mode on InboundShipmentSubmitted — PR #193 |
+| 20 | #55 | 2 | backend:seller | F | in-review | [[EPIC-003]]/02 feat(seller): submit a seller application and view its status — PR #197 |
+| 21 | #56 | 2 | backend:warehouse | F | in-review | [[EPIC-004]]/02 feat(warehouse): warehouses and the default inbound warehouse — PR #199 |
+| 22 | #57 | 2 | backend:catalog | G | in-review | [[EPIC-002]]/04 feat(catalog): internal product snapshot endpoint for backfill — PR #195 |
+| 22a | #196 | 2 | backend:catalog | — | blocked | fix(catalog): product list has no 200 response in the OpenAPI document — after #53 (PR #190) and #57 (PR #195) |
+| 23 | #58 | 2 | backend:seller | G | in-review | [[EPIC-003]]/03 feat(seller): admin lists, approves and rejects applications — PR #200 |
+| 24 | #59 | 2 | backend:warehouse | G | in-review | [[EPIC-004]]/03 feat(warehouse): locations with occupancy check — PR #204 |
+| 25 | #60 | 2 | backend:inbound | H | in-review | [[EPIC-005]]/01 feat(inbound): inbound-service technical skeleton and compose profile — PR #205 |
+| 26 | #63 | 2 | frontend | H | in-review | [[EPIC-013]]/01 feat(frontend): admin seller application review — PR #203 |
+| 27 | #62 | 2 | backend:activity | I | in-review | [[EPIC-009]]/01 feat(activity): activity-service technical skeleton and compose profile — PR #213 |
+| 27a | #208 | 2 | docs | — | blocked | docs(architecture): audit entries of users without a role — needs a decision; blocks #64 |
+| 28 | #64 | 2 | backend:activity | J | blocked | [[EPIC-009]]/02 feat(activity): record audit entries from audit.events — waits for #62 (PR #213) and the decision in #208 |
+| 29 | #160 | 2 | infra | J | in-review | [[EPIC-001]]/04 chore(infra): enable Keycloak self-registration for seller applicants — PR #211 |
+| 29a | #210 | 2 | infra | — | blocked | chore(infra): the e-mail-as-username setting also overrides staff usernames — needs a decision; blocks #72 |
+| 30 | #61 | 2 | frontend | K | in-review | [[EPIC-011]]/01 feat(frontend): seller application form and status page — PR #214 |
+| 31 | #65 | 3 | backend:seller | L | in-review | [[EPIC-003]]/04 feat(seller): provision approved sellers in Keycloak with retries — PR #206 |
+| 32 | #69 | 3 | backend:warehouse | L | in-review | [[EPIC-004]]/05 feat(warehouse): internal warehouse and location snapshots for backfill — PR #209 |
+| 33 | #67 | 3 | backend:inbound | L | in-review | [[EPIC-005]]/02 feat(inbound): product, warehouse and location read models with backfill — PR #215 |
 | 34 | #68 | 3 | backend:seller | M | blocked | [[EPIC-003]]/05 chore(seller): narrow the seller-provisioning client so it cannot grant ADMIN (ADR-0017 B1) — waits for [[EPIC-003]]/04 (#65), [[EPIC-001]]/04 (#160) |
-| 35 | #72 | 3 | backend:warehouse | M | blocked | [[EPIC-004]]/06 feat(warehouse): create, list and view staff members (Keycloak provisioning) — waits for [[EPIC-004]]/02 (#56) |
-| 36 | #70 | 3 | backend:inbound | M | blocked | [[EPIC-005]]/03 feat(inbound): create, edit and view inbound shipment drafts (seller view) — waits for [[EPIC-005]]/02 (#67) |
-| 37 | #71 | 3 | backend:seller | N | blocked | [[EPIC-003]]/06 feat(seller): seller list, own profile and admin profile update — waits for [[EPIC-003]]/03 (#58), [[EPIC-001]]/01 (#47), [[EPIC-003]]/05 (#68) (infra/ serialization: after [[EPIC-003]]/05 (#68)) |
-| 38 | #73 | 3 | backend:inbound | N | blocked | [[EPIC-005]]/04 feat(inbound): submit and seller-cancel inbound shipments — waits for [[EPIC-005]]/03 (#70) |
+| 35 | #72 | 3 | backend:warehouse | M | blocked | [[EPIC-004]]/06 feat(warehouse): create, list and view staff members (Keycloak provisioning) — waits for #56 (PR #199) and the decision in #210 |
+| 36 | #70 | 3 | backend:inbound | M | in-review | [[EPIC-005]]/03 feat(inbound): create, edit and view inbound shipment drafts (seller view) — PR #217 |
+| 37 | #71 | 3 | backend:seller | N | in-review | [[EPIC-003]]/06 feat(seller): seller list, own profile and admin profile update — PR #207 |
+| 38 | #73 | 3 | backend:inbound | N | in-review | [[EPIC-005]]/04 feat(inbound): submit and seller-cancel inbound shipments — PR #218 |
 | 39 | #75 | 3 | frontend | N | blocked | [[EPIC-011]]/04 feat(frontend): seller inbound shipment list and detail — waits for [[EPIC-005]]/03 (#70), [[EPIC-010]]/01 (#51) |
-| 40 | #66 | 3 | backend:warehouse | O | blocked | [[EPIC-004]]/04 chore(warehouse): dev seed with the default warehouse, locations and sample staff — waits for [[EPIC-004]]/03 (#59), [[EPIC-001]]/01 (#47), [[EPIC-003]]/06 (#71) (infra/ serialization: after [[EPIC-003]]/06 (#71)) |
-| 41 | #77 | 3 | frontend | O | blocked | [[EPIC-013]]/03 feat(frontend): warehouse management — waits for [[EPIC-004]]/02 (#56), [[EPIC-010]]/01 (#51) |
+| 40 | #66 | 3 | backend:warehouse | O | in-review | [[EPIC-004]]/04 chore(warehouse): dev seed with the default warehouse, locations and sample staff — PR #212 |
+| 41 | #77 | 3 | frontend | O | in-review | [[EPIC-013]]/03 feat(frontend): warehouse management — PR #216 |
 | 42 | #74 | 3 | backend:inventory | P | blocked | [[EPIC-006]]/01 feat(inventory): inventory-service technical skeleton and compose profile — waits for #25, #30, [[EPIC-004]]/04 (#66) (infra/ serialization: after [[EPIC-004]]/04 (#66)) |
 | 43 | #76 | 3 | backend:inventory | Q | blocked | [[EPIC-006]]/02 feat(inventory): product, warehouse and location read models with backfill — waits for [[EPIC-006]]/01 (#74) |
 | 44 | #78 | 4 | backend:warehouse | R | blocked | [[EPIC-004]]/07 feat(warehouse): update, membership, deactivation and Keycloak sync of staff — waits for [[EPIC-004]]/06 (#72) |

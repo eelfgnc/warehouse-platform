@@ -55,8 +55,7 @@ public class SellerApplicationService {
         // An approved applicant has no SELLER role until the Keycloak sync ran, so the application counts too.
         // "Pending" is read first: if an approval commits between the reads, the second one sees the seller.
         boolean pending = applications.existsByApplicantUserIdAndStatus(applicant, ApplicationStatus.PENDING);
-        if (user.isSeller() || applications.existsByApplicantUserIdAndStatus(applicant, ApplicationStatus.APPROVED)
-                || sellers.existsByKeycloakUserId(applicant)) {
+        if (user.isSeller() || isApproved(applicant)) {
             throw alreadyASeller();
         }
         if (pending) {
@@ -76,6 +75,12 @@ public class SellerApplicationService {
                 throw alreadyPending();
             }
             throw e;
+        }
+
+        // The insert waits for a parallel application of the same user. If that one was approved in the meantime, the
+        // index allows this one, so look again. From here on no other application of the user can be approved.
+        if (isApproved(applicant)) {
+            throw alreadyASeller();
         }
 
         String id = application.getId().toString();
@@ -102,6 +107,11 @@ public class SellerApplicationService {
                         ? sellers.findByApplicationId(a.getId()).map(Seller::getId).orElse(null)
                         : null))
                 .orElseThrow(() -> ApiException.notFound("You have not submitted an application yet."));
+    }
+
+    private boolean isApproved(UUID applicant) {
+        return applications.existsByApplicantUserIdAndStatus(applicant, ApplicationStatus.APPROVED)
+                || sellers.existsByKeycloakUserId(applicant);
     }
 
     static ApiException alreadyASeller() {

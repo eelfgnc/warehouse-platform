@@ -3,6 +3,7 @@ package com.wfp.catalog.product;
 import com.wfp.catalog.common.audit.AuditEventPublisher;
 import com.wfp.catalog.common.error.ApiException;
 import com.wfp.catalog.common.error.FieldViolation;
+import com.wfp.catalog.common.inbox.NonRetryableEventException;
 import com.wfp.catalog.common.outbox.OutboundEvent;
 import com.wfp.catalog.common.outbox.OutboxPublisher;
 import com.wfp.catalog.common.security.CurrentUser;
@@ -26,6 +27,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -163,6 +165,56 @@ public class ProductService {
         audit.record(active ? "PRODUCT_REACTIVATED" : "PRODUCT_DEACTIVATED", "PRODUCT", product.getId(),
                 product.getSellerId(), details);
         return ProductResponse.from(product);
+    }
+
+    /**
+     * UC-CATALOG-005. Runs in the transaction of the inbox. The submitted mode is authoritative: inbound validated the
+     * shipment against it, so a seller edit made in between is overwritten and audited. The rows are locked while
+     * reading, so a concurrent seller update waits and then fails with {@code CONCURRENT_MODIFICATION}.
+     *
+     * @throws NonRetryableEventException for states that cannot happen (TL-9: dead-letter topic, nothing committed)
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void lockTrackingModes(InboundShipmentSubmitted shipment) {
+        Map<UUID, TrackingMode> submitted = new LinkedHashMap<>();
+        for (var line : shipment.lines()) {
+            TrackingMode other = submitted.putIfAbsent(line.productId(), line.trackingMode());
+            if (other != null && other != line.trackingMode()) {
+                throw new NonRetryableEventException("Product " + line.productId() + " has two tracking modes");
+            }
+        }
+        List<Product> found = products.findForUpdate(shipment.sellerId(), submitted.keySet());
+        if (found.size() != submitted.size()) {
+            throw new NonRetryableEventException("A product of shipment " + shipment.shipmentId()
+                    + " does not exist or belongs to another seller");
+        }
+
+        var now = now();
+        for (Product product : found) {
+            TrackingMode mode = submitted.get(product.getId());
+            TrackingMode previous = product.getTrackingMode();
+            if (product.isTrackingModeLocked()) {
+                if (previous != mode) {
+                    throw new NonRetryableEventException("Product " + product.getId() + " is locked with another mode");
+                }
+                continue;
+            }
+            product.lockTrackingMode(mode, shipment.shipmentId(), now);
+            saveAndFlush(product);
+
+            boolean restored = previous != mode;
+            List<String> changed = restored
+                    ? List.of("trackingMode", "trackingModeLocked") : List.of("trackingModeLocked");
+            publish("catalog.ProductUpdated.v1", product, ProductSnapshot.of(product, changed, Timestamps.format(now)));
+            if (restored) {
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("previousTrackingMode", previous.name());
+                details.put("restoredTrackingMode", mode.name());
+                details.put("shipmentId", shipment.shipmentId().toString());
+                audit.recordAsSystem("TRACKING_MODE_RESTORED", "PRODUCT", product.getId(), product.getSellerId(),
+                        details);
+            }
+        }
     }
 
     /** UC-CATALOG-002: another seller's product is {@code 404}, never {@code 403}. */

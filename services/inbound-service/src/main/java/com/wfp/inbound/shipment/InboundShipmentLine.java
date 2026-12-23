@@ -76,12 +76,17 @@ public class InboundShipmentLine {
         this.sellerId = shipment.getSellerId();
         this.lineNo = (short) lineNo;
         this.productId = product.id();
-        this.sku = product.sku();
-        this.productName = product.name();
-        this.trackingMode = product.trackingMode();
         this.expectedQuantity = expectedQuantity;
         this.createdAt = now;
-        this.updatedAt = now;
+        refresh(product, now);
+    }
+
+    /** Takes over the current product data; the last time at submit, which is binding from then on (UC-INBOUND-003 BR-4). */
+    final void refresh(ReadModels.Product product, Instant now) {
+        sku = product.sku();
+        productName = product.name();
+        trackingMode = product.trackingMode();
+        updatedAt = now;
     }
 
     public UUID getId() {

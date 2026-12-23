@@ -7,9 +7,11 @@ import com.wfp.inbound.common.idempotency.RequestHasher;
 import com.wfp.inbound.common.security.CurrentUser;
 import com.wfp.inbound.common.security.CurrentUserProvider;
 import com.wfp.inbound.common.validation.NoNul;
+import com.wfp.inbound.shipment.dto.CancelShipmentRequest;
 import com.wfp.inbound.shipment.dto.CreateShipmentRequest;
 import com.wfp.inbound.shipment.dto.ShipmentResponse;
 import com.wfp.inbound.shipment.dto.ShipmentSummaryResponse;
+import com.wfp.inbound.shipment.dto.SubmitShipmentRequest;
 import com.wfp.inbound.shipment.dto.UpdateShipmentRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -111,6 +113,35 @@ class InboundShipmentController {
     @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, PRODUCT_NOT_FOUND, PRODUCT_INACTIVE, DUPLICATE_PRODUCT_LINE, TOO_MANY_UNITS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
     ShipmentResponse update(@PathVariable UUID shipmentId, @Valid @RequestBody UpdateShipmentRequest request) {
         return service.update(currentUser.require(), shipmentId, request);
+    }
+
+    @PostMapping(value = "/{shipmentId}/submit", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(SELLER)
+    @Operation(operationId = "submitInboundShipment", summary = "Submit a draft (seller)",
+            description = "Freezes the content. shipTo can differ from the draft: always show the returned one.")
+    @ApiResponse(responseCode = "200", description = "The shipment, status SUBMITTED", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types or invalid ID (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not a seller (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown or another seller's shipment (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Not a draft (INVALID_STATE_TRANSITION), CONCURRENT_MODIFICATION", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, EXPECTED_ARRIVAL_DATE_REQUIRED, PRODUCT_NOT_FOUND, PRODUCT_INACTIVE, TOO_MANY_UNITS, NO_RECEIVING_WAREHOUSE", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ShipmentResponse submit(@PathVariable UUID shipmentId, @Valid @RequestBody SubmitShipmentRequest request) {
+        return service.submit(currentUser.require(), shipmentId, request.version());
+    }
+
+    @PostMapping(value = "/{shipmentId}/cancel", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(SELLER)
+    @Operation(operationId = "cancelInboundShipment", summary = "Cancel a draft or submitted shipment (seller)")
+    @ApiResponse(responseCode = "200", description = "The shipment, status CANCELLED", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types or invalid ID (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not a seller (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown or another seller's shipment (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Already received or cancelled (INVALID_STATE_TRANSITION), CONCURRENT_MODIFICATION", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ShipmentResponse cancel(@PathVariable UUID shipmentId, @Valid @RequestBody CancelShipmentRequest request) {
+        return service.cancel(currentUser.require(), shipmentId, request.version(), request.reason());
     }
 
     @GetMapping(value = "/{shipmentId}", produces = MediaType.APPLICATION_JSON_VALUE)

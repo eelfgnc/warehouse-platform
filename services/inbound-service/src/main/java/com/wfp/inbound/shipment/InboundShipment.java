@@ -50,6 +50,9 @@ public class InboundShipment {
     @Column(name = "submitted_at")
     private Instant submittedAt;
 
+    @Column(name = "submitted_by_user_id")
+    private UUID submittedByUserId;
+
     @Column(name = "received_at")
     private Instant receivedAt;
 
@@ -67,6 +70,13 @@ public class InboundShipment {
 
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
+
+    @Column(name = "cancelled_by_user_id")
+    private UUID cancelledByUserId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancelled_from_status")
+    private ShipmentStatus cancelledFromStatus;
 
     @Column(name = "cancel_reason")
     private String cancelReason;
@@ -136,6 +146,27 @@ public class InboundShipment {
         updatedByUserId = userId;
     }
 
+    /** Freezes the content. The caller has checked it and has refreshed the lines. */
+    void submit(ReadModels.Warehouse warehouse, UUID userId, Instant now) {
+        status = ShipmentStatus.SUBMITTED;
+        warehouseId = warehouse.id();
+        shipTo = ShipTo.of(warehouse.address());
+        submittedAt = now;
+        submittedByUserId = userId;
+        updatedAt = now;
+        updatedByUserId = userId;
+    }
+
+    void cancelBySeller(String reason, UUID userId, Instant now) {
+        cancelledFromStatus = status;
+        status = ShipmentStatus.CANCELLED;
+        cancelReason = reason;
+        cancelledAt = now;
+        cancelledByUserId = userId;
+        updatedAt = now;
+        updatedByUserId = userId;
+    }
+
     public UUID getId() {
         return id;
     }
@@ -190,6 +221,10 @@ public class InboundShipment {
 
     public Instant getCancelledAt() {
         return cancelledAt;
+    }
+
+    public ShipmentStatus getCancelledFromStatus() {
+        return cancelledFromStatus;
     }
 
     public String getCancelReason() {

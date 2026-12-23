@@ -42,25 +42,35 @@ public class AuditEventPublisher {
     /** Action performed by the authenticated caller. {@code details}: small, no secrets, no needless personal data. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(String action, String resourceType, UUID resourceId, UUID sellerId, Map<String, Object> details) {
+        record(action, resourceType, resourceId, sellerId, null, details);
+    }
+
+    /** Like above for a resource of one warehouse: {@code warehouseId} lets its managers see the entry (ADR-0017 A4). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void record(String action, String resourceType, UUID resourceId, UUID sellerId, UUID warehouseId,
+                       Map<String, Object> details) {
         CurrentUser user = currentUser.require();
         publish(user.userId().toString(), List.copyOf(user.roles().stream().sorted().toList()),
-                action, resourceType, resourceId, sellerId, details);
+                action, resourceType, resourceId, sellerId, warehouseId, details);
     }
 
     /** Action without a human actor (event handlers, scheduled jobs). */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordAsSystem(String action, String resourceType, UUID resourceId, UUID sellerId,
                                Map<String, Object> details) {
-        publish(SYSTEM_ACTOR, List.of("SYSTEM"), action, resourceType, resourceId, sellerId, details);
+        publish(SYSTEM_ACTOR, List.of("SYSTEM"), action, resourceType, resourceId, sellerId, null, details);
     }
 
     private void publish(String actorId, List<String> actorRoles, String action, String resourceType,
-                         UUID resourceId, UUID sellerId, Map<String, Object> details) {
+                         UUID resourceId, UUID sellerId, UUID warehouseId, Map<String, Object> details) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("actorId", actorId);
         data.put("actorRoles", actorRoles);
         if (sellerId != null) {
             data.put("sellerId", sellerId.toString());
+        }
+        if (warehouseId != null) {
+            data.put("warehouseId", warehouseId.toString());
         }
         data.put("action", action);
         data.put("resourceType", resourceType);

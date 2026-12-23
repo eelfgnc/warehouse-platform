@@ -52,7 +52,9 @@ class StaffOnlyAccessIntegrationTest extends IntegrationTestBase {
     @MethodSource("publicApiPaths")
     void staff_passTheDefaultRule(String path) throws Exception {
         for (String role : List.of(Roles.WAREHOUSE_WORKER, Roles.WAREHOUSE_MANAGER, Roles.ADMIN)) {
-            perform("GET", path, TestTokens.bearer(role)).andExpect(status().isNotFound());
+            // the list exists since issue #56; the other paths have no handler yet
+            perform("GET", path, TestTokens.bearer(role))
+                    .andExpect(status().is(path.equals("/api/v1/warehouses") ? 200 : 404));
         }
     }
 

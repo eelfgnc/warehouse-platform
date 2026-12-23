@@ -10,8 +10,9 @@ import org.springframework.security.access.AccessDeniedException;
  * @param userId       token {@code sub}
  * @param sellerId     {@code seller_id} claim, only for seller users
  * @param roles        {@code roles} claim
- * @param warehouseIds {@code warehouse_ids} claim, only for staff users. Do not use it directly for filtering,
- *                     use {@link #warehouseScope()}.
+ * @param warehouseIds {@code warehouse_ids} claim, only for staff users. Never use it for authorization
+ *                     in this service: it can be up to 5 minutes old. The scope comes from this service's own
+ *                     memberships, see {@code staff.CallerWarehouseScope} (ADR-0017 A5, TL-11).
  */
 public record CurrentUser(UUID userId, UUID sellerId, Set<String> roles, Set<UUID> warehouseIds) {
 
@@ -43,19 +44,5 @@ public record CurrentUser(UUID userId, UUID sellerId, Set<String> roles, Set<UUI
             throw new AccessDeniedException("The token carries no seller_id");
         }
         return sellerId;
-    }
-
-    /**
-     * Warehouse access (ADR-0017): ADMIN is explicitly unrestricted, WORKER/MANAGER are limited to the claim
-     * (missing or empty claim = no access), everybody else has none.
-     */
-    public WarehouseScope warehouseScope() {
-        if (isAdmin()) {
-            return WarehouseScope.UNRESTRICTED;
-        }
-        if (hasRole(Roles.WAREHOUSE_WORKER) || hasRole(Roles.WAREHOUSE_MANAGER)) {
-            return WarehouseScope.of(warehouseIds);
-        }
-        return WarehouseScope.NONE;
     }
 }

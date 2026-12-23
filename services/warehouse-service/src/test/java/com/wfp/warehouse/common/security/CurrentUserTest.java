@@ -60,27 +60,14 @@ class CurrentUserTest {
     void warehouseScope_isDenyByDefault() {
         UUID w1 = UUID.randomUUID();
         UUID w2 = UUID.randomUUID();
-        var manager = new CurrentUser(UUID.randomUUID(), null, Set.of(Roles.WAREHOUSE_MANAGER), Set.of(w1));
-        assertThat(manager.warehouseScope().canAccess(w1)).isTrue();
-        assertThat(manager.warehouseScope().canAccess(w2)).isFalse();
-        assertThat(manager.warehouseScope().intersect(Set.of(w1, w2))).containsExactly(w1);
-
-        var worker = new CurrentUser(UUID.randomUUID(), null, Set.of(Roles.WAREHOUSE_WORKER), Set.of());
-        assertThat(worker.warehouseScope().isNone()).isTrue();
-        assertThat(worker.warehouseScope().canAccess(w1)).isFalse();
-        assertThat(worker.warehouseScope().intersect(Set.of(w1))).isEmpty();
-
-        assertThat(user(Roles.SELLER).warehouseScope().isNone()).isTrue();
-        assertThat(user(Roles.SERVICE).warehouseScope().isNone()).isTrue();
-    }
-
-    @Test
-    void admin_isExplicitlyUnrestricted_evenWithEmptyClaimAndOtherRoles() {
-        UUID w1 = UUID.randomUUID();
-        var admin = new CurrentUser(UUID.randomUUID(), null, Set.of(Roles.ADMIN, Roles.WAREHOUSE_WORKER), Set.of());
-        assertThat(admin.warehouseScope().isUnrestricted()).isTrue();
-        assertThat(admin.warehouseScope().canAccess(w1)).isTrue();
-        assertThat(admin.warehouseScope().intersect(Set.of(w1))).containsExactly(w1);
+        var one = WarehouseScope.of(Set.of(w1));
+        assertThat(one.canAccess(w1)).isTrue();
+        assertThat(one.canAccess(w2)).isFalse();
+        assertThat(one.intersect(Set.of(w1, w2))).containsExactly(w1);
+        assertThat(WarehouseScope.NONE.canAccess(w1)).isFalse();
+        assertThat(WarehouseScope.NONE.intersect(Set.of(w1))).isEmpty();
+        assertThat(WarehouseScope.UNRESTRICTED.canAccess(w1)).isTrue();
+        assertThat(WarehouseScope.UNRESTRICTED.intersect(Set.of(w1))).containsExactly(w1);
     }
 
     @Test

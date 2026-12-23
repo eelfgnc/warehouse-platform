@@ -1,6 +1,6 @@
 # seller-service
 
-Onboards sellers (application, approval or rejection) and keeps the seller's business profile (see `architecture/services/seller-service.md`). This is the **technical skeleton** (issue #50): there is no business endpoint, table, event or consumer yet.
+Onboards sellers (application, approval or rejection) and keeps the seller's business profile (see `architecture/services/seller-service.md`). Implemented so far: submit an application and view its status (UC-SELLER-001 and 002, package `application`).
 
 | Item | Value |
 |---|---|

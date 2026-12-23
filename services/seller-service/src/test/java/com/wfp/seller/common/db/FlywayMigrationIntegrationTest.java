@@ -16,14 +16,24 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
     JdbcClient jdbc;
 
     @Test
-    void createsOnlyTheTechnicalTablesThisServiceNeeds() {
+    void createsOnlyTheTablesThisServiceNeeds() {
         List<String> tables = jdbc.sql("""
                 SELECT table_name FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name
                 """).query(String.class).list();
 
-        // no processed_event (the service consumes no events) and no business tables yet
-        assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "outbox_event");
+        // no processed_event (the service consumes no events)
+        assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "outbox_event",
+                "seller_application");
+    }
+
+    @Test
+    void sellerApplicationHasTheIndexesOfTheDataModel() {
+        assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE tablename = 'seller_application'")
+                .query(String.class).list()).containsExactlyInAnyOrder("pk_seller_application",
+                "ux_seller_application_one_pending", "ux_seller_application_one_approved",
+                "ix_seller_application_applicant", "ix_seller_application_status_submitted",
+                "ix_seller_application_submitted");
     }
 
     @Test

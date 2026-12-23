@@ -77,4 +77,6 @@ seller:
   outbox:
     relay-delay: 500ms
     batch-size: 100
-    send-timeout: 10s
+    # longer than delivery.timeout.ms, so the relay sees the final result of the producer and does not
+    # send a record again while the first copy can still be delivered
+    send-timeout: 20s

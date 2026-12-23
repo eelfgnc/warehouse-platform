@@ -270,6 +270,37 @@ services:
       retries: 12
       start_period: 40s
 
+  # warehouse-service (issue #52), profiles `warehouse` and `apps`. Builds services/warehouse-service.
+  warehouse:
+    profiles: [warehouse, apps]
+    build: ../services/warehouse-service
+    image: warehouse-warehouse-service:local
+    mem_limit: 384m
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      <<: *backend-service-env
+      WAREHOUSE_DB_URL: jdbc:postgresql://postgres:5432/warehouse_db
+      WAREHOUSE_DB_APP_USER: warehouse_app
+      WAREHOUSE_DB_APP_PASSWORD: ${WAREHOUSE_DB_APP_PASSWORD:?}
+      WAREHOUSE_DB_OWNER_USER: warehouse_owner
+      WAREHOUSE_DB_OWNER_PASSWORD: ${WAREHOUSE_DB_OWNER_PASSWORD:?}
+    ports:
+      - "${WAREHOUSE_HOST_PORT:-8084}:8084"
+    healthcheck:
+      # `bash`, not CMD-SHELL: /bin/sh in the Temurin image (dash) has no /dev/tcp; the image has no curl.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8084 && printf 'GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
   # The other services (each with its own profile plus `apps`) and the `observability` profile are added by
   # their own issues (ADR-0014). Services that do not exist yet are intentionally absent.
 

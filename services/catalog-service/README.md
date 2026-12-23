@@ -1,6 +1,6 @@
 # catalog-service
 
-Manages each seller's products (see `architecture/services/catalog-service.md`). It is the **reference implementation** for cross-cutting concerns (ADR-0003). Later services copy the patterns below (no shared library in v1). Product create/list/view (UC-CATALOG-001/002) is the first business feature and the reference for a feature slice, see "Feature slice pattern" below; the remaining UC-CATALOG issues extend it.
+Manages each seller's products (see `architecture/services/catalog-service.md`). It is the **reference implementation** for cross-cutting concerns (ADR-0003). Later services copy the patterns below (no shared library in v1). Product create/list/view, update and deactivate/reactivate (UC-CATALOG-001 to 004) is the first business feature and the reference for a feature slice, see "Feature slice pattern" below; the remaining UC-CATALOG issues extend it.
 
 | Item | Value |
 |---|---|

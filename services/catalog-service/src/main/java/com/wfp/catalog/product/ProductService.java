@@ -11,11 +11,14 @@ import com.wfp.catalog.common.util.Timestamps;
 import com.wfp.catalog.product.dto.CreateProductRequest;
 import com.wfp.catalog.product.dto.ProductResponse;
 import com.wfp.catalog.product.dto.ProductSnapshot;
+import com.wfp.catalog.product.dto.UpdateProductRequest;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -57,29 +60,18 @@ public class ProductService {
             throw new AccessDeniedException("Only sellers create products");
         }
         UUID sellerId = user.requireSellerId();
-        if (request.sellerId() != null && !request.sellerId().equals(sellerId)) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED", "The request is invalid.",
-                    List.of(new FieldViolation("sellerId", "SELLER_MISMATCH", "must match the authenticated seller")));
-        }
+        requireSameSeller(request.sellerId(), sellerId);
         if (products.existsBySellerAndSkuIgnoreCase(sellerId, request.sku())) {
             throw duplicateSku(request.sku());
         }
 
-        var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+        var now = now();
         Product product = new Product(Ids.newId(), sellerId, request.sku(), request.name(), request.description(),
                 request.weightGrams(), request.lengthMm(), request.widthMm(), request.heightMm(),
                 request.trackingMode(), request.barcode(), user.userId(), now);
-        try {
-            products.saveAndFlush(product); // flush now: the unique index must decide before the events are written
-        } catch (DataIntegrityViolationException e) {
-            if (isSkuViolation(e)) {
-                throw duplicateSku(request.sku());
-            }
-            throw e;
-        }
+        saveAndFlush(product);
 
-        outbox.publish(new OutboundEvent(TOPIC, product.getId().toString(), "catalog.ProductCreated.v1",
-                product.getId().toString(), sellerId, ProductSnapshot.of(product, Timestamps.format(now))));
+        publish("catalog.ProductCreated.v1", product, ProductSnapshot.of(product, Timestamps.format(now)));
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("sku", product.getSku());
         details.put("name", product.getName());
@@ -88,14 +80,102 @@ public class ProductService {
         return ProductResponse.from(product);
     }
 
+    /**
+     * UC-CATALOG-003. Replaces the editable fields of an own product, active or not. A request that changes nothing
+     * writes nothing (TL-7). Concurrent changes are caught twice: by comparing the sent {@code version}, and by the
+     * optimistic lock of the UPDATE if another transaction commits in between.
+     */
+    @Transactional
+    public ProductResponse update(CurrentUser user, UUID productId, UpdateProductRequest request) {
+        if (!user.isSeller()) {
+            throw new AccessDeniedException("Only sellers update products");
+        }
+        UUID sellerId = user.requireSellerId();
+        Product product = products.findByIdAndSellerId(productId, sellerId).orElseThrow(() -> notFound(productId));
+        requireSameSeller(request.sellerId(), sellerId);
+        requireVersion(product, request.version());
+        if (product.isTrackingModeLocked() && request.trackingMode() != product.getTrackingMode()) {
+            throw ApiException.unprocessable("TRACKING_MODE_LOCKED",
+                    "The tracking mode cannot be changed after the product was part of a submitted inbound shipment.");
+        }
+
+        Map<String, Object> changes = changes(product, request);
+        if (changes.isEmpty()) {
+            return ProductResponse.from(product);
+        }
+        if (changes.containsKey("sku")
+                && products.existsOtherBySellerAndSkuIgnoreCase(sellerId, request.sku(), productId)) {
+            throw duplicateSku(request.sku());
+        }
+
+        var now = now();
+        product.update(request.sku(), request.name(), request.description(), request.weightGrams(),
+                request.lengthMm(), request.widthMm(), request.heightMm(), request.trackingMode(), request.barcode(),
+                user.userId(), now);
+        saveAndFlush(product);
+
+        publish("catalog.ProductUpdated.v1", product,
+                ProductSnapshot.of(product, List.copyOf(changes.keySet()), Timestamps.format(now)));
+        audit.record("PRODUCT_UPDATED", "PRODUCT", product.getId(), sellerId, changes);
+        return ProductResponse.from(product);
+    }
+
+    /** UC-CATALOG-004. {@code expectedVersion} is optional (TL-6). Existing stock and orders are not touched. */
+    @Transactional
+    public ProductResponse deactivate(CurrentUser user, UUID productId, Long expectedVersion) {
+        return changeActive(user, productId, expectedVersion, false);
+    }
+
+    /** UC-CATALOG-004. */
+    @Transactional
+    public ProductResponse reactivate(CurrentUser user, UUID productId, Long expectedVersion) {
+        return changeActive(user, productId, expectedVersion, true);
+    }
+
+    private ProductResponse changeActive(CurrentUser user, UUID productId, Long expectedVersion, boolean active) {
+        if (!user.isSeller() && !user.isAdmin()) {
+            throw new AccessDeniedException("Only sellers and admins deactivate or reactivate products");
+        }
+        Product product = products.findForUpdate(productId)
+                .filter(p -> !user.isSeller() || p.getSellerId().equals(user.requireSellerId()))
+                .orElseThrow(() -> notFound(productId));
+        if (expectedVersion != null) {
+            requireVersion(product, expectedVersion); // first: TL-6, a version mismatch is always this error
+        }
+        if (product.isActive() == active) {
+            throw ApiException.conflict("INVALID_STATE_TRANSITION",
+                    "The product is already " + (active ? "active." : "inactive."));
+        }
+
+        var now = now();
+        if (active) {
+            product.reactivate(user.userId(), now);
+        } else {
+            product.deactivate(user.userId(), now);
+        }
+        saveAndFlush(product);
+
+        publish(active ? "catalog.ProductReactivated.v1" : "catalog.ProductDeactivated.v1", product,
+                ProductSnapshot.of(product, Timestamps.format(now)));
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("sku", product.getSku());
+        details.put("name", product.getName());
+        audit.record(active ? "PRODUCT_REACTIVATED" : "PRODUCT_DEACTIVATED", "PRODUCT", product.getId(),
+                product.getSellerId(), details);
+        return ProductResponse.from(product);
+    }
+
     /** UC-CATALOG-002: another seller's product is {@code 404}, never {@code 403}. */
     @Transactional(readOnly = true)
     public ProductResponse get(CurrentUser user, UUID productId) {
+        return ProductResponse.from(find(user, productId));
+    }
+
+    private Product find(CurrentUser user, UUID productId) {
         var found = user.isSeller()
                 ? products.findByIdAndSellerId(productId, user.requireSellerId())
                 : products.findById(productId);
-        return found.map(ProductResponse::from)
-                .orElseThrow(() -> ApiException.notFound("Product " + productId + " was not found."));
+        return found.orElseThrow(() -> notFound(productId));
     }
 
     /**
@@ -119,6 +199,71 @@ public class ProductService {
         }
         var filter = new ProductFilter(sellerId, blankToNull(q), blankToNull(sku), active, trackingModes);
         return queries.search(filter, sort, page, size).map(ProductResponse::from);
+    }
+
+    /** Changed fields in contract order, each with its old and new value for the audit entry. A side
+     * that is null (field not set) is left out of the JSON, as everywhere in our payloads. */
+    private static Map<String, Object> changes(Product p, UpdateProductRequest r) {
+        Map<String, Object> changes = new LinkedHashMap<>();
+        addChange(changes, "sku", p.getSku(), r.sku());
+        addChange(changes, "name", p.getName(), r.name());
+        addChange(changes, "description", p.getDescription(), r.description());
+        addChange(changes, "weightGrams", p.getWeightGrams(), r.weightGrams());
+        addChange(changes, "lengthMm", p.getLengthMm(), r.lengthMm());
+        addChange(changes, "widthMm", p.getWidthMm(), r.widthMm());
+        addChange(changes, "heightMm", p.getHeightMm(), r.heightMm());
+        addChange(changes, "trackingMode", p.getTrackingMode(), r.trackingMode());
+        addChange(changes, "barcode", p.getBarcode(), r.barcode());
+        return changes;
+    }
+
+    private static void addChange(Map<String, Object> changes, String field, Object oldValue, Object newValue) {
+        if (!Objects.equals(oldValue, newValue)) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("old", oldValue);
+            values.put("new", newValue);
+            changes.put(field, values);
+        }
+    }
+
+    /** Flushes now: the unique index and the optimistic lock must decide before the events are written. */
+    private void saveAndFlush(Product product) {
+        String sku = product.getSku();
+        try {
+            products.saveAndFlush(product);
+        } catch (DataIntegrityViolationException e) {
+            if (isSkuViolation(e)) {
+                throw duplicateSku(sku);
+            }
+            throw e;
+        }
+    }
+
+    private void publish(String eventType, Product product, ProductSnapshot data) {
+        String id = product.getId().toString();
+        outbox.publish(new OutboundEvent(TOPIC, id, eventType, id, product.getSellerId(), data));
+    }
+
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    private static void requireSameSeller(UUID requested, UUID sellerId) {
+        if (requested != null && !requested.equals(sellerId)) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED", "The request is invalid.",
+                    List.of(new FieldViolation("sellerId", "SELLER_MISMATCH", "must match the authenticated seller")));
+        }
+    }
+
+    private static void requireVersion(Product product, long expected) {
+        if (product.getVersion() != expected) {
+            throw ApiException.conflict("CONCURRENT_MODIFICATION",
+                    "The product was changed in the meantime. Reload it and try again.");
+        }
+    }
+
+    private static ApiException notFound(UUID productId) {
+        return ApiException.notFound("Product " + productId + " was not found.");
     }
 
     private static String blankToNull(String s) {

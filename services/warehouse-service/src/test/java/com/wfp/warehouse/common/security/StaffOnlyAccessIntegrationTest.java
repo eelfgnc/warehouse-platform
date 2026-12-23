@@ -70,7 +70,9 @@ class StaffOnlyAccessIntegrationTest extends IntegrationTestBase {
     @ParameterizedTest
     @MethodSource("internalPaths")
     void internalPaths_letTheTechnicalRoleIn(String path) throws Exception {
-        perform("GET", path, TestTokens.bearer(Roles.SERVICE)).andExpect(status().isNotFound());
+        // the snapshot lists exist (issue #69); a path without a handler is 404 after the authorization passed
+        perform("GET", path, TestTokens.bearer(Roles.SERVICE)).andExpect(status()
+                .is(List.of("/internal/v1/warehouses", "/internal/v1/locations").contains(path) ? 200 : 404));
     }
 
     @ParameterizedTest

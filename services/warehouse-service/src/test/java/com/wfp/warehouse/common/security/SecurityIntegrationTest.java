@@ -98,9 +98,9 @@ class SecurityIntegrationTest extends IntegrationTestBase {
 
     @Test
     void serviceToken_isRecognisedAsService() throws Exception {
-        // only /internal/** lets the technical role in, and there is no handler there yet: authorization passed
+        // only /internal/** lets the technical role in
         mvc.perform(get("/internal/v1/warehouses").header(HttpHeaders.AUTHORIZATION, TestTokens.bearer(Roles.SERVICE)))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk());
     }
 
     @Test

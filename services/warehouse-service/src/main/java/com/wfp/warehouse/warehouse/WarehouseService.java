@@ -11,6 +11,7 @@ import com.wfp.warehouse.common.util.Timestamps;
 import com.wfp.warehouse.staff.CallerWarehouseScope;
 import com.wfp.warehouse.warehouse.dto.CreateWarehouseRequest;
 import com.wfp.warehouse.warehouse.dto.UpdateWarehouseRequest;
+import com.wfp.warehouse.warehouse.dto.WarehouseBackfillItem;
 import com.wfp.warehouse.warehouse.dto.WarehouseResponse;
 import com.wfp.warehouse.warehouse.dto.WarehouseSnapshot;
 import java.time.Clock;
@@ -23,6 +24,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -171,6 +173,14 @@ public class WarehouseService {
         details.put("newWarehouseId", target.getId().toString());
         record("DEFAULT_INBOUND_WAREHOUSE_CHANGED", target, details);
         return WarehouseResponse.from(target);
+    }
+
+    /** UC-WAREHOUSE-029: active and inactive, no staff scope. {@code updatedFrom} may be null. */
+    @Transactional(readOnly = true)
+    public Page<WarehouseBackfillItem> snapshots(Instant updatedFrom, Pageable page) {
+        var found = updatedFrom == null
+                ? warehouses.findAll(page) : warehouses.findByUpdatedAtGreaterThanEqual(updatedFrom, page);
+        return found.map(WarehouseBackfillItem::from);
     }
 
     /**

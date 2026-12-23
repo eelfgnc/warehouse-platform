@@ -172,6 +172,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/v1/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Warehouse snapshots for a read-model backfill (services only)
+         * @description Active and inactive, ordered by ID. updatedFrom (inclusive) limits the result to rows changed since then. Keep the snapshot with the higher version.
+         */
+        get: operations["listWarehouseSnapshots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/v1/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Location snapshots for a read-model backfill (services only)
+         * @description Active and inactive, ordered by ID. updatedFrom (inclusive) limits the result to rows changed since then. Keep the snapshot with the higher version.
+         */
+        get: operations["listLocationSnapshots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -296,6 +336,38 @@ export interface components {
             totalElements: number;
             /** Format: int64 */
             totalPages: number;
+        };
+        PagedModelWarehouseBackfillItem: {
+            content: components["schemas"]["WarehouseBackfillItem"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        WarehouseBackfillItem: {
+            /** Format: uuid */
+            warehouseId: string;
+            code: string;
+            name: string;
+            address: components["schemas"]["Address"];
+            timeZone: string;
+            defaultForInbound: boolean;
+            active: boolean;
+            /** Format: int64 */
+            version: number;
+        };
+        LocationBackfillItem: {
+            /** Format: uuid */
+            locationId: string;
+            /** Format: uuid */
+            warehouseId: string;
+            code: string;
+            /** @enum {string} */
+            type: "RECEIVING" | "STORAGE" | "QUARANTINE" | "PACKING" | "SHIPPING";
+            active: boolean;
+            /** Format: int64 */
+            version: number;
+        };
+        PagedModelLocationBackfillItem: {
+            content: components["schemas"]["LocationBackfillItem"][];
+            page: components["schemas"]["PageMetadata"];
         };
         PagedModelWarehouseResponse: {
             content: components["schemas"]["WarehouseResponse"][];
@@ -1268,6 +1340,108 @@ export interface operations {
             };
             /** @description The stock cannot be checked (SERVICE_UNAVAILABLE), with Retry-After */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listWarehouseSnapshots: {
+        parameters: {
+            query?: {
+                updatedFrom?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelWarehouseBackfillItem"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a service client (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listLocationSnapshots: {
+        parameters: {
+            query?: {
+                updatedFrom?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelLocationBackfillItem"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a service client (ACCESS_DENIED) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

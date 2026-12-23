@@ -220,6 +220,8 @@ services:
         condition: service_healthy
     environment:
       <<: *backend-service-env
+      # creates the sample seller (services/seller-service/README.md)
+      SPRING_PROFILES_ACTIVE: dev
       KEYCLOAK_ADMIN_API_URL: http://keycloak:8180
       SELLER_PROVISIONING_CLIENT_SECRET: ${SELLER_PROVISIONING_CLIENT_SECRET:?}
       SELLER_DB_URL: jdbc:postgresql://postgres:5432/seller_db

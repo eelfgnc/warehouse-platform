@@ -66,3 +66,7 @@ It builds this folder, starts PostgreSQL, Kafka and Keycloak first (healthy), an
 | `SELLER_PROVISIONING_CLIENT_SECRET` | Secret of the client, see `infra/.env.example` |
 
 A failed attempt is repeated after 10 s, then with doubled waits up to 15 min. After 10 failed attempts the job and the seller are `FAILED`. An admin can start the sync again in any state with `POST /api/v1/sellers/{sellerId}/retry-provisioning`. The user gets the new access with the next token.
+
+## Sample data
+
+With the Spring profile `dev` the service creates the seller `00000000-0000-7000-8000-000000000001` of the sample user `seller@example.test` (`infra/README.md`) at its first start. The Compose profile `seller` uses `dev`; without the profile nothing is created.

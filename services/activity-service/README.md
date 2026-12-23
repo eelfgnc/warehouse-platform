@@ -1,0 +1,56 @@
+# activity-service
+
+Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). This is the **technical skeleton** (issue #62): there is no business endpoint, table, event or consumer yet.
+
+| Item | Value |
+|---|---|
+| Package | `com.wfp.activity` (technical code in `com.wfp.activity.common`) |
+| Stack | Java 25, Spring Boot 4.2.x, Maven (`mvnw`), PostgreSQL 18 + Flyway, Kafka, Keycloak JWT |
+| Port | 8088 |
+| Local defaults | database `activity_db`, Kafka `localhost:9094`, realm `warehouse` |
+| Database roles | `activity_owner` (Flyway only), `activity_app` (runtime), ADR-0018 |
+
+## Run locally
+
+Requires the infrastructure from `infra/` (PostgreSQL, Kafka, Keycloak) and `JAVA_HOME` pointing to JDK 25.
+
+```
+cp .env.example .env        # fill in the passwords, load the variables into your shell / IDE run config
+./mvnw spring-boot:run      # Windows: .\mvnw.cmd spring-boot:run
+```
+
+All settings are environment variables with local defaults (`src/main/resources/application.yml`; list in `.env.example`). Passwords have no default.
+Health: `/actuator/health/liveness`, `/actuator/health/readiness`. OpenAPI: `/v3/api-docs`. Metrics: `/actuator/prometheus`.
+
+## Build and test
+
+```
+./mvnw verify
+```
+
+Runs unit tests and Testcontainers integration tests (needs Docker running; images `postgres:18`, `apache/kafka:4.1.0`), then the JaCoCo gate: **line coverage >= 75 %** (ADR-0013).
+
+After an intended API change run `./mvnw test -Dtest=OpenApiDriftTest -Dopenapi.update=true`, then `npm run generate:api` in `frontend/`, and commit both diffs.
+
+Docker image: `docker build -t activity-service .`
+
+## Patterns
+
+The technical code is a copy of the reference implementation; the rules for security, errors, correlation, inbox, retention, OpenAPI and feature slices are described in [`services/catalog-service/README.md`](../catalog-service/README.md). Differences:
+
+| Topic | In this service |
+|---|---|
+| No outbox, idempotency or audit publisher | The service publishes no events, emits no audit events of its own and its only write APIs (mark read) are naturally idempotent (`architecture/database/activity-service.md`). The only technical table is `processed_event`; the retention job purges it after 30 days. Kafka producer settings remain for the dead-letter topics of consumers. |
+| Authorization | Default rules of the filter chain: `/api/v1/ops/**` requires `WAREHOUSE_MANAGER` or `ADMIN` (workers have no audit access); `/api/v1/audit-entries/**` requires `SELLER`; `/internal/**` is closed for everybody because the service has no endpoint for other services; every other request, including the notification endpoints, requires one of `SELLER`, `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER` or `ADMIN`. The technical role `SERVICE` gets `403`, as do tokens without a platform role. Endpoints still declare their own `@PreAuthorize` and filter by seller, audience and `CurrentUser.warehouseScope()`. A future staff endpoint under `/api/v1/ops/**` for workers must widen the rule here. |
+
+## Compose profile `activity`
+
+Defined in `infra/docker-compose.yml` (profiles `activity` and `apps`), from the repository root:
+
+```
+cp infra/.env.example infra/.env      # once; gitignored
+docker compose -f infra/docker-compose.yml --profile activity up -d --build --wait
+docker compose -f infra/docker-compose.yml --profile "*" down -v   # without --profile the service container keeps running
+```
+
+It builds this folder, starts PostgreSQL, Kafka and Keycloak first (healthy), and publishes port 8088 (`ACTIVITY_HOST_PORT`). `mem_limit` is 384 MB. Inside Docker the service uses `ACTIVITY_DB_URL=jdbc:postgresql://postgres:5432/activity_db` and `KAFKA_BOOTSTRAP_SERVERS=kafka:9092`. Token validation works as for catalog-service: the issuer stays `http://localhost:8180/realms/warehouse` and is validated, the signing keys are fetched from `keycloak:8180`.

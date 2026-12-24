@@ -78,6 +78,372 @@
           }
         }
       }
+    },
+    "/api/v1/stock-summaries" : {
+      "get" : {
+        "tags" : [ "stock-summaries" ],
+        "summary" : "List stock totals per product",
+        "description" : "A seller sees own products only (a sellerId parameter is ignored); an admin sees all and may filter by sellerId. Products without stock and inactive products are listed. q searches SKU and name.",
+        "operationId" : "listStockSummaries",
+        "parameters" : [ {
+          "name" : "productId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "lowStock",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "q",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          }
+        }, {
+          "name" : "sellerId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 21474836,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "description" : "createdAt, sku, name or available with asc or desc; repeatable. Default createdAt,desc.",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A page of stock totals",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelStockSummaryResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid query parameter (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-summaries/{productId}" : {
+      "get" : {
+        "tags" : [ "stock-summaries" ],
+        "summary" : "Stock totals of one product",
+        "operationId" : "getStockSummary",
+        "parameters" : [ {
+          "name" : "productId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The totals",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockSummaryResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "productId is not a UUID (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown or another seller's product (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory-units" : {
+      "get" : {
+        "tags" : [ "inventory-units" ],
+        "summary" : "List serialized units (seller view)",
+        "description" : "A seller sees own units only (a sellerId parameter is ignored); an admin sees all and may filter by sellerId. barcode is a whole barcode, case-sensitive.",
+        "operationId" : "listInventoryUnits",
+        "parameters" : [ {
+          "name" : "productId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "status",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "AVAILABLE", "RESERVED", "PICKED", "PACKED", "SHIPPED", "QUARANTINED", "DISPOSED", "RETURNED_TO_SELLER", "LOST" ]
+            }
+          }
+        }, {
+          "name" : "barcode",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "sellerId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 21474836,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "description" : "createdAt, updatedAt or barcode with asc or desc; repeatable. Default createdAt,desc.",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A page of units",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelUnitResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid query parameter (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory-units/{unitId}" : {
+      "get" : {
+        "tags" : [ "inventory-units" ],
+        "summary" : "A serialized unit with its status history",
+        "operationId" : "getInventoryUnit",
+        "parameters" : [ {
+          "name" : "unitId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The unit",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnitDetailResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "unitId is not a UUID (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown or another seller's unit (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components" : {
@@ -212,6 +578,202 @@
           }
         },
         "required" : [ "availableTotal", "productId", "reason", "requested" ]
+      },
+      "PageMetadata" : {
+        "type" : "object",
+        "properties" : {
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "number", "size", "totalElements", "totalPages" ]
+      },
+      "PagedModelStockSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StockSummaryResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "StockSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "trackingMode" : {
+            "type" : "string",
+            "enum" : [ "QUANTITY", "SERIALIZED" ]
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "onHand" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Sellable stock; without quarantined and picked goods"
+          },
+          "available" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "onHand minus reserved"
+          },
+          "reserved" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Held for active reservations"
+          },
+          "quarantined" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "In quarantine; not part of onHand or available"
+          },
+          "threshold" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Low-stock threshold, if one is set"
+          },
+          "lowStock" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "active", "available", "lowStock", "name", "onHand", "productId", "quarantined", "reserved", "sku", "trackingMode" ]
+      },
+      "PagedModelUnitResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UnitResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "UnitResponse" : {
+        "type" : "object",
+        "properties" : {
+          "unitId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "barcode" : {
+            "type" : "string"
+          },
+          "manufacturerSerial" : {
+            "type" : "string"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string",
+            "description" : "Missing while the product's details are unknown to inventory"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "RESERVED", "PICKED", "PACKED", "SHIPPED", "QUARANTINED", "DISPOSED", "RETURNED_TO_SELLER", "LOST" ]
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "barcode", "productId", "status", "unitId", "updatedAt" ]
+      },
+      "UnitDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "unitId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "barcode" : {
+            "type" : "string"
+          },
+          "manufacturerSerial" : {
+            "type" : "string"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string",
+            "description" : "Missing while the product's details are unknown to inventory"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "RESERVED", "PICKED", "PACKED", "SHIPPED", "QUARANTINED", "DISPOSED", "RETURNED_TO_SELLER", "LOST" ]
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "history" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UnitHistoryEntry"
+            }
+          }
+        },
+        "required" : [ "barcode", "history", "productId", "status", "unitId", "updatedAt" ]
+      },
+      "UnitHistoryEntry" : {
+        "type" : "object",
+        "properties" : {
+          "fromStatus" : {
+            "type" : "string",
+            "description" : "Missing for the first entry",
+            "enum" : [ "AVAILABLE", "RESERVED", "PICKED", "PACKED", "SHIPPED", "QUARANTINED", "DISPOSED", "RETURNED_TO_SELLER", "LOST" ]
+          },
+          "toStatus" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "RESERVED", "PICKED", "PACKED", "SHIPPED", "QUARANTINED", "DISPOSED", "RETURNED_TO_SELLER", "LOST" ]
+          },
+          "cause" : {
+            "type" : "string",
+            "enum" : [ "PUT_AWAY", "INSPECTION_REJECTED", "RESERVED", "RELEASED", "PICKED", "PACKED", "SHIPPED", "ADJUSTMENT", "DISPOSAL", "RETURN_SHIPPED" ]
+          },
+          "occurredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "cause", "occurredAt", "toStatus" ]
       }
     },
     "securitySchemes" : {

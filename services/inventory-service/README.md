@@ -2,8 +2,8 @@
 
 The single source of truth for stock (see `architecture/services/inventory-service.md` and
 `architecture/database/inventory-service.md`). So far it has the technical code, the read models of products,
-warehouses and locations, the stock model with put away, the internal availability check and the reservation of
-fulfillment orders: no public endpoints yet.
+warehouses and locations, the stock model with put away, the internal availability check, the reservation of
+fulfillment orders and the seller views of stock totals and serialized units.
 
 | Item | Value |
 |---|---|
@@ -100,13 +100,22 @@ dead-letters the event. An order without a reservation is remembered in `order_c
 it, so a late or replayed created or retry event never reserves it. Both sides first take an advisory lock on the order
 ID, so they cannot miss each other. The rows are never deleted.
 
+## Seller views (UC-INVENTORY-001, UC-INVENTORY-002)
+
+`GET /api/v1/stock-summaries[/{productId}]` (`com.wfp.inventory.stocksummary`) and
+`GET /api/v1/inventory-units[/{unitId}]` (`com.wfp.inventory.unit`) are for `SELLER` and `ADMIN`; no warehouse,
+location, reservation or actor column is read into them. A summary starts at the product read model, so a product
+without stock has zeros and stock of a product whose details have not arrived is not listed yet. A unit of such a
+product is listed without `sku`. Staff moves are left out of a unit's history. The correction history (#148) and the
+thresholds (#136) are not there yet; `low_stock_threshold` exists and is only read.
+
 ## Database
 
 `V1__technical_tables.sql` creates `pg_trgm` and the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
 `idempotency_record`), `V2__read_models.sql` the three read models and `product_stock`,
 `V3__stock.sql` `stock_item`, `inventory_unit`, `inventory_unit_history` and `stock_movement`, `V4__reservations.sql`
 `reservation`, its lines, allocations and allocated units, and `reservation_attempt`, `V5__order_cancellations.sql`
-`order_cancellation`. The app role gets DML on
+`order_cancellation`, `V6__low_stock_thresholds.sql` `low_stock_threshold`. The app role gets DML on
 all tables, including later ones: a migration that adds an
 append-only table (data model, section 1) must revoke `UPDATE`, `DELETE` and `TRUNCATE` on it.
 

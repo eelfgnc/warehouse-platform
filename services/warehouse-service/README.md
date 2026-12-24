@@ -1,6 +1,6 @@
 # warehouse-service
 
-Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`), locations (UC-WAREHOUSE-006 to 009, package `location`), creating, listing and viewing staff members (UC-WAREHOUSE-010 and 011), changing, deactivating and reactivating them and the Keycloak sync (UC-WAREHOUSE-012 to 014 and 017), resetting a password and retrying a provisioning (UC-WAREHOUSE-015 and 016, package `staff`; moving the tasks of a changed member comes later), and the task queue with auto-assignment and the tasks of inbound shipments (UC-WAREHOUSE-021 and 022, package `task`; no task API yet). Deactivating a location or changing its type needs inventory-service (`INVENTORY_SERVICE_URL`); without it these two answer `503`.
+Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`), locations (UC-WAREHOUSE-006 to 009, package `location`), creating, listing and viewing staff members (UC-WAREHOUSE-010 and 011), changing, deactivating and reactivating them and the Keycloak sync (UC-WAREHOUSE-012 to 014 and 017), resetting a password and retrying a provisioning (UC-WAREHOUSE-015 and 016, package `staff`; moving the tasks of a changed member comes later), and the task queue with auto-assignment and the tasks of inbound shipments (UC-WAREHOUSE-021 and 022, package `task`) and listing, viewing, starting and manually assigning tasks (UC-WAREHOUSE-025 to 027). Deactivating a location or changing its type needs inventory-service (`INVENTORY_SERVICE_URL`); without it these two answer `503`.
 
 | Item | Value |
 |---|---|
@@ -60,6 +60,8 @@ Later changes (names, e-mail, role, warehouses, deactivation, reactivation) are 
 ## Tasks
 
 Tasks are opened and closed only by events (`task/inbound/InboundShipmentListener` is the one listener of `inbound.inbound-shipment.events`; add one listener per further topic and call `TaskLifecycleService`). All automatic assignment goes through `TaskAssignmentService`, under one transaction-scoped advisory lock. Lock order, to be kept by every new path: warehouse row, source context, task row, decision lock, staff row. Triggers that change staff (absences, deactivation, membership) must therefore commit before they call the engine, or lock in this order.
+
+`POST /api/v1/tasks/{taskId}/start` and `.../assign` lock the warehouse, the task and then the staff row. They do not take the decision lock: they choose nobody from the open-task counts. A worker sees the tasks of their warehouses of which they are the current assignee; a list filtered by `sourceId` alone still uses the index on `(source_type, source_id, type)`. The admin list without any filter sorts all tasks: the data model has no index on `created_at` alone.
 
 The stored status of a shipment only moves forward: an event that is replayed late still closes its own task but opens no work the shipment has already passed. Reactivating a warehouse retries its unassigned tasks after the commit; if the service stops in between, they wait for the next trigger.
 

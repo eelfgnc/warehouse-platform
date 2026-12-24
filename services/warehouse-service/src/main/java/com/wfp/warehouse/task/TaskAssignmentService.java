@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The assignment engine (UC-WAREHOUSE-021), the one rule for every automatic trigger. Manual assignment is not
- * part of it. Lock order in every path: warehouse row, task row, decision lock, staff row (events lock the
+ * part of it ({@link TaskActionService}). Lock order in every path: warehouse row, task row, decision lock, staff row (events lock the
  * shipment context between the warehouse and the task).
  */
 @Service

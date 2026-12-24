@@ -9,12 +9,17 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /** The Warehouse aggregate (architecture/database/warehouse-service.md, 4.1). The rules are checked by {@link WarehouseService}. */
 @Entity
 @Table(name = "warehouse")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Warehouse {
 
     @Id
@@ -64,9 +69,6 @@ public class Warehouse {
     @Version
     private Long version;
 
-    protected Warehouse() {
-    }
-
     Warehouse(UUID id, String code, String name, Address address, String timeZone, LocalTime dayStartTime,
               boolean defaultForInbound, UUID userId, Instant now) {
         this.id = id;
@@ -114,15 +116,5 @@ public class Warehouse {
         updatedBy = userId;
     }
 
-    public UUID getId() { return id; }
-    public String getCode() { return code; }
-    public String getName() { return name; }
-    public Address getAddress() { return address; }
-    public String getTimeZone() { return timeZone; }
-    public LocalTime getDayStartTime() { return dayStartTime; }
-    public boolean isDefaultForInbound() { return defaultForInbound; }
-    public boolean isActive() { return active; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
     public long getVersion() { return version == null ? 0L : version; }
 }

@@ -23,6 +23,8 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -34,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** UC-WAREHOUSE-006 to 009. The controller lets only managers and admins call the write operations. */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class LocationService {
 
     static final String TOPIC = "warehouse.location.events";
@@ -45,17 +48,6 @@ public class LocationService {
     private final OutboxPublisher outbox;
     private final AuditEventPublisher audit;
     private final Clock clock;
-
-    LocationService(LocationRepository locations, WarehouseService warehouses, CallerWarehouseScope callerScope,
-                    InventoryClient inventory, OutboxPublisher outbox, AuditEventPublisher audit, Clock clock) {
-        this.locations = locations;
-        this.warehouses = warehouses;
-        this.callerScope = callerScope;
-        this.inventory = inventory;
-        this.outbox = outbox;
-        this.audit = audit;
-        this.clock = clock;
-    }
 
     /** UC-WAREHOUSE-006. */
     @Transactional

@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Repository;
 
 /** SQL of {@code staff_member}, {@code staff_membership} and {@code keycloak_sync_job}. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class StaffRepository {
 
     private static final String SELECT = """
@@ -32,10 +35,6 @@ class StaffRepository {
             "lastName", "s.last_name", "username", "s.username", "createdAt", "s.created_at", "id", "s.id");
 
     private final JdbcClient jdbc;
-
-    StaffRepository(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     /** Filters of the list; null or empty means "not filtered". */
     record Filter(Collection<StaffRole> roles, Collection<StaffStatus> statuses, UUID warehouseId, String q,

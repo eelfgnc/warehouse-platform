@@ -6,13 +6,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.springframework.data.domain.Sort;
 
 /** Repeatable {@code sort=<field>[,<asc|desc>]} parameters with a whitelist (api-conventions section 6). */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SortParameter {
-
-    private SortParameter() {
-    }
 
     /**
      * {@code id} is always added last, so pages are stable. An unlisted field or direction is

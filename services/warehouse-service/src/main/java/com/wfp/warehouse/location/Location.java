@@ -9,10 +9,15 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /** One addressable place of a warehouse (architecture/database/warehouse-service.md, 4.2). Rules: {@link LocationService}. */
 @Entity
 @Table(name = "location")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Location {
 
     @Id
@@ -52,9 +57,6 @@ public class Location {
     @Version
     private Long version;
 
-    protected Location() {
-    }
-
     Location(UUID id, UUID warehouseId, String code, LocationType type, UUID userId, Instant now) {
         this.id = id;
         this.warehouseId = warehouseId;
@@ -89,12 +91,5 @@ public class Location {
         updatedBy = userId;
     }
 
-    public UUID getId() { return id; }
-    public UUID getWarehouseId() { return warehouseId; }
-    public String getCode() { return code; }
-    public LocationType getType() { return type; }
-    public boolean isActive() { return active; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
     public long getVersion() { return version == null ? 0L : version; }
 }

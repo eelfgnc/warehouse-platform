@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
@@ -48,6 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RestController
 @RequestMapping("/api/v1/staff-members")
 @Tag(name = "staff-members")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class StaffController {
 
     /** Largest page index that cannot overflow {@code page * size} for size <= 100. */
@@ -65,16 +68,6 @@ class StaffController {
     private final IdempotencyService idempotency;
     private final RequestHasher hasher;
     private final JsonMapper json;
-
-    StaffController(StaffCreationService creation, StaffQueryService queries, CurrentUserProvider currentUser,
-                    IdempotencyService idempotency, RequestHasher hasher, JsonMapper json) {
-        this.creation = creation;
-        this.queries = queries;
-        this.currentUser = currentUser;
-        this.idempotency = idempotency;
-        this.hasher = hasher;
-        this.json = json;
-    }
 
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize(ADMIN)

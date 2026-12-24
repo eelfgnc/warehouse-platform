@@ -25,6 +25,8 @@ import jakarta.validation.constraints.Min;
 import java.net.URI;
 import java.util.Set;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
@@ -44,6 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RestController
 @RequestMapping("/api/v1/warehouses")
 @Tag(name = "warehouses")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class WarehouseController {
 
     /** Largest page index that cannot overflow {@code page * size} for size <= 100. */
@@ -57,15 +60,6 @@ class WarehouseController {
     private final IdempotencyService idempotency;
     private final RequestHasher hasher;
     private final JsonMapper json;
-
-    WarehouseController(WarehouseService service, CurrentUserProvider currentUser, IdempotencyService idempotency,
-                        RequestHasher hasher, JsonMapper json) {
-        this.service = service;
-        this.currentUser = currentUser;
-        this.idempotency = idempotency;
-        this.hasher = hasher;
-        this.json = json;
-    }
 
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize(ADMIN)

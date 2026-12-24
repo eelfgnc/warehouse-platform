@@ -9,6 +9,8 @@ import com.wfp.warehouse.staff.dto.StaffMemberSummaryResponse;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -20,15 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
 /** UC-WAREHOUSE-011. */
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class StaffQueryService {
 
     private final StaffRepository staff;
     private final CallerWarehouseScope callerScope;
-
-    StaffQueryService(StaffRepository staff, CallerWarehouseScope callerScope) {
-        this.staff = staff;
-        this.callerScope = callerScope;
-    }
 
     Page<StaffMemberSummaryResponse> list(CurrentUser user, Collection<StaffRole> roles,
                                           Collection<StaffStatus> statuses, UUID warehouseId, String q,

@@ -5,8 +5,7 @@ import com.wfp.warehouse.common.security.CurrentUserProvider;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -25,9 +24,8 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory;
  * ADR-0005. There is no retry: the call runs inside the caller's transaction, and the user can simply try again.
  */
 @Component
+@Slf4j
 class InventoryClient {
-
-    private static final Logger log = LoggerFactory.getLogger(InventoryClient.class);
 
     interface Api {
         @GetExchange("/internal/v1/locations/{locationId}/occupancy")

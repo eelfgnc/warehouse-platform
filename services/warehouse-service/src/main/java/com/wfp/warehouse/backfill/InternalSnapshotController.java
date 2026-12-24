@@ -14,6 +14,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
@@ -32,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/internal/v1")
 @Tag(name = "internal")
 @PreAuthorize("hasRole('SERVICE')")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class InternalSnapshotController {
 
     /** Keeps page * size within an int (api-conventions, section 6). */
@@ -46,11 +49,6 @@ class InternalSnapshotController {
 
     private final WarehouseService warehouses;
     private final LocationService locations;
-
-    InternalSnapshotController(WarehouseService warehouses, LocationService locations) {
-        this.warehouses = warehouses;
-        this.locations = locations;
-    }
 
     @GetMapping(value = "/warehouses", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "listWarehouseSnapshots", summary = "Warehouse snapshots for a read-model backfill (services only)", description = ORDER)

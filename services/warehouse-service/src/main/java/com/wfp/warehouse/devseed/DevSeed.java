@@ -11,8 +11,9 @@ import com.wfp.warehouse.warehouse.WarehouseService;
 import com.wfp.warehouse.warehouse.dto.CreateWarehouseRequest;
 import java.util.List;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
@@ -29,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @Profile("dev")
+@Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class DevSeed implements ApplicationRunner {
 
     static final UUID WAREHOUSE = UUID.fromString("00000000-0000-7000-8000-000000000101");
@@ -38,17 +41,9 @@ class DevSeed implements ApplicationRunner {
     static final UUID MANAGER = UUID.fromString("00000000-0000-7000-8000-000000000301");
     static final UUID WORKER = UUID.fromString("00000000-0000-7000-8000-000000000302");
 
-    private static final Logger log = LoggerFactory.getLogger(DevSeed.class);
-
     private final WarehouseService warehouses;
     private final LocationService locations;
     private final JdbcClient jdbc;
-
-    DevSeed(WarehouseService warehouses, LocationService locations, JdbcClient jdbc) {
-        this.warehouses = warehouses;
-        this.locations = locations;
-        this.jdbc = jdbc;
-    }
 
     /** All or nothing, and only in a database without any warehouse, so it never touches data created by hand. */
     @Override

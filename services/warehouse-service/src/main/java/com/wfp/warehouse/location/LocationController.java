@@ -28,6 +28,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
@@ -47,6 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RestController
 @RequestMapping("/api/v1/locations")
 @Tag(name = "locations")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class LocationController {
 
     /** Largest page index that cannot overflow {@code page * size} for size <= 100. */
@@ -60,15 +63,6 @@ class LocationController {
     private final IdempotencyService idempotency;
     private final RequestHasher hasher;
     private final JsonMapper json;
-
-    LocationController(LocationService service, CurrentUserProvider currentUser, IdempotencyService idempotency,
-                        RequestHasher hasher, JsonMapper json) {
-        this.service = service;
-        this.currentUser = currentUser;
-        this.idempotency = idempotency;
-        this.hasher = hasher;
-        this.json = json;
-    }
 
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize(MANAGER)

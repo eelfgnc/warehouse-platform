@@ -1,10 +1,11 @@
 package com.wfp.warehouse.warehouse;
 
-/** Trimming of request text before validation. */
-public final class Text {
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
-    private Text() {
-    }
+/** Trimming of request text before validation. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class Text {
 
     public static String strip(String s) {
         return s == null ? null : s.strip();

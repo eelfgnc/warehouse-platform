@@ -3,6 +3,8 @@ package com.wfp.warehouse.staff;
 import com.wfp.warehouse.common.security.CurrentUser;
 import com.wfp.warehouse.common.security.WarehouseScope;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -12,13 +14,10 @@ import org.springframework.stereotype.Component;
  * has no scope, even with a token that is still valid (TL-11).
  */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CallerWarehouseScope {
 
     private final JdbcClient jdbc;
-
-    CallerWarehouseScope(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     public WarehouseScope of(CurrentUser user) {
         if (user.isAdmin()) {

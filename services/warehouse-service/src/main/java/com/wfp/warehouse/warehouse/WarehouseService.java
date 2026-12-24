@@ -22,6 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -32,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** UC-WAREHOUSE-001 to 005. The controller lets only admins call the write operations. */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class WarehouseService {
 
     static final String TOPIC = "warehouse.warehouse.events";
@@ -42,15 +45,6 @@ public class WarehouseService {
     private final OutboxPublisher outbox;
     private final AuditEventPublisher audit;
     private final Clock clock;
-
-    WarehouseService(WarehouseRepository warehouses, CallerWarehouseScope callerScope, OutboxPublisher outbox,
-                     AuditEventPublisher audit, Clock clock) {
-        this.warehouses = warehouses;
-        this.callerScope = callerScope;
-        this.outbox = outbox;
-        this.audit = audit;
-        this.clock = clock;
-    }
 
     /** UC-WAREHOUSE-001. The first warehouse becomes the default for inbound. */
     @Transactional

@@ -57,23 +57,29 @@ The **single source of truth** for the order of open implementation issues. Main
 | 25 | #60 | 2 | backend:inbound | H | done | [[EPIC-005]]/01 feat(inbound): inbound-service technical skeleton and compose profile — PR #205 merged |
 | 26 | #63 | 2 | frontend | H | done | [[EPIC-013]]/01 feat(frontend): admin seller application review — PR #203 merged |
 | 27 | #62 | 2 | backend:activity | I | done | [[EPIC-009]]/01 feat(activity): activity-service technical skeleton and compose profile — PR #213 merged |
-| 27a | #208 | 2 | docs | — | in-review | docs(architecture): audit entries of users without a role — decided: an empty list is valid; PR #221; blocks #64 |
-| 28 | #64 | 2 | backend:activity | J | blocked | [[EPIC-009]]/02 feat(activity): record audit entries from audit.events — waits for #208 (PR #221) |
+| 27a | #208 | 2 | docs | — | done | docs(architecture): audit entries of users without a role — PR #221 merged |
+| 28 | #64 | 2 | backend:activity | J | done | [[EPIC-009]]/02 feat(activity): record audit entries from audit.events — PR #231 merged |
+| 28a | #237 | 6 | backend:activity | — | blocked | docs(architecture): audit events must survive a long database outage — needs a decision |
 | 29 | #160 | 2 | infra | J | done | [[EPIC-001]]/04 chore(infra): enable Keycloak self-registration for seller applicants — PR #211 merged |
-| 29a | #210 | 2 | infra | — | in-review | chore(infra): the e-mail-as-username setting also overrides staff usernames — decided: setting off; PR #223; blocks #72 |
+| 29a | #210 | 2 | infra | — | done | chore(infra): the e-mail-as-username setting also overrides staff usernames — PR #223 merged |
 | 30 | #61 | 2 | frontend | K | done | [[EPIC-011]]/01 feat(frontend): seller application form and status page — PR #214 merged |
 | 31 | #65 | 3 | backend:seller | L | done | [[EPIC-003]]/04 feat(seller): provision approved sellers in Keycloak with retries — PR #206 merged |
 | 32 | #69 | 3 | backend:warehouse | L | done | [[EPIC-004]]/05 feat(warehouse): internal warehouse and location snapshots for backfill — PR #209 merged |
 | 33 | #67 | 3 | backend:inbound | L | done | [[EPIC-005]]/02 feat(inbound): product, warehouse and location read models with backfill — PR #215 merged |
-| 34 | #68 | 3 | backend:seller | M | blocked | [[EPIC-003]]/05 chore(seller): narrow the seller-provisioning client so it cannot grant ADMIN (ADR-0017 B1) — waits for #210 (PR #223) (infra/ serialization) |
-| 35 | #72 | 3 | backend:warehouse | M | blocked | [[EPIC-004]]/06 feat(warehouse): create, list and view staff members (Keycloak provisioning) — waits for #210 (PR #223) |
+| 34 | #68 | 3 | backend:seller | M | done | [[EPIC-003]]/05 chore(seller): narrow the seller-provisioning client so it cannot grant ADMIN (ADR-0017 B1) — PR #228 merged |
+| 34a | #229 | 4 | infra | — | blocked | chore(infra): protect Admin accounts from the Keycloak provisioning clients — needs a decision; after #84 |
+| 35 | #72 | 3 | backend:warehouse | M | in-progress | [[EPIC-004]]/06 feat(warehouse): create, list and view staff members (Keycloak provisioning) |
 | 36 | #70 | 3 | backend:inbound | M | done | [[EPIC-005]]/03 feat(inbound): create, edit and view inbound shipment drafts (seller view) — PR #217 merged |
 | 37 | #71 | 3 | backend:seller | N | done | [[EPIC-003]]/06 feat(seller): seller list, own profile and admin profile update — PR #207 merged |
 | 38 | #73 | 3 | backend:inbound | N | done | [[EPIC-005]]/04 feat(inbound): submit and seller-cancel inbound shipments — PR #218 merged |
-| 39 | #75 | 3 | frontend | N | in-progress | [[EPIC-011]]/04 feat(frontend): seller inbound shipment list and detail |
+| 39 | #75 | 3 | frontend | N | done | [[EPIC-011]]/04 feat(frontend): seller inbound shipment list and detail — PR #225 merged |
+| 39a | #227 | 3 | frontend | — | done | fix(frontend): deep links are lost after sign-in — PR #230 merged |
+| 39b | #234 | 3 | frontend | — | done | fix(frontend): keep the requested page when the first sign-in attempt fails — PR #238 merged |
+| 39c | #233 | 3 | backend | — | in-progress | chore(backend): use Lombok in the remaining services — seller PR #239; one PR per service, warehouse after #72; the gateway stays without Lombok (no gain) |
+| 39d | #232 | 3 | backend:catalog | — | done | chore(catalog): introduce Lombok (ADR-0019) in the reference implementation — PR #235 merged |
 | 40 | #66 | 3 | backend:warehouse | O | done | [[EPIC-004]]/04 chore(warehouse): dev seed with the default warehouse, locations and sample staff — PR #212 merged |
 | 41 | #77 | 3 | frontend | O | done | [[EPIC-013]]/03 feat(frontend): warehouse management — PR #216 merged |
-| 42 | #74 | 3 | backend:inventory | P | blocked | [[EPIC-006]]/01 feat(inventory): inventory-service technical skeleton and compose profile — waits for #68 (infra/ serialization) |
+| 42 | #74 | 3 | backend:inventory | P | ready | [[EPIC-006]]/01 feat(inventory): inventory-service technical skeleton and compose profile |
 | 43 | #76 | 3 | backend:inventory | Q | blocked | [[EPIC-006]]/02 feat(inventory): product, warehouse and location read models with backfill — waits for [[EPIC-006]]/01 (#74) |
 | 44 | #78 | 4 | backend:warehouse | R | blocked | [[EPIC-004]]/07 feat(warehouse): update, membership, deactivation and Keycloak sync of staff — waits for [[EPIC-004]]/06 (#72) |
 | 45 | #79 | 4 | backend:inbound | R | ready | [[EPIC-005]]/05 feat(inbound): staff view of inbound shipments and staff cancellation |
@@ -83,7 +89,8 @@ The **single source of truth** for the order of open implementation issues. Main
 | 49 | #83 | 4 | backend:inventory | S | blocked | [[EPIC-006]]/04 feat(inventory): internal location occupancy endpoint — waits for [[EPIC-006]]/03 (#80) |
 | 50 | #84 | 4 | backend:warehouse | T | blocked | [[EPIC-004]]/09 chore(warehouse): narrow the warehouse-provisioning client so it cannot grant ADMIN (ADR-0017 B1) — waits for [[EPIC-004]]/08 (#81), [[EPIC-003]]/05 (#68), [[EPIC-006]]/01 (#74) (infra/ serialization: after [[EPIC-006]]/01 (#74)) |
 | 51 | #85 | 4 | backend:inbound | T | blocked | [[EPIC-005]]/07 feat(inbound): record inspection with unit barcodes and photos — waits for [[EPIC-005]]/06 (#82) |
-| 52 | #86 | 4 | frontend | T | blocked | [[EPIC-011]]/05 feat(frontend): create, edit, submit and cancel inbound shipments — waits for [[EPIC-005]]/04 (#73), [[EPIC-011]]/04 (#75) |
+| 51a | #226 | 4 | frontend | — | blocked | feat(frontend): rejection reasons and unit barcodes in the seller inbound detail — waits for #85 |
+| 52 | #86 | 4 | frontend | T | in-review | [[EPIC-011]]/05 feat(frontend): create, edit, submit and cancel inbound shipments — PR #236 |
 | 53 | #87 | 4 | backend:inbound | U | blocked | [[EPIC-005]]/08 feat(inbound): record put away of accepted items — waits for [[EPIC-005]]/07 (#85) |
 | 54 | #88 | 4 | backend:fulfillment | U | blocked | [[EPIC-007]]/01 feat(fulfillment): fulfillment-service technical skeleton and compose profile — waits for #25, #30, [[EPIC-004]]/09 (#84) (infra/ serialization: after [[EPIC-004]]/09 (#84)) |
 | 55 | #89 | 4 | frontend | U | blocked | [[EPIC-012]]/01 feat(frontend): warehouse inbound list, detail, receive and cancel — waits for [[EPIC-005]]/06 (#82), [[EPIC-010]]/01 (#51) |
@@ -106,7 +113,7 @@ The **single source of truth** for the order of open implementation issues. Main
 | 72 | #106 | 5 | backend:inventory | AD | blocked | [[EPIC-006]]/11 feat(inventory): consume stock on picking and track packing/shipping (standard orders) — waits for [[EPIC-006]]/10 (#105) |
 | 73 | #107 | 6 | backend:fulfillment | AE | blocked | [[EPIC-007]]/06 feat(fulfillment): staff order views and picking started from tasks — waits for [[EPIC-007]]/04 (#99) |
 | 74 | #108 | 6 | backend:attachment | AE | blocked | [[EPIC-008]]/01 feat(attachment): attachment-service technical skeleton and compose profile — waits for #25, #30, [[EPIC-007]]/01 (#88) (infra/ serialization: after [[EPIC-007]]/01 (#88)) |
-| 75 | #109 | 6 | backend:activity | AE | blocked | [[EPIC-009]]/03 feat(activity): staff audit log query — waits for [[EPIC-009]]/02 (#64) |
+| 75 | #109 | 6 | backend:activity | AE | ready | [[EPIC-009]]/03 feat(activity): staff audit log query |
 | 76 | #110 | 6 | backend:fulfillment | AF | blocked | [[EPIC-007]]/07 feat(fulfillment): confirm picking — waits for [[EPIC-007]]/06 (#107) |
 | 77 | #111 | 6 | frontend | AF | blocked | [[EPIC-011]]/07 feat(frontend): seller fulfillment order list, detail, cancel and retry — waits for [[EPIC-007]]/05 (#102), [[EPIC-010]]/01 (#51) |
 | 78 | #112 | 6 | backend:fulfillment | AG | blocked | [[EPIC-007]]/08 feat(fulfillment): record packing with photos — waits for [[EPIC-007]]/07 (#110) |
@@ -121,10 +128,10 @@ The **single source of truth** for the order of open implementation issues. Main
 | 87 | #121 | 6 | frontend | AN | blocked | [[EPIC-001]]/02 test(e2e): Playwright smoke test of the MVP journey — waits for [[EPIC-001]]/04 (#160), [[EPIC-011]]/01 (#61), [[EPIC-013]]/01 (#63), [[EPIC-011]]/03 (#53), [[EPIC-011]]/05 (#86), [[EPIC-012]]/01 (#89), [[EPIC-012]]/02 (#90), [[EPIC-012]]/03 (#97), [[EPIC-011]]/08 (#113), [[EPIC-011]]/07 (#111), [[EPIC-012]]/05 (#116), [[EPIC-012]]/06 (#117), [[EPIC-012]]/07 (#118), [[EPIC-006]]/11 (#106), [[EPIC-004]]/04 (#66), [[EPIC-003]]/06 (#71), [[EPIC-003]]/05 (#68) |
 | 88 | #122 | 7 | backend:warehouse | AO | blocked | [[EPIC-004]]/10 feat(warehouse): task queue, auto-assignment and inbound tasks — waits for [[EPIC-004]]/09 (#84) |
 | 89 | #123 | 7 | backend:attachment | AO | blocked | [[EPIC-008]]/02 feat(attachment): upload attachments — waits for [[EPIC-008]]/01 (#108) |
-| 90 | #124 | 7 | backend:activity | AO | blocked | [[EPIC-009]]/04 feat(activity): seller activity history with allowlist — waits for [[EPIC-009]]/02 (#64) |
+| 90 | #124 | 7 | backend:activity | AO | ready | [[EPIC-009]]/04 feat(activity): seller activity history with allowlist |
 | 91 | #125 | 7 | backend:warehouse | AP | blocked | [[EPIC-004]]/11 feat(warehouse): picking, packing and disposal tasks from events — waits for [[EPIC-004]]/10 (#122) |
 | 92 | #126 | 7 | backend:attachment | AP | blocked | [[EPIC-008]]/03 feat(attachment): metadata, download and delete — waits for [[EPIC-008]]/02 (#123) |
-| 93 | #127 | 7 | backend:activity | AP | blocked | [[EPIC-009]]/05 feat(activity): notification store and read API — waits for [[EPIC-009]]/02 (#64) |
+| 93 | #127 | 7 | backend:activity | AP | ready | [[EPIC-009]]/05 feat(activity): notification store and read API |
 | 94 | #128 | 7 | backend:warehouse | AQ | blocked | [[EPIC-004]]/12 feat(warehouse): list, view, start and assign tasks — waits for [[EPIC-004]]/10 (#122) |
 | 95 | #129 | 7 | backend:attachment | AQ | blocked | [[EPIC-008]]/04 feat(attachment): internal attachment validation — waits for [[EPIC-008]]/02 (#123) |
 | 96 | #130 | 7 | backend:activity | AQ | blocked | [[EPIC-009]]/06 feat(activity): notify sellers, applicants and admins about business events — waits for [[EPIC-009]]/05 (#127) |

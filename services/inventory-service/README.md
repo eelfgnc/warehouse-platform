@@ -1,8 +1,8 @@
 # inventory-service
 
 The single source of truth for stock (see `architecture/services/inventory-service.md` and
-`architecture/database/inventory-service.md`). So far it has the technical code and the read models of products,
-warehouses and locations: no business endpoints and no published events yet.
+`architecture/database/inventory-service.md`). So far it has the technical code, the read models of products,
+warehouses and locations, and the stock model with put away: no business endpoints and no published events yet.
 
 | Item | Value |
 |---|---|
@@ -63,10 +63,20 @@ zeros. Errors follow TL-9: an unusable payload goes straight to `<topic>.dlt`, o
   when the service was stopped before the log line `Backfill of <table> finished`, because a partly filled table does
   not count as empty. Remove the setting afterwards.
 
+## Stock on put away (UC-INVENTORY-013)
+
+`com.wfp.inventory.stock` consumes `inbound.InboundPutAwayRecorded.v1` and adds the goods to the stock item of the
+location, to the product total (`product_stock`) and to the ledger (`stock_movement`); SERIALIZED products also get one
+`AVAILABLE` unit with history per piece. Code that changes stock first locks the `product_stock` rows of its products in
+ascending ID order (`StockRepository.lockProducts`). A location or product missing from the read models is retried, then
+dead-lettered; a payload that contradicts them (other warehouse, other seller, existing unit ID or barcode, other
+tracking mode than the stock item) is dead-lettered at once. Low-stock detection is not there yet (#136).
+
 ## Database
 
 `V1__technical_tables.sql` creates `pg_trgm` and the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
-`idempotency_record`), `V2__read_models.sql` the three read models and `product_stock`. The app role gets DML on
+`idempotency_record`), `V2__read_models.sql` the three read models and `product_stock`,
+`V3__stock.sql` `stock_item`, `inventory_unit`, `inventory_unit_history` and `stock_movement`. The app role gets DML on
 all tables, including later ones: a migration that adds an
 append-only table (data model, section 1) must revoke `UPDATE`, `DELETE` and `TRUNCATE` on it.
 

@@ -42,7 +42,8 @@ public abstract class IntegrationTestBase {
                 TestEventListener.UNWRAPPED_TOPIC, TestEventListener.UNWRAPPED_TOPIC + ".dlt",
                 "catalog.product.events", "catalog.product.events.dlt",
                 "warehouse.warehouse.events", "warehouse.warehouse.events.dlt",
-                "warehouse.location.events", "warehouse.location.events.dlt");
+                "warehouse.location.events", "warehouse.location.events.dlt",
+                "inbound.inbound-shipment.events", "inbound.inbound-shipment.events.dlt");
     }
 
     /** Created up front: on a busy machine the automatic creation can take longer than the producer waits. */

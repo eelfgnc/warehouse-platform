@@ -1,6 +1,7 @@
 package com.wfp.warehouse.common.inbox;
 
 import com.wfp.warehouse.common.web.CorrelationContext;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -168,8 +169,10 @@ public class IdempotentConsumer {
                 throw new IllegalArgumentException("missing type");
             }
             String sellerId = root.path("sellerid").asString(null);
+            String time = root.path("time").asString(null);
             return new IncomingEvent(UUID.fromString(root.path("id").asString()),
                     root.path("type").asString(), root.path("subject").asString(null),
+                    time == null ? null : OffsetDateTime.parse(time).toInstant(),
                     sellerId == null ? null : UUID.fromString(sellerId),
                     root.path("traceparent").asString(null), root.path("data"));
         } catch (RuntimeException e) {

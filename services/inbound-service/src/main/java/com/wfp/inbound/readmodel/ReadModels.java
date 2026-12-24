@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -73,10 +74,28 @@ public class ReadModels {
                 .query((rs, n) -> new WarehouseLabel(rs.getString("code"), rs.getString("name"))).optional();
     }
 
-    /** The current code, also of an inactive location. */
-    public Optional<String> locationCode(UUID id) {
-        return jdbc.sql("SELECT code FROM location_summary WHERE location_id = ?").param(id)
-                .query(String.class).optional();
+    /** The current codes, also of inactive locations; unknown ones are left out. */
+    public Map<UUID, String> locationCodes(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return jdbc.sql("SELECT location_id, code FROM location_summary WHERE location_id IN (:ids)")
+                .param("ids", ids)
+                .query((rs, n) -> Map.entry(rs.getObject("location_id", UUID.class), rs.getString("code")))
+                .stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    /** Which of these locations may take accepted goods of this warehouse. */
+    public Set<UUID> storageLocations(Collection<UUID> ids, UUID warehouseId) {
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        return jdbc.sql("""
+                        SELECT location_id FROM location_summary
+                        WHERE location_id IN (:ids) AND warehouse_id = :warehouse AND type = 'STORAGE' AND active
+                        """)
+                .param("ids", ids).param("warehouse", warehouseId)
+                .query(UUID.class).set();
     }
 
     /** Whether rejected goods of this warehouse may go there. */

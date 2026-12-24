@@ -57,6 +57,10 @@ public class InboundUnit {
     @Column(name = "reason_code", updatable = false)
     private RejectionReason reasonCode;
 
+    /** Null until the unit is put away; set once. */
+    @Column(name = "put_away_item_id")
+    private UUID putAwayItemId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -76,5 +80,10 @@ public class InboundUnit {
         this.reasonCode = unit.reasonCode();
         this.createdAt = now;
         this.updatedAt = now;
+    }
+
+    void place(UUID itemId, Instant now) {
+        putAwayItemId = itemId;
+        updatedAt = now;
     }
 }

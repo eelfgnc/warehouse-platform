@@ -1,7 +1,7 @@
 import { useCurrentUser } from '../auth/useCurrentUser';
 
 export const STAFF_SHIPMENTS_PATH = '/warehouse/inbound-shipments';
-/** UC-INBOUND-008 and 009: an admin may view and cancel, but not receive or inspect. */
+/** UC-INBOUND-008 to 010: an admin may view and cancel, but not receive, inspect or put away. */
 export const RECEIVERS = ['WAREHOUSE_WORKER', 'WAREHOUSE_MANAGER'] as const;
 /** UC-INBOUND-005 */
 const CANCELLERS = ['WAREHOUSE_MANAGER', 'ADMIN'] as const;
@@ -12,6 +12,7 @@ export function useStaffShipmentRights() {
   return {
     receive: RECEIVERS.some((role) => roles.includes(role)),
     inspect: RECEIVERS.some((role) => roles.includes(role)),
+    putAway: RECEIVERS.some((role) => roles.includes(role)),
     cancel: CANCELLERS.some((role) => roles.includes(role)),
   };
 }

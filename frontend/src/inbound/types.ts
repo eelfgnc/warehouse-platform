@@ -15,6 +15,7 @@ export type StaffShipmentLine = components['schemas']['StaffShipmentLine'];
 export type StaffShipmentUnit = components['schemas']['StaffShipmentUnit'];
 export type InspectionInput = components['schemas']['InspectShipmentRequest'];
 export type RejectionReason = components['schemas']['InspectedRejection']['reasonCode'];
+export type PutAwayInput = components['schemas']['PutAwayRequest'];
 export type ReceiptInput = components['schemas']['ReceiveShipmentRequest'];
 export type PackageFlag = components['schemas']['ReceivedPackageFlags']['flags'][number];
 export type StaffCancelInput = components['schemas']['StaffCancelShipmentRequest'];

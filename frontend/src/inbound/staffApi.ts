@@ -4,7 +4,13 @@ import { useAuth } from 'react-oidc-context';
 import { createApiClient } from '../api/client';
 import type { operations, paths } from '../api/generated/inbound-service';
 import { unwrap } from '../api/problem';
-import type { InspectionInput, ReceiptInput, StaffCancelInput, StaffShipment } from './types';
+import type {
+  InspectionInput,
+  PutAwayInput,
+  ReceiptInput,
+  StaffCancelInput,
+  StaffShipment,
+} from './types';
 
 export type StaffShipmentListQuery = NonNullable<
   operations['listStaffInboundShipments']['parameters']['query']
@@ -95,6 +101,28 @@ export function useInspectShipment(id: string) {
         }),
       ),
     ...useStaffShipmentCache(id),
+  });
+}
+
+/** UC-INBOUND-010. The key belongs to one attempt, see `PutAwayForm`. */
+export function usePutAway(id: string) {
+  const api = useInboundApi();
+  const client = useQueryClient();
+  const cache = useStaffShipmentCache(id);
+  return useMutation({
+    mutationFn: async ({ input, key }: { input: PutAwayInput; key: string }) =>
+      unwrap(
+        await api.POST('/api/v1/ops/inbound-shipments/{shipmentId}/put-aways', {
+          params: { path: { shipmentId: id }, header: { 'Idempotency-Key': key } },
+          body: input,
+        }),
+      ),
+    onError: cache.onError,
+    onSuccess: async (shipment) => {
+      await cache.onSuccess(shipment);
+      // a replayed answer is as old as the first attempt, and others may have put away since
+      void client.invalidateQueries({ queryKey: keys.detail(id) });
+    },
   });
 }
 

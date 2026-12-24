@@ -61,7 +61,7 @@ function headerRows(s: StaffShipment): [string, ReactNode][] {
   return rows;
 }
 
-/** UC-INBOUND-007, detail, with the actions of UC-INBOUND-005 and 008. */
+/** UC-INBOUND-007, detail, with the actions of UC-INBOUND-005 and 008 to 010. */
 export function StaffShipmentDetailPage() {
   const { shipmentId = '' } = useParams();
   return <StaffShipmentDetail key={shipmentId} shipmentId={shipmentId} />;
@@ -106,6 +106,11 @@ function StaffShipmentDetail({ shipmentId }: { shipmentId: string }) {
           {rights.inspect && shipment.status === 'RECEIVED' && (
             <Button component={Link} to={`${STAFF_SHIPMENTS_PATH}/${shipment.id}/inspect`}>
               Inspect
+            </Button>
+          )}
+          {rights.putAway && shipment.status === 'INSPECTED' && (
+            <Button component={Link} to={`${STAFF_SHIPMENTS_PATH}/${shipment.id}/put-away`}>
+              Put away
             </Button>
           )}
           {shipment.lines.some((line) => line.units.length > 0) && (

@@ -3,6 +3,7 @@ import { RequireRole } from '../auth/RequireRole';
 import { useCurrentUser } from '../auth/useCurrentUser';
 import { RECEIVERS } from '../inbound/access';
 import { InspectShipmentPage } from '../inbound/InspectShipmentPage';
+import { PutAwayShipmentPage } from '../inbound/PutAwayShipmentPage';
 import { ReceiveShipmentPage } from '../inbound/ReceiveShipmentPage';
 import { StaffShipmentDetailPage } from '../inbound/StaffShipmentDetailPage';
 import { StaffShipmentListPage } from '../inbound/StaffShipmentListPage';
@@ -31,6 +32,7 @@ export default function WarehouseArea() {
       <Route element={<RequireRole roles={RECEIVERS} />}>
         <Route path="inbound-shipments/:shipmentId/receive" element={<ReceiveShipmentPage />} />
         <Route path="inbound-shipments/:shipmentId/inspect" element={<InspectShipmentPage />} />
+        <Route path="inbound-shipments/:shipmentId/put-away" element={<PutAwayShipmentPage />} />
       </Route>
       <Route path="inbound-shipments/:shipmentId/barcodes" element={<UnitBarcodesPage />} />
       <Route path="sellers" element={<SellerListPage basePath={STAFF_SELLERS_PATH} />} />

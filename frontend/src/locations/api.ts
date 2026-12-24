@@ -20,6 +20,7 @@ export interface LocationQuery {
 const keys = {
   all: ['locations'] as const,
   quarantine: (warehouseId: string) => ['locations', 'quarantine', warehouseId] as const,
+  storage: (warehouseId: string, q: string) => ['locations', 'storage', warehouseId, q] as const,
   list: (query: LocationQuery) => ['locations', 'list', query] as const,
   detail: (id: string) => ['locations', 'detail', id] as const,
 };
@@ -63,6 +64,30 @@ export function useQuarantineLocations(warehouseId: string) {
       }
       return locations;
     },
+  });
+}
+
+/**
+ * Where goods can be put away (UC-INBOUND-010). A warehouse may have very many such places, so only
+ * the first page of those whose code starts with `q` is loaded.
+ */
+export function useStorageLocations(warehouseId: string, q: string) {
+  const api = useLocationApi();
+  return useQuery({
+    queryKey: keys.storage(warehouseId, q),
+    queryFn: async ({ signal }) => {
+      const query = {
+        warehouseId,
+        type: ['STORAGE' as const],
+        active: true,
+        q: q || undefined,
+        page: 0,
+        size: MAX_PAGE_SIZE,
+        sort: ['code,asc'],
+      };
+      return unwrap(await api.GET('/api/v1/locations', { params: { query }, signal }));
+    },
+    placeholderData: (previous) => previous,
   });
 }
 

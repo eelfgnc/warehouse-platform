@@ -282,6 +282,114 @@
         }
       }
     },
+    "/api/v1/ops/inbound-shipments/{shipmentId}/put-aways" : {
+      "post" : {
+        "tags" : [ "inbound-shipments" ],
+        "summary" : "Record that accepted items were placed in storage (worker, manager)",
+        "description" : "May be partial and repeated. A QUANTITY line is placed by quantity, a SERIALIZED line by unit barcodes. No version is needed. Status COMPLETED once everything accepted is placed.",
+        "operationId" : "recordInboundPutAway",
+        "parameters" : [ {
+          "name" : "shipmentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "UUID of this request; a repeated request returns the first answer",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PutAwayRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The shipment, status INSPECTED or COMPLETED",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaffShipmentResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, invalid ID, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a worker or manager (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown, a draft, or in a warehouse outside the caller's scope (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Not inspected (INVALID_STATE_TRANSITION), CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, INVALID_LOCATION, UNKNOWN_UNIT_BARCODE, PUT_AWAY_EXCEEDS_ACCEPTED, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ops/inbound-shipments/{shipmentId}/inspect" : {
       "post" : {
         "tags" : [ "inbound-shipments" ],
@@ -1601,6 +1709,59 @@
         },
         "required" : [ "attachmentIds", "expectedQuantity", "id", "lineNo", "productId", "productName", "putAwayQuantity", "rejections", "sku", "trackingMode", "units" ]
       },
+      "StaffShipmentPutAway" : {
+        "type" : "object",
+        "properties" : {
+          "putAwayId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "recordedByUserId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "recordedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StaffShipmentPutAwayItem"
+            }
+          }
+        },
+        "required" : [ "items", "putAwayId", "recordedAt", "recordedByUserId" ]
+      },
+      "StaffShipmentPutAwayItem" : {
+        "type" : "object",
+        "properties" : {
+          "lineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationCode" : {
+            "type" : "string",
+            "description" : "The current code of the location"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unitBarcodes" : {
+            "type" : "array",
+            "description" : "Serialized products only",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "lineId", "locationId", "quantity", "unitBarcodes" ]
+      },
       "StaffShipmentResponse" : {
         "type" : "object",
         "properties" : {
@@ -1654,6 +1815,13 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/ShipmentPackage"
+            }
+          },
+          "putAways" : {
+            "type" : "array",
+            "description" : "Put-away history, oldest first",
+            "items" : {
+              "$ref" : "#/components/schemas/StaffShipmentPutAway"
             }
           },
           "packagesReceivedCount" : {
@@ -1726,7 +1894,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "createdAt", "id", "lines", "packages", "sellerId", "shipTo", "shipmentNumber", "status", "version", "warehouseId" ]
+        "required" : [ "createdAt", "id", "lines", "packages", "putAways", "sellerId", "shipTo", "shipmentNumber", "status", "version", "warehouseId" ]
       },
       "StaffShipmentUnit" : {
         "type" : "object",
@@ -1753,9 +1921,71 @@
           "reasonCode" : {
             "type" : "string",
             "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
+          },
+          "placed" : {
+            "type" : "boolean",
+            "description" : "Put away"
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Where it was put away; later stock movements are not shown here"
+          },
+          "locationCode" : {
+            "type" : "string",
+            "description" : "The current code of that location"
           }
         },
-        "required" : [ "barcode", "index", "outcome", "unitId" ]
+        "required" : [ "barcode", "index", "outcome", "placed", "unitId" ]
+      },
+      "PutAwayItem" : {
+        "type" : "object",
+        "properties" : {
+          "lineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "An active STORAGE location of the shipment's warehouse"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Required for a QUANTITY line; for a SERIALIZED line left out or the number of barcodes",
+            "minimum" : 1
+          },
+          "unitBarcodes" : {
+            "type" : "array",
+            "description" : "SERIALIZED lines only: the barcodes of the placed units",
+            "items" : {
+              "type" : "string"
+            },
+            "maxItems" : 2000,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "lineId", "locationId" ]
+      },
+      "PutAwayRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Optional; if sent, it must be the current version"
+          },
+          "items" : {
+            "type" : "array",
+            "description" : "Each line and location only once",
+            "items" : {
+              "$ref" : "#/components/schemas/PutAwayItem"
+            },
+            "minItems" : 1
+          }
+        },
+        "required" : [ "items" ]
       },
       "InspectShipmentRequest" : {
         "type" : "object",

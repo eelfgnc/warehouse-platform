@@ -28,6 +28,7 @@ const unit = (index: number, extra: Partial<StaffShipmentUnit>): StaffShipmentUn
   unitId: `u-${index}`,
   barcode: `IU000000000${index + 1}`,
   outcome: 'ACCEPTED',
+  placed: false,
   ...extra,
 });
 

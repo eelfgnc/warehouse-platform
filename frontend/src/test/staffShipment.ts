@@ -43,6 +43,7 @@ export const SHIPMENT: StaffShipment = {
       units: [],
     },
   ],
+  putAways: [],
   packages: [
     { id: 'k-1', packageNo: 1, carrier: 'UPS', trackingNumber: '1Z999', receiptFlags: [] },
     { id: 'k-2', packageNo: 2, receiptFlags: [] },

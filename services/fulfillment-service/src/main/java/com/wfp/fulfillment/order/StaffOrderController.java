@@ -5,28 +5,38 @@ import com.wfp.fulfillment.common.idempotency.IdempotencyService;
 import com.wfp.fulfillment.common.idempotency.RequestHasher;
 import com.wfp.fulfillment.common.security.CurrentUser;
 import com.wfp.fulfillment.common.security.CurrentUserProvider;
+import com.wfp.fulfillment.common.validation.NoNul;
 import com.wfp.fulfillment.order.dto.StaffCancelOrderRequest;
 import com.wfp.fulfillment.order.dto.StaffFulfillmentOrderResponse;
+import com.wfp.fulfillment.order.dto.StaffFulfillmentOrderSummaryResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -38,8 +48,10 @@ import tools.jackson.databind.json.JsonMapper;
 class StaffOrderController {
 
     private static final String PROBLEM = "application/problem+json";
+    private static final String STAFF = "hasAnyRole('WAREHOUSE_WORKER','WAREHOUSE_MANAGER','ADMIN')";
     private static final String CANCEL = "cancelFulfillmentOrderAsStaff";
 
+    private final FulfillmentOrderService orders;
     private final OrderCancellationService cancellations;
     private final CurrentUserProvider currentUser;
     private final IdempotencyService idempotency;
@@ -67,5 +79,48 @@ class StaffOrderController {
         String hash = hasher.hash(CANCEL, http.getRequestURI(), json.writeValueAsString(request));
         return idempotency.execute(user.userId(), idempotencyKey, CANCEL, hash,
                 () -> ResponseEntity.ok(cancellations.cancelByStaff(user, orderId, request)));
+    }
+
+    @GetMapping(value = "/{orderId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(STAFF)
+    @Operation(operationId = "getFulfillmentOrderAsStaff", summary = "One order with pick list and parcel (staff view)")
+    @ApiResponse(responseCode = "200", description = "The order", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Invalid ID (VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not warehouse staff or an admin (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown, or (not for admins) without a warehouse or in one outside the caller's scope (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    StaffFulfillmentOrderResponse get(@PathVariable UUID orderId) {
+        return orders.getForStaff(currentUser.require(), orderId);
+    }
+
+    @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(STAFF)
+    @Operation(operationId = "listFulfillmentOrdersAsStaff", summary = "List orders (staff view)",
+            description = "Workers and managers see the orders of their warehouses; a warehouseId outside them gives "
+                    + "an empty page. Admins see all, also orders without a warehouse. q is a whole order number or "
+                    + "external order reference.")
+    @Parameter(name = "sort", in = ParameterIn.QUERY,
+            description = "createdAt,asc or createdAt,desc. Default createdAt,desc.",
+            array = @ArraySchema(schema = @Schema(type = "string")))
+    @ApiResponse(responseCode = "200", description = "A page of orders", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Invalid query parameter (VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not warehouse staff or an admin (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    PagedModel<StaffFulfillmentOrderSummaryResponse> list(
+            @RequestParam(required = false) List<OrderStatus> status,
+            @RequestParam(required = false) OrderType type,
+            @RequestParam(required = false) UUID warehouseId,
+            @RequestParam(required = false) UUID sellerId,
+            @RequestParam(required = false) @NoNul String q,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(FulfillmentOrderController.MAX_PAGE) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            HttpServletRequest http) {
+        // read raw: Spring would split "createdAt,asc" at the comma
+        boolean ascending = FulfillmentOrderController.ascending(http.getParameterValues("sort"));
+        // an empty value ("status=") is no filter
+        List<OrderStatus> statuses = status == null ? null : status.stream().filter(Objects::nonNull).toList();
+        String search = q == null || q.isBlank() ? null : q.strip();
+        return new PagedModel<>(orders.listForStaff(currentUser.require(), sellerId, warehouseId, statuses, type,
+                search, ascending, page, size));
     }
 }

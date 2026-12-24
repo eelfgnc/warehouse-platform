@@ -41,6 +41,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/inbound-shipments/{shipmentId}/put-aways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that accepted items were placed in storage (worker, manager)
+         * @description May be partial and repeated. A QUANTITY line is placed by quantity, a SERIALIZED line by unit barcodes. No version is needed. Status COMPLETED once everything accepted is placed.
+         */
+        post: operations["recordInboundPutAway"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ops/inbound-shipments/{shipmentId}/inspect": {
         parameters: {
             query?: never;
@@ -366,6 +386,27 @@ export interface components {
             /** @description Serialized products only, after inspection; in the order of the inspection request */
             units: components["schemas"]["StaffShipmentUnit"][];
         };
+        StaffShipmentPutAway: {
+            /** Format: uuid */
+            putAwayId: string;
+            /** Format: uuid */
+            recordedByUserId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            items: components["schemas"]["StaffShipmentPutAwayItem"][];
+        };
+        StaffShipmentPutAwayItem: {
+            /** Format: uuid */
+            lineId: string;
+            /** Format: uuid */
+            locationId: string;
+            /** @description The current code of the location */
+            locationCode?: string;
+            /** Format: int32 */
+            quantity: number;
+            /** @description Serialized products only */
+            unitBarcodes: string[];
+        };
         StaffShipmentResponse: {
             /** Format: uuid */
             id: string;
@@ -387,6 +428,8 @@ export interface components {
             shipTo: components["schemas"]["ShipTo"];
             lines: components["schemas"]["StaffShipmentLine"][];
             packages: components["schemas"]["ShipmentPackage"][];
+            /** @description Put-away history, oldest first */
+            putAways: components["schemas"]["StaffShipmentPutAway"][];
             /**
              * Format: int32
              * @description Set at receipt
@@ -439,6 +482,40 @@ export interface components {
             outcome: "ACCEPTED" | "REJECTED";
             /** @enum {string} */
             reasonCode?: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
+            /** @description Put away */
+            placed: boolean;
+            /**
+             * Format: uuid
+             * @description Where it was put away; later stock movements are not shown here
+             */
+            locationId?: string;
+            /** @description The current code of that location */
+            locationCode?: string;
+        };
+        PutAwayItem: {
+            /** Format: uuid */
+            lineId: string;
+            /**
+             * Format: uuid
+             * @description An active STORAGE location of the shipment's warehouse
+             */
+            locationId: string;
+            /**
+             * Format: int32
+             * @description Required for a QUANTITY line; for a SERIALIZED line left out or the number of barcodes
+             */
+            quantity?: number;
+            /** @description SERIALIZED lines only: the barcodes of the placed units */
+            unitBarcodes?: string[];
+        };
+        PutAwayRequest: {
+            /**
+             * Format: int64
+             * @description Optional; if sent, it must be the current version
+             */
+            version?: number;
+            /** @description Each line and location only once */
+            items: components["schemas"]["PutAwayItem"][];
         };
         InspectShipmentRequest: {
             /** Format: int64 */
@@ -789,6 +866,89 @@ export interface operations {
                 };
             };
             /** @description VALIDATION_FAILED, TOO_MANY_UNITS, IDEMPOTENCY_KEY_REUSED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    recordInboundPutAway: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID of this request; a repeated request returns the first answer */
+                "Idempotency-Key": string;
+            };
+            path: {
+                shipmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutAwayRequest"];
+            };
+        };
+        responses: {
+            /** @description The shipment, status INSPECTED or COMPLETED */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffShipmentResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types, invalid ID, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a worker or manager (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown, a draft, or in a warehouse outside the caller's scope (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not inspected (INVALID_STATE_TRANSITION), CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED, INVALID_LOCATION, UNKNOWN_UNIT_BARCODE, PUT_AWAY_EXCEEDS_ACCEPTED, IDEMPOTENCY_KEY_REUSED */
             422: {
                 headers: {
                     [name: string]: unknown;

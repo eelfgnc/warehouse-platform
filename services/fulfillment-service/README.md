@@ -2,7 +2,8 @@
 
 Runs outbound orders: standard fulfillment orders and return-to-seller orders, with picking, packing and shipping (see
 `architecture/services/fulfillment-service.md` and `architecture/database/fulfillment-service.md`). So far sellers
-can create standard orders and see their orders; reservation results, cancel, retry and the warehouse steps follow.
+can create standard orders, see their orders and retry an on-hold order, and the reservation results of
+inventory-service are applied; cancel and the warehouse steps follow.
 
 | Item | Value |
 |---|---|
@@ -55,6 +56,21 @@ is stored, its lines are checked against the read model and inventory-service is
 that call. If inventory gives no usable answer, the request is `503` and nothing is stored. Recipient data is personal
 data: it goes into no log, event or audit entry (only the country).
 
+## Reservation results and retry (UC-FULFILLMENT-004 to 006)
+
+The service consumes `inventory.reservation.events`. `InventoryReserved` sets the warehouse, stores the pick list and
+publishes `FulfillmentOrderReadyForPicking`; `InventoryReservationFailed` puts the order `ON_HOLD` and publishes
+`FulfillmentOrderPutOnHold`. Only an order in `AWAITING_RESERVATION` changes; a result for any other status is recorded
+in the inbox and ignored. What can never be applied (unknown order, wrong seller, unknown enum value, a pick list that
+does not fit the lines) goes to `inventory.reservation.events.dlt` without retries.
+
+`POST /api/v1/fulfillment-orders/{orderId}/retry-reservation` with `{"version": n}` repeats the checks of a new order
+(active products, availability pre-check) and publishes `FulfillmentOrderReservationRetried` with the next `attempt`.
+`Idempotency-Key` is optional.
+
+The result events carry no attempt number. A late result of an earlier attempt is kept out by the inbox: an order is
+retried only after that result was applied, and inventory-service answers each attempt once.
+
 ## Product read model and backfill (UC-FULFILLMENT-013)
 
 `com.wfp.fulfillment.readmodel` keeps `product_summary` up to date from the `catalog.product.events` of
@@ -75,7 +91,7 @@ code is to read it with `ProductSummaryStore.findOwn`, which returns only the se
 
 `V1__technical_tables.sql` creates the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
 `idempotency_record`), `V2__product_summary.sql` the product read model, `V3__fulfillment_orders.sql` orders,
-recipients, lines, packing photo IDs and the number sequence; no extensions. The app role gets DML on all
+recipients, lines, packing photo IDs and the number sequence, `V4__pick_list.sql` the pick list; no extensions. The app role gets DML on all
 tables, including later ones (the data model has no append-only tables).
 
 ## Compose profile `fulfillment`

@@ -24,7 +24,7 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
 
         assertThat(tables).containsExactly("flyway_schema_history", "fulfillment_order",
                 "fulfillment_order_line", "fulfillment_order_recipient", "idempotency_record", "outbox_event",
-                "parcel_attachment",
+                "parcel_attachment", "pick_allocation", "pick_allocation_unit",
                 "processed_event", "product_summary");
     }
 

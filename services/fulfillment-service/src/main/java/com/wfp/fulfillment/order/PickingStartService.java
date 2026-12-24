@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
  * event and no audit entry (BR-3).
  *
  * <p>Only an order that is READY_FOR_PICKING changes (BR-1). The update checks the version, so a concurrent
- * cancellation (or, later, pick) rolls this transaction back, inbox row included, and the redelivery sees the new
+ * cancellation or pick rolls this transaction back, inbox row included, and the redelivery sees the new
  * status.
  */
 @Service

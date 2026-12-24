@@ -9,6 +9,114 @@
     "description" : "Generated server url"
   } ],
   "paths" : {
+    "/api/v1/ops/fulfillment-orders/{orderId}/pick" : {
+      "post" : {
+        "tags" : [ "fulfillment-orders" ],
+        "summary" : "Confirm the pick of an order (worker, manager)",
+        "description" : "Every allocation of the pick list exactly once, with exactly its quantity and, for serialized products, exactly its barcodes. There are no partial picks and no substitutions.",
+        "operationId" : "confirmFulfillmentOrderPick",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "UUID of this request; a repeated request returns the first answer",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConfirmPickRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The order, status PICKED",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaffFulfillmentOrderResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, invalid orderId, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a worker or manager (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown, without a warehouse or in one outside the caller's scope (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "INVALID_STATE_TRANSITION, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED, or PICK_MISMATCH: nothing is stored and errors[] lists every difference. Codes and fields: UNKNOWN_ALLOCATION and DUPLICATE_ALLOCATION (allocations[i].allocationId), QUANTITY_MISMATCH (allocations[i].quantity), BARCODES_NOT_ALLOWED and MISSING_BARCODE (allocations[i].barcodes), UNEXPECTED_BARCODE, BARCODE_OF_OTHER_ALLOCATION and DUPLICATE_BARCODE (allocations[i].barcodes[j]), MISSING_ALLOCATION (allocations).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ops/fulfillment-orders/{orderId}/cancel" : {
       "post" : {
         "tags" : [ "fulfillment-orders" ],
@@ -830,7 +938,30 @@
   },
   "components" : {
     "schemas" : {
-      "StaffCancelFulfillmentOrderRequest" : {
+      "ConfirmPickAllocation" : {
+        "type" : "object",
+        "properties" : {
+          "allocationId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "allocationId of the pick list"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Must be the allocated quantity"
+          },
+          "barcodes" : {
+            "type" : "array",
+            "description" : "The scanned unit barcodes of a serialized product, in any order; absent or empty otherwise. Surrounding blanks are ignored, letter case is not",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "allocationId", "quantity" ]
+      },
+      "ConfirmPickRequest" : {
         "type" : "object",
         "properties" : {
           "version" : {
@@ -838,18 +969,15 @@
             "format" : "int64",
             "description" : "The current version of the order"
           },
-          "reasonCode" : {
-            "type" : "string",
-            "enum" : [ "ITEM_NOT_FOUND", "ITEM_DAMAGED", "SELLER_REQUEST", "ADDRESS_ISSUE", "OTHER" ]
-          },
-          "note" : {
-            "type" : "string",
-            "description" : "Staff only: never shown to the seller",
-            "maxLength" : 1000,
-            "minLength" : 0
+          "allocations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConfirmPickAllocation"
+            },
+            "minItems" : 1
           }
         },
-        "required" : [ "reasonCode", "version" ]
+        "required" : [ "allocations", "version" ]
       },
       "HoldShortage" : {
         "type" : "object",
@@ -1279,6 +1407,27 @@
           }
         },
         "required" : [ "code", "correlationId", "status", "title", "type" ]
+      },
+      "StaffCancelFulfillmentOrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The current version of the order"
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "ITEM_NOT_FOUND", "ITEM_DAMAGED", "SELLER_REQUEST", "ADDRESS_ISSUE", "OTHER" ]
+          },
+          "note" : {
+            "type" : "string",
+            "description" : "Staff only: never shown to the seller",
+            "maxLength" : 1000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "reasonCode", "version" ]
       },
       "CreateOrderLine" : {
         "type" : "object",

@@ -1,5 +1,6 @@
 package com.wfp.fulfillment.order;
 
+import com.wfp.fulfillment.common.security.CurrentUser;
 import com.wfp.fulfillment.common.util.Ids;
 import com.wfp.fulfillment.order.dto.CancellationReasonCode;
 import com.wfp.fulfillment.order.dto.Recipient;
@@ -29,8 +30,8 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Aggregate root: an order with its recipient and lines. The columns of the later steps are mapped as far as the seller
- * view reads them; the use cases that write them add the behaviour.
+ * Aggregate root: an order with its recipient and lines. The columns of the later steps are mapped for the two views;
+ * the use cases that write them add the behaviour.
  */
 @Entity
 @Table(name = "fulfillment_order")
@@ -71,6 +72,10 @@ public class FulfillmentOrder {
     @Column(name = "sales_channel")
     private String salesChannel;
 
+    /** Return-to-seller orders only. */
+    @Column(name = "quarantine_lot_id", updatable = false)
+    private UUID quarantineLotId;
+
     @Column(name = "warehouse_id")
     private UUID warehouseId;
 
@@ -106,11 +111,32 @@ public class FulfillmentOrder {
     @Column(name = "picked_at")
     private Instant pickedAt;
 
+    @Column(name = "picked_by")
+    private UUID pickedBy;
+
+    @Column(name = "parcel_weight_grams")
+    private Integer parcelWeightGrams;
+
+    @Column(name = "parcel_length_mm")
+    private Integer parcelLengthMm;
+
+    @Column(name = "parcel_width_mm")
+    private Integer parcelWidthMm;
+
+    @Column(name = "parcel_height_mm")
+    private Integer parcelHeightMm;
+
     @Column(name = "packed_at")
     private Instant packedAt;
 
+    @Column(name = "packed_by")
+    private UUID packedBy;
+
     @Column(name = "shipped_at")
     private Instant shippedAt;
+
+    @Column(name = "shipped_by")
+    private UUID shippedBy;
 
     private String carrier;
 
@@ -202,6 +228,16 @@ public class FulfillmentOrder {
         changed(null, now);
     }
 
+    /** UC-FULFILLMENT-008: a worker has started the picking task. A system action. */
+    void startPicking(UUID taskId, UUID startedBy, Instant startedAt, Instant now) {
+        require(OrderStatus.READY_FOR_PICKING);
+        this.status = OrderStatus.PICKING;
+        this.pickingTaskId = taskId;
+        this.pickingStartedBy = startedBy;
+        this.pickingStartedAt = startedAt;
+        changed(null, now);
+    }
+
     /** UC-FULFILLMENT-004: the next reservation attempt starts. */
     void retryReservation(UUID userId, Instant now) {
         require(OrderStatus.ON_HOLD);
@@ -271,6 +307,12 @@ public class FulfillmentOrder {
 
     void addLine(ProductSummary product, int quantity) {
         lines.add(new FulfillmentOrderLine(this, lines.size() + 1, product, quantity));
+    }
+
+    /** Staff see the orders of their warehouses, so none without a warehouse; admins see all (ADR-0017). */
+    boolean visibleToStaff(CurrentUser user) {
+        // the admin check is separate: an order without a warehouse is in nobody's scope
+        return user.isAdmin() || warehouseId != null && user.warehouseScope().canAccess(warehouseId);
     }
 
     /** Null until the order is saved: Spring Data tells new rows apart by it. */

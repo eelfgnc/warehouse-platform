@@ -29,7 +29,7 @@ class FulfillmentOrderServiceTest {
     private final ProductSummaryStore products = mock(ProductSummaryStore.class);
     private final InventoryClient inventory = mock(InventoryClient.class);
     private final FulfillmentOrderService service =
-            new FulfillmentOrderService(null, null, products, inventory, null, null, null, null);
+            new FulfillmentOrderService(null, null, products, null, inventory, null, null, null, null);
 
     private final UUID sellerId = UUID.randomUUID();
     private final CurrentUser seller = new CurrentUser(UUID.randomUUID(), sellerId, Set.of(Roles.SELLER), Set.of());

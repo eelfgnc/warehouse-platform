@@ -53,7 +53,7 @@ import tools.jackson.databind.json.JsonMapper;
 class FulfillmentOrderController {
 
     /** Largest page index that cannot overflow {@code page * size} for size <= 100. */
-    private static final int MAX_PAGE = 21_474_836;
+    static final int MAX_PAGE = 21_474_836;
     private static final String PROBLEM = "application/problem+json";
     private static final String READER = "hasAnyRole('SELLER','ADMIN')";
     private static final String CREATE = "createFulfillmentOrder";
@@ -200,7 +200,7 @@ class FulfillmentOrderController {
     }
 
     /** The only sort field is createdAt (TL-13); of repeated values the first decides. */
-    private static boolean ascending(String[] values) {
+    static boolean ascending(String[] values) {
         boolean result = false;
         for (int i = values == null ? -1 : values.length - 1; i >= 0; i--) {
             result = switch (values[i].replace(" ", "")) {

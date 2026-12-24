@@ -8,8 +8,212 @@
     "url" : "http://localhost",
     "description" : "Generated server url"
   } ],
-  "paths" : { },
+  "paths" : {
+    "/internal/v1/availability-checks" : {
+      "post" : {
+        "tags" : [ "internal" ],
+        "summary" : "Can one warehouse ship all these lines?",
+        "description" : "Read-only pre-check; nothing is reserved. An answer with fulfillable = false is a 200.",
+        "operationId" : "checkAvailability",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AvailabilityCheckRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The answer",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AvailabilityCheckResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON or wrong types (MALFORMED_REQUEST)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Role not allowed (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "components" : {
+    "schemas" : {
+      "AvailabilityCheckLine" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1
+          }
+        },
+        "required" : [ "productId", "quantity" ]
+      },
+      "AvailabilityCheckRequest" : {
+        "type" : "object",
+        "properties" : {
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Required for ADMIN and SERVICE callers; for a seller it may only repeat the own ID"
+          },
+          "recipientCountry" : {
+            "type" : "string",
+            "description" : "ISO 3166-1 alpha-2; does not change the answer",
+            "example" : "US",
+            "pattern" : "^[A-Z]{2}$"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AvailabilityCheckLine"
+            },
+            "maxItems" : 100,
+            "minItems" : 1
+          }
+        },
+        "required" : [ "lines" ]
+      },
+      "FieldViolation" : {
+        "type" : "object",
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "field", "message" ]
+      },
+      "ProblemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "example" : "urn:wfp:problem:insufficient-stock"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string",
+            "example" : "INSUFFICIENT_STOCK"
+          },
+          "correlationId" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldViolation"
+            }
+          }
+        },
+        "required" : [ "code", "correlationId", "status", "title", "type" ]
+      },
+      "AvailabilityCheckResponse" : {
+        "type" : "object",
+        "properties" : {
+          "fulfillable" : {
+            "type" : "boolean"
+          },
+          "shortages" : {
+            "type" : "array",
+            "description" : "Empty exactly if fulfillable",
+            "items" : {
+              "$ref" : "#/components/schemas/AvailabilityShortage"
+            }
+          }
+        },
+        "required" : [ "fulfillable", "shortages" ]
+      },
+      "AvailabilityShortage" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "requested" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "availableTotal" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Reservable stock summed over all warehouses"
+          },
+          "reason" : {
+            "type" : "string",
+            "enum" : [ "PRODUCT_INACTIVE", "INSUFFICIENT_STOCK", "NOT_IN_SINGLE_WAREHOUSE" ]
+          }
+        },
+        "required" : [ "availableTotal", "productId", "reason", "requested" ]
+      }
+    },
     "securitySchemes" : {
       "bearer-jwt" : {
         "type" : "http",

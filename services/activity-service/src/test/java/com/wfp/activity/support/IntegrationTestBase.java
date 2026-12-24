@@ -1,5 +1,10 @@
 package com.wfp.activity.support;
 
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -28,6 +33,17 @@ public abstract class IntegrationTestBase {
     static {
         POSTGRES.start();
         KAFKA.start();
+        createTopics("audit.events", "audit.events.dlt");
+    }
+
+    /** Created up front: on a busy machine the automatic creation can take longer than the producer waits. */
+    private static void createTopics(String... names) {
+        try (var admin = Admin.create(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()))) {
+            admin.createTopics(Stream.of(names).map(name -> new NewTopic(name, 1, (short) 1)).toList())
+                    .all().get(60, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException("Kafka topics could not be created", e);
+        }
     }
 
     @DynamicPropertySource

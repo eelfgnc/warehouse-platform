@@ -173,7 +173,7 @@ public class IdempotentConsumer {
             }
             String sellerId = root.path("sellerid").asString(null);
             return new IncomingEvent(UUID.fromString(root.path("id").asString()),
-                    root.path("type").asString(), root.path("subject").asString(null),
+                    root.path("type").asString(), root.path("source").asString(null), root.path("subject").asString(null),
                     sellerId == null ? null : UUID.fromString(sellerId),
                     root.path("traceparent").asString(null), root.path("data"));
         } catch (RuntimeException e) {

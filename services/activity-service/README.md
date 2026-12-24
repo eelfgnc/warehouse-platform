@@ -1,6 +1,6 @@
 # activity-service
 
-Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). This is the **technical skeleton** (issue #62): there is no business endpoint, table, event or consumer yet.
+Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). It records the audit log (UC-ACTIVITY-001, package `audit`); there is no business endpoint and no notification yet.
 
 | Item | Value |
 |---|---|
@@ -9,6 +9,10 @@ Records the platform-wide audit log and delivers in-app notifications (see `arch
 | Port | 8088 |
 | Local defaults | database `activity_db`, Kafka `localhost:9094`, realm `warehouse` |
 | Database roles | `activity_owner` (Flyway only), `activity_app` (runtime), ADR-0018 |
+
+## Audit log
+
+`audit.AuditRecordedListener` consumes `audit.events` and writes one `audit_entry` row per event. The table is append-only: the application role has `SELECT` and `INSERT` only, and triggers reject `UPDATE`, `DELETE` and `TRUNCATE` for every role. A duplicate is stopped by the inbox and, after its 30-day purge, by the unique `event_id`. An event that can never be stored (missing or malformed field, a value longer than its column, U+0000) goes to `audit.events.dlt` without retries; database errors are retried first. `details` over 16 KB are replaced by `{"truncated": true}`; absent `details` are stored as `{}`. Other event types on the topic are ignored.
 
 ## Run locally
 

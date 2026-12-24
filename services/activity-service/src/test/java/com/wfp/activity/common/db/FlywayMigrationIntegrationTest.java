@@ -15,13 +15,12 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
     JdbcClient jdbc;
 
     @Test
-    void createsOnlyTheTechnicalTables() {
+    void createsTheTables() {
         List<String> tables = jdbc.sql("""
                 SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name
                 """).query(String.class).list();
 
-        // no business tables yet
-        assertThat(tables).containsExactly("flyway_schema_history", "processed_event");
+        assertThat(tables).containsExactly("audit_entry", "flyway_schema_history", "processed_event");
     }
 
     @Test
@@ -33,6 +32,16 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
 
         assertThat(indexes).containsExactlyInAnyOrder("pk_processed_event",
                 "ix_processed_event_processed_at");
+    }
+
+    @Test
+    void auditEntryHasTheIndexesOfTheDataModel() {
+        List<String> indexes = jdbc.sql("SELECT indexname FROM pg_indexes WHERE tablename = 'audit_entry'")
+                .query(String.class).list();
+
+        assertThat(indexes).containsExactlyInAnyOrder("pk_audit_entry", "uq_audit_entry_event_id",
+                "ix_audit_entry_occurred_at", "ix_audit_entry_seller", "ix_audit_entry_warehouse",
+                "ix_audit_entry_resource", "ix_audit_entry_actor");
     }
 
     @Test

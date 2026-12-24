@@ -2,7 +2,8 @@
 
 The single source of truth for stock (see `architecture/services/inventory-service.md` and
 `architecture/database/inventory-service.md`). So far it has the technical code, the read models of products,
-warehouses and locations, and the stock model with put away: no business endpoints and no published events yet.
+warehouses and locations, the stock model with put away and the internal availability check: no public endpoints and
+no published events yet.
 
 | Item | Value |
 |---|---|
@@ -40,8 +41,7 @@ Runs unit tests and Testcontainers integration tests (Docker must be running; im
 
 - Kafka topics used by the tests are created up front (`IntegrationTestBase`); a test with its own topic calls
   `createTopics` before publishing.
-- Until the first business endpoint exists, security and error handling are exercised through the test-only
-  `support/TestController`.
+- Generic security and error handling are exercised through the test-only `support/TestController`.
 - After an intended API change: `./mvnw test -Dtest=OpenApiDriftTest -Dopenapi.update=true`, commit the diff and
   regenerate the frontend types (`npm run generate:api` in `frontend/`).
 
@@ -71,6 +71,13 @@ location, to the product total (`product_stock`) and to the ledger (`stock_movem
 ascending ID order (`StockRepository.lockProducts`). A location or product missing from the read models is retried, then
 dead-lettered; a payload that contradicts them (other warehouse, other seller, existing unit ID or barcode, other
 tracking mode than the stock item) is dead-lettered at once. Low-stock detection is not there yet (#136).
+
+## Availability check (UC-INVENTORY-011)
+
+`POST /internal/v1/availability-checks` (`com.wfp.inventory.availability`) answers whether one warehouse can ship all
+lines of an order. It takes the forwarded `SELLER` token, or `ADMIN` / `SERVICE` with `sellerId` in the body. Only
+`available` stock in active `STORAGE` locations of active warehouses counts. It reads without locks and writes nothing,
+so a later reservation can still fail. The answer names products and totals, never warehouses (TL-32).
 
 ## Database
 

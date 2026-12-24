@@ -85,6 +85,32 @@ public class Attachment {
         updatedBy = null;
     }
 
+    boolean isVisible() {
+        return status == AttachmentStatus.UPLOADED || status == AttachmentStatus.LINKED;
+    }
+
+    /** UC-ATTACHMENT-003: only an unlinked attachment. The bytes are removed afterwards. */
+    void markDeletedByUser(UUID userId, Instant now) {
+        if (status != AttachmentStatus.UPLOADED) {
+            throw new IllegalStateException("Attachment " + id + " is " + status + ", not UPLOADED");
+        }
+        status = AttachmentStatus.DELETED;
+        deletionReason = "USER_REQUEST";
+        deletedAt = now;
+        deletedBy = userId;
+        updatedAt = now;
+        updatedBy = userId;
+    }
+
+    /** The object of a deleted attachment is confirmed gone (data model 5.4). */
+    void markObjectDeleted(Instant now) {
+        if (status != AttachmentStatus.DELETED) {
+            throw new IllegalStateException("Attachment " + id + " is " + status + ", not DELETED");
+        }
+        objectDeletedAt = now;
+        updatedAt = now;
+    }
+
     private void requireUploading() {
         if (status != AttachmentStatus.UPLOADING) {
             throw new IllegalStateException("Attachment " + id + " is " + status + ", not UPLOADING");

@@ -22,7 +22,7 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
                 WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name
                 """).query(String.class).list();
 
-        assertThat(tables).containsExactly("attachment", "flyway_schema_history", "idempotency_record", "outbox_event",
+        assertThat(tables).containsExactly("attachment", "attachment_reference", "flyway_schema_history", "idempotency_record", "outbox_event",
                 "processed_event");
     }
 

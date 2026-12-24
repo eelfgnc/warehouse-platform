@@ -88,8 +88,17 @@ It publishes `inventory.InventoryReserved.v1` or `inventory.InventoryReservation
 `inventory.reservation.events`, with the audit entry, in the same transaction. Candidates and shortages come from the
 same query and rule as the availability check (`ShortageRule`). Locks: `product_stock` by product ID, then stock items
 by ID, then units by ID. An order is reserved once; every attempt is kept in `reservation_attempt`.
-`ReservationListener` is the only listener of the order topic: add further order events there. Release, consumption
-(#106) and low-stock detection (#136) are not there yet.
+`ReservationListener` is the only listener of the order topic: add further order events there. Consumption (#106) and
+low-stock detection (#136) are not there yet.
+
+## Release on cancellation (UC-INVENTORY-015)
+
+`fulfillment.FulfillmentOrderCancelled.v1` releases the `ACTIVE` reservation of the order: counters and units go back to
+available, the reservation is `RELEASED`, and `inventory.InventoryReservationReleased.v1` and the audit entry are
+written in the same transaction, with the same lock order. An order without a reservation, or with a released one, is a
+no-op; a `CONSUMED` reservation dead-letters the event. A cancellation of a not yet reserved order leaves no trace
+besides the inbox row, so before replaying a dead-lettered created or retry event, check that the order is not
+cancelled: it would be reserved and never released.
 
 ## Database
 

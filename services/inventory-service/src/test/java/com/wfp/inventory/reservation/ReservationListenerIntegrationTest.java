@@ -11,18 +11,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.kafka.core.KafkaTemplate;
 import tools.jackson.databind.JsonNode;
 
 /** UC-INVENTORY-014 and UC-INVENTORY-019, through Kafka. The event types are copied from events.md. */
 class ReservationListenerIntegrationTest extends ReservationTestBase {
-
-    private static final String TOPIC = "fulfillment.fulfillment-order.events";
-
-    @Autowired KafkaTemplate<Object, Object> kafka;
 
     /** UC-014 criteria 1 and 11: counters, records, one InventoryReserved with location codes, audit. */
     @Test
@@ -408,33 +402,5 @@ class ReservationListenerIntegrationTest extends ReservationTestBase {
         assertThat(audit.path("resourceId").asString()).isEqualTo(order.toString());
         assertThat(audit.has("warehouseId")).isFalse();
         assertThat(audit.path("details").path("reason").asString()).isEqualTo(reason);
-    }
-
-    private UUID send(String type, UUID orderId, String data) {
-        return send(UUID.randomUUID(), type, orderId, data);
-    }
-
-    private UUID send(UUID eventId, String type, UUID orderId, String data) {
-        kafka.send(TOPIC, orderId.toString(), envelope(eventId, type, orderId, data)).join();
-        return eventId;
-    }
-
-    private void processed(UUID eventId) {
-        await().atMost(Duration.ofSeconds(30)).until(() -> inbox(eventId) == 1);
-    }
-
-    private int inbox(UUID eventId) {
-        return jdbc.sql("SELECT count(*) FROM processed_event WHERE event_id = ?").param(eventId)
-                .query(Integer.class).single();
-    }
-
-    private static void awaitDeadLettered(KafkaConsumer<String, String> consumer, UUID... eventIds) {
-        var values = new ArrayList<String>();
-        await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
-            consumer.poll(Duration.ofMillis(200)).forEach(r -> values.add(r.value()));
-            for (UUID eventId : eventIds) {
-                assertThat(values).anyMatch(value -> value.contains(eventId.toString()));
-            }
-        });
     }
 }

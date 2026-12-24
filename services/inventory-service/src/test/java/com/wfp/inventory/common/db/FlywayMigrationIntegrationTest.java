@@ -23,7 +23,8 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
                 """).query(String.class).list();
 
         assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "inventory_unit",
-                "inventory_unit_history", "location_summary", "outbox_event", "processed_event", "product_stock",
+                "inventory_unit_history", "location_summary",
+                "low_stock_threshold", "outbox_event", "processed_event", "product_stock",
                 "product_summary", "reservation", "reservation_allocation", "reservation_allocation_unit",
                 "reservation_attempt", "reservation_line", "stock_item", "stock_movement", "warehouse_summary");
     }

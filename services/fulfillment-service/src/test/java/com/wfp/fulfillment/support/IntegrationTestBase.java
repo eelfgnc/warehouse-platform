@@ -42,6 +42,7 @@ public abstract class IntegrationTestBase {
                 TestEventListener.UNWRAPPED_TOPIC, TestEventListener.UNWRAPPED_TOPIC + ".dlt",
                 "catalog.product.events", "catalog.product.events.dlt",
                 "inventory.reservation.events", "inventory.reservation.events.dlt",
+                "warehouse.task.events", "warehouse.task.events.dlt",
                 "fulfillment.fulfillment-order.events");
     }
 

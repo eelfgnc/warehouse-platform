@@ -47,7 +47,7 @@ class OrderCancellationService {
     @Transactional
     public StaffFulfillmentOrderResponse cancelByStaff(CurrentUser user, UUID orderId,
                                                        StaffCancelOrderRequest request) {
-        FulfillmentOrder order = orders.findById(orderId).filter(o -> visibleToStaff(user, o))
+        FulfillmentOrder order = orders.findById(orderId).filter(o -> o.visibleToStaff(user))
                 .orElseThrow(OrderCancellationService::notFound);
         requireCancellable(order.cancellableByStaff(), "Only a standard order that is not picked yet can be "
                 + "cancelled.");
@@ -68,12 +68,6 @@ class OrderCancellationService {
     /** UC-FULFILLMENT-003: ADMIN wins if the caller has several roles. */
     private static String role(CurrentUser user, String otherwise) {
         return user.isAdmin() ? Roles.ADMIN : otherwise;
-    }
-
-    private static boolean visibleToStaff(CurrentUser user, FulfillmentOrder order) {
-        // the admin check is separate: an order without a warehouse is in nobody's scope
-        return user.isAdmin()
-                || order.getWarehouseId() != null && user.warehouseScope().canAccess(order.getWarehouseId());
     }
 
     private static void requireCancellable(boolean cancellable, String message) {

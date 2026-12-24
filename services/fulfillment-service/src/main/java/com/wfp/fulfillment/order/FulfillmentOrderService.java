@@ -3,11 +3,14 @@ package com.wfp.fulfillment.order;
 import com.wfp.fulfillment.common.error.ApiException;
 import com.wfp.fulfillment.common.error.FieldViolation;
 import com.wfp.fulfillment.common.security.CurrentUser;
+import com.wfp.fulfillment.common.security.WarehouseScope;
 import com.wfp.fulfillment.inventory.InventoryClient;
 import com.wfp.fulfillment.order.dto.CreateOrderRequest;
 import com.wfp.fulfillment.order.dto.FulfillmentOrderResponse;
 import com.wfp.fulfillment.order.dto.FulfillmentOrderSummaryResponse;
 import com.wfp.fulfillment.order.dto.HoldShortage;
+import com.wfp.fulfillment.order.dto.StaffFulfillmentOrderResponse;
+import com.wfp.fulfillment.order.dto.StaffFulfillmentOrderSummaryResponse;
 import com.wfp.fulfillment.readmodel.ProductSummary;
 import com.wfp.fulfillment.readmodel.ProductSummaryStore;
 import java.time.Clock;
@@ -37,7 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Creating standard orders (UC-FULFILLMENT-001), the seller view (UC-FULFILLMENT-002) and retrying a failed
- * reservation (UC-FULFILLMENT-004).
+ * reservation (UC-FULFILLMENT-004), and the staff view (UC-FULFILLMENT-009).
  */
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -49,6 +52,7 @@ public class FulfillmentOrderService {
     private final FulfillmentOrderRepository orders;
     private final OrderQueryRepository queries;
     private final ProductSummaryStore products;
+    private final PickListRepository pickList;
     private final InventoryClient inventory;
     private final OrderEvents events;
     private final JdbcClient jdbc;
@@ -103,6 +107,30 @@ public class FulfillmentOrderService {
                 ascending, page, size);
     }
 
+    /** UC-FULFILLMENT-009 E1: an order outside the caller's warehouses is as unknown as one that does not exist. */
+    @Transactional(readOnly = true)
+    public StaffFulfillmentOrderResponse getForStaff(CurrentUser user, UUID orderId) {
+        FulfillmentOrder order = orders.findById(orderId).filter(o -> o.visibleToStaff(user))
+                .orElseThrow(FulfillmentOrderService::notFound);
+        var shared = FulfillmentOrderResponse.from(order, holdShortages(order), orders.packingAttachmentIds(orderId));
+        return StaffFulfillmentOrderResponse.from(shared, order, pickList.find(orderId));
+    }
+
+    /**
+     * BR-1: the warehouses come from the token; a warehouseId filter only narrows them (A2). Admins see every order,
+     * also those without a warehouse (A1).
+     */
+    @Transactional(readOnly = true)
+    public Page<StaffFulfillmentOrderSummaryResponse> listForStaff(CurrentUser user, UUID sellerId, UUID warehouseId,
+            List<OrderStatus> statuses, OrderType type, String search, boolean ascending, int page, int size) {
+        WarehouseScope scope = user.warehouseScope();
+        Set<UUID> warehouses = warehouseId != null ? scope.intersect(List.of(warehouseId))
+                : scope.isUnrestricted() ? null : scope.warehouseIds();
+        return queries.searchForStaff(
+                new OrderQueryRepository.StaffFilter(sellerId, statuses, type, search, warehouses), ascending, page,
+                size);
+    }
+
     /** What the pre-check of a retry needs, read before inventory is called. */
     record RetryCandidate(UUID sellerId, String recipientCountry, List<CreateOrderRequest.Line> lines) {
     }
@@ -147,7 +175,11 @@ public class FulfillmentOrderService {
     private FulfillmentOrder find(CurrentUser user, UUID orderId) {
         return (user.isAdmin() ? orders.findById(orderId)
                 : orders.findByIdAndSellerId(orderId, user.requireSellerId()))
-                .orElseThrow(() -> ApiException.notFound("The fulfillment order does not exist."));
+                .orElseThrow(FulfillmentOrderService::notFound);
+    }
+
+    private static ApiException notFound() {
+        return ApiException.notFound("The fulfillment order does not exist.");
     }
 
     private static void requireOnHold(FulfillmentOrder order) {

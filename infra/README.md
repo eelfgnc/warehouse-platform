@@ -92,11 +92,13 @@ Realm `warehouse` is imported from `keycloak/warehouse-realm.json` (issuer
 - The issuer is fixed to `http://localhost:8180/realms/warehouse` (`KC_HOSTNAME`), also for containers that
   reach Keycloak as `keycloak:8180`.
 - **Self-registration** for seller applicants (UC-SELLER-001): choose "Register" on the login page of the web application.
-  The e-mail address is the username; it is not verified
+  The applicant chooses a username and can sign in with it or with the e-mail address; the address is not verified
   (no mail server in v1). A new user has only Keycloak's default roles; `seller_id`, `warehouse_ids` and `staff_record_id`
   cannot be set in the form. With the stack running, `python infra/keycloak/check-registration.py` registers a test user
   and checks all of this.
-  Keycloak also applies "e-mail is the username" to users created through the Admin API: another username is replaced by the e-mail.
+  `registrationEmailAsUsername` must stay `false`: Keycloak would also apply it to users created through the Admin API and
+  replace the usernames of staff members (UC-WAREHOUSE-010) by their e-mail addresses. An existing local realm keeps its old
+  setting until the volumes are recreated or "Email as username" is switched off in the admin console (Realm settings, Login).
 - **Known gap (ADR-0017 B1):** `seller-provisioning` and `warehouse-provisioning` are **not yet narrowed**. With
   `manage-users` they can currently map any realm role, including `ADMIN`. Narrowing (Fine-Grained Admin
   Permissions `map-role`) and its integration test belong to the seller and warehouse service issues.

@@ -16,7 +16,7 @@ Let applicants register themselves in Keycloak (services README B4, UC-SELLER-00
 - `architecture/use-cases/phase-4-decisions.md` (binding; wins over older documents)
 
 ## Scope
-- `infra/keycloak/warehouse-realm.json`: `registrationAllowed: true`, `registrationEmailAsUsername: true`, `verifyEmail: false` (dev; no e-mail in v1), `loginWithEmailAllowed: true`.
+- `infra/keycloak/warehouse-realm.json`: `registrationAllowed: true`, `registrationEmailAsUsername: false` (changed by #210), `verifyEmail: false` (dev; no e-mail in v1), `loginWithEmailAllowed: true`.
 - Registered users get **no** realm role beyond Keycloak's default composite (`default-roles-warehouse` with `offline_access`, `uma_authorization`); `SELLER`, `ADMIN`, `WAREHOUSE_*` and `SERVICE` are not in the default roles.
 - `seller_id`, `warehouse_ids` and `staff_record_id` stay admin-only in the user profile (view/edit `admin`), `unmanagedAttributePolicy` stays `ADMIN_EDIT`, so the registration form cannot set them.
 - `infra/README.md`: how to register a test applicant; the verification steps below.
@@ -28,10 +28,10 @@ Let applicants register themselves in Keycloak (services README B4, UC-SELLER-00
 ## Decisions for this issue
 Open points of the use cases decided here (phase-4 decision TL-28); do not decide differently without asking the orchestrator.
 
-- E-mail is the username and e-mail verification is off in dev (no mail server in v1).
+- Applicants choose a username (changed by #210: e-mail as username would also override staff usernames); e-mail verification is off in dev (no mail server in v1).
 
 ## Acceptance criteria
-- [ ] After `down -v` and `up`, the login page shows a "Register" link; a new user registers with e-mail and password and can sign in to `warehouse-spa`.
+- [ ] After `down -v` and `up`, the login page shows a "Register" link; a new user registers with username, e-mail and password and can sign in to `warehouse-spa`.
 - [ ] The new user's access token has a `roles` claim with only Keycloak default roles and no `seller_id`, `warehouse_ids` or `staff_record_id` claim.
 - [ ] A registration request (or account-console update) that posts `seller_id`, `warehouse_ids` or `staff_record_id` does not store them (checked with a scripted request documented in `infra/README.md`, or an automated check if one is added).
 - [ ] Existing sample users, clients and roles are unchanged.

@@ -11,7 +11,7 @@
 
 ## Preconditions
 
-- The user registered on the Keycloak self-registration page (e-mail + password). The account is enabled but has **no realm role** and no `seller_id` attribute (services README, boundary decision B4).
+- The user registered on the Keycloak self-registration page (username, e-mail, name and password). The account is enabled but has **no realm role** and no `seller_id` attribute (services README, boundary decision B4).
 - The user is logged in; the access token is valid and carries `sub` and (normally) `email`.
 - The user has no `PENDING` application, no `APPROVED` application and is not linked to a `seller` record.
 

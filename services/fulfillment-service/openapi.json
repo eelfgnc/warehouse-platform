@@ -8,8 +8,748 @@
     "url" : "http://localhost",
     "description" : "Generated server url"
   } ],
-  "paths" : { },
+  "paths" : {
+    "/api/v1/fulfillment-orders" : {
+      "get" : {
+        "tags" : [ "fulfillment-orders" ],
+        "summary" : "List orders (seller view)",
+        "description" : "A seller sees own orders only (a sellerId parameter is ignored); an admin sees all and may filter by sellerId. q is a whole order number or external order reference. createdFrom is inclusive, createdTo exclusive.",
+        "operationId" : "listFulfillmentOrders",
+        "parameters" : [ {
+          "name" : "status",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "AWAITING_RESERVATION", "ON_HOLD", "READY_FOR_PICKING", "PICKING", "PICKED", "PACKED", "SHIPPED", "CANCELLED" ]
+            }
+          }
+        }, {
+          "name" : "type",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "STANDARD", "RETURN_TO_SELLER" ]
+          }
+        }, {
+          "name" : "q",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "createdFrom",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "createdTo",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "sellerId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 21474836,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "description" : "createdAt,asc or createdAt,desc. Default createdAt,desc.",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A page of orders",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelFulfillmentOrderSummaryResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid query parameter (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "fulfillment-orders" ],
+        "summary" : "Create a standard order (seller)",
+        "operationId" : "createFulfillmentOrder",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "UUID of this request; a repeated request returns the first answer",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created, status AWAITING_RESERVATION",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FulfillmentOrderResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, PRODUCT_NOT_FOUND, PRODUCT_INACTIVE, DUPLICATE_PRODUCT_LINE, INSUFFICIENT_STOCK (errors[] has one entry per short line; code INSUFFICIENT_STOCK, NOT_IN_SINGLE_WAREHOUSE or PRODUCT_INACTIVE), IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "The stock cannot be checked; nothing was stored (SERVICE_UNAVAILABLE)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fulfillment-orders/{orderId}" : {
+      "get" : {
+        "tags" : [ "fulfillment-orders" ],
+        "summary" : "One order (seller view)",
+        "operationId" : "getFulfillmentOrder",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The order",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FulfillmentOrderResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid ID (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown or another seller's order (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "components" : {
+    "schemas" : {
+      "CreateOrderLine" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1
+          }
+        },
+        "required" : [ "productId", "quantity" ]
+      },
+      "CreateOrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "externalOrderReference" : {
+            "type" : "string",
+            "description" : "Marketplace order reference; several orders may have the same",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "salesChannel" : {
+            "type" : "string",
+            "description" : "Free text",
+            "example" : "Etsy",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "recipient" : {
+            "$ref" : "#/components/schemas/OrderRecipient"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CreateOrderLine"
+            },
+            "maxItems" : 100,
+            "minItems" : 1
+          },
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Not needed; if sent it must be the caller's own seller ID"
+          }
+        },
+        "required" : [ "lines", "recipient" ]
+      },
+      "OrderAddress" : {
+        "type" : "object",
+        "properties" : {
+          "line1" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "line2" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "city" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "postalCode" : {
+            "type" : "string",
+            "maxLength" : 20,
+            "minLength" : 0
+          },
+          "region" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "country" : {
+            "type" : "string",
+            "description" : "ISO 3166-1 alpha-2",
+            "example" : "US",
+            "pattern" : "^[A-Z]{2}$"
+          }
+        },
+        "required" : [ "city", "country", "line1" ]
+      },
+      "OrderRecipient" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "phone" : {
+            "type" : "string",
+            "description" : "E.164",
+            "example" : "+15551234567",
+            "minLength" : 1,
+            "pattern" : "^\\+[1-9][0-9]{1,14}$"
+          },
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0
+          },
+          "address" : {
+            "$ref" : "#/components/schemas/OrderAddress"
+          }
+        },
+        "required" : [ "address", "email", "name", "phone" ]
+      },
+      "FulfillmentOrderResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "orderNumber" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "STANDARD", "RETURN_TO_SELLER" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "AWAITING_RESERVATION", "ON_HOLD", "READY_FOR_PICKING", "PICKING", "PICKED", "PACKED", "SHIPPED", "CANCELLED" ]
+          },
+          "externalOrderReference" : {
+            "type" : "string"
+          },
+          "salesChannel" : {
+            "type" : "string"
+          },
+          "recipient" : {
+            "$ref" : "#/components/schemas/OrderRecipient"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OrderLine"
+            }
+          },
+          "holdReason" : {
+            "type" : "string",
+            "description" : "Only while ON_HOLD: INSUFFICIENT_STOCK or PRODUCT_INACTIVE"
+          },
+          "holdShortages" : {
+            "type" : "array",
+            "description" : "Only while ON_HOLD",
+            "items" : {
+              "$ref" : "#/components/schemas/HoldShortage"
+            }
+          },
+          "heldAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "Only while ON_HOLD"
+          },
+          "reservationAttempts" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Only while ON_HOLD"
+          },
+          "readyForPickingAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "pickingStartedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "pickedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "packedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "shippedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "packingAttachmentIds" : {
+            "type" : "array",
+            "description" : "Packing photos; empty until packed",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "carrier" : {
+            "type" : "string",
+            "description" : "Only once SHIPPED"
+          },
+          "trackingNumber" : {
+            "type" : "string",
+            "description" : "Only once SHIPPED"
+          },
+          "cancelledAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "cancelledFromStatus" : {
+            "type" : "string",
+            "enum" : [ "AWAITING_RESERVATION", "ON_HOLD", "READY_FOR_PICKING", "PICKING", "PICKED", "PACKED", "SHIPPED", "CANCELLED" ]
+          },
+          "cancellationReason" : {
+            "type" : "string",
+            "description" : "The seller's own text"
+          },
+          "cancellationReasonCode" : {
+            "type" : "string",
+            "description" : "Set when staff cancelled: ITEM_NOT_FOUND, ITEM_DAMAGED, SELLER_REQUEST, ADDRESS_ISSUE or OTHER"
+          },
+          "cancelledByRole" : {
+            "type" : "string",
+            "description" : "SELLER, WAREHOUSE_MANAGER or ADMIN"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "createdAt", "id", "lines", "orderNumber", "packingAttachmentIds", "recipient", "status", "type", "updatedAt", "version" ]
+      },
+      "HoldShortage" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "requested" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "availableTotal" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Over all warehouses"
+          },
+          "reason" : {
+            "type" : "string",
+            "description" : "INSUFFICIENT_STOCK, NOT_IN_SINGLE_WAREHOUSE or PRODUCT_INACTIVE"
+          }
+        },
+        "required" : [ "availableTotal", "productId", "reason", "requested", "sku" ]
+      },
+      "OrderLine" : {
+        "type" : "object",
+        "properties" : {
+          "lineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "productName" : {
+            "type" : "string"
+          },
+          "trackingMode" : {
+            "type" : "string",
+            "enum" : [ "QUANTITY", "SERIALIZED" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "lineId", "productId", "productName", "quantity", "sku", "trackingMode" ]
+      },
+      "FieldViolation" : {
+        "type" : "object",
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "field", "message" ]
+      },
+      "ProblemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "example" : "urn:wfp:problem:insufficient-stock"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string",
+            "example" : "INSUFFICIENT_STOCK"
+          },
+          "correlationId" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldViolation"
+            }
+          }
+        },
+        "required" : [ "code", "correlationId", "status", "title", "type" ]
+      },
+      "FulfillmentOrderSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "orderNumber" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "STANDARD", "RETURN_TO_SELLER" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "AWAITING_RESERVATION", "ON_HOLD", "READY_FOR_PICKING", "PICKING", "PICKED", "PACKED", "SHIPPED", "CANCELLED" ]
+          },
+          "externalOrderReference" : {
+            "type" : "string"
+          },
+          "salesChannel" : {
+            "type" : "string"
+          },
+          "recipient" : {
+            "$ref" : "#/components/schemas/OrderSummaryRecipient"
+          },
+          "lineCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "createdAt", "id", "lineCount", "orderNumber", "recipient", "status", "type", "updatedAt", "version" ]
+      },
+      "OrderSummaryRecipient" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "country" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "country", "name" ]
+      },
+      "PageMetadata" : {
+        "type" : "object",
+        "properties" : {
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "number", "size", "totalElements", "totalPages" ]
+      },
+      "PagedModelFulfillmentOrderSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FulfillmentOrderSummaryResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      }
+    },
     "securitySchemes" : {
       "bearer-jwt" : {
         "type" : "http",

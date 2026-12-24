@@ -1,4 +1,4 @@
-import type { ShipmentStatus } from './types';
+import type { CancelReasonCode, ShipmentStatus } from './types';
 
 export const STATUS_LABELS: Record<ShipmentStatus, string> = {
   DRAFT: 'Draft',
@@ -23,6 +23,22 @@ const RECEIPT_FLAGS: Partial<Record<string, string>> = {
   NOT_ARRIVED: 'Not arrived',
   DAMAGED_PACKAGING: 'Damaged packaging',
 };
+
+// Staff read the reason codes neutrally; the seller texts above speak to the seller.
+export const STAFF_CANCEL_REASONS: Record<CancelReasonCode, string> = {
+  NOT_ARRIVED: 'Not arrived',
+  SELLER_REQUEST: 'Requested by the seller',
+  DAMAGED_IN_TRANSIT: 'Damaged in transit',
+  OTHER: 'Other reason',
+};
+
+/** Expected against received quantity; undefined before receipt or when both match. */
+export function countDifference(expected: number, received: number | undefined) {
+  if (received === undefined) return undefined;
+  const delta = received - expected;
+  if (delta === 0) return undefined;
+  return `${Math.abs(delta).toLocaleString('en-US')} ${delta < 0 ? 'short' : 'extra'}`;
+}
 
 export const cancelReasonLabel = (code: string): string => CANCEL_REASONS[code] ?? code;
 export const receiptFlagLabel = (flag: string): string => RECEIPT_FLAGS[flag] ?? flag;

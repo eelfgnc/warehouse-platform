@@ -31,7 +31,7 @@ type Result =
   | { kind: 'closed' };
 
 const LEFT_PASSWORD =
-  'The password cannot be shown again, and setting a new one is not available in this application yet.';
+  'The password cannot be shown again. Set a new one with "Reset password" on the page of the staff member.';
 
 /** UC-WAREHOUSE-010 */
 export function StaffCreatePage() {
@@ -122,7 +122,7 @@ export function StaffCreatePage() {
       const messages = [...unmapped];
       if (taken) {
         messages.push(
-          'This person may have been saved all the same, by this or an earlier attempt. If the staff list shows them with the status Provisioning, trying again cannot finish that account, and correcting it is not available in this application yet.',
+          'This person may have been saved all the same, by this or an earlier attempt. If the staff list shows them with the status Provisioning, trying again here cannot finish that account: open them there, correct the data with "Edit" if needed and use "Retry provisioning".',
         );
       }
       if (unconfirmed) {
@@ -229,8 +229,8 @@ function Outcome({
           <Alert color="yellow" role="alert" title="The account exists, without a password to show">
             An earlier attempt had already created the account {result.member.username}. Its
             one-time password was in the answer that got lost and cannot be shown again. The person
-            cannot sign in until a new password is set with &quot;reset password&quot;, which is not
-            available in this application yet. Do not create a second account for them.
+            cannot sign in until a new password is set with &quot;Reset password&quot; on their
+            page. Do not create a second account for them.
           </Alert>
           <Group>
             <Button component={Link} to={`${ADMIN_STAFF_PATH}/${result.member.id}`}>
@@ -245,8 +245,8 @@ function Outcome({
           <Alert color="yellow" role="alert" title="The staff member was saved, but cannot sign in">
             The sign-in service is unavailable, so the account of {result.username} is not finished:
             the staff member has the status Provisioning and there is no password yet. Do not create
-            them again, the username would be reported as taken. The account has to be finished with
-            &quot;retry provisioning&quot;, which is not available in this application yet.
+            them again, the username would be reported as taken. Open them in the staff list and
+            finish the account with &quot;Retry provisioning&quot;.
           </Alert>
           <Button component={Link} to={lookup(result.username)}>
             Show in the staff list

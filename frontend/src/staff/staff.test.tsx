@@ -249,13 +249,11 @@ describe('staff detail (UC-WAREHOUSE-011)', () => {
       },
     });
     open(`${ADMIN}/${ID}`);
-    expect(await screen.findByText(/"retry provisioning", which is not/)).toBeInTheDocument();
+    expect(await screen.findByText(/Finish it with "Retry provisioning"/)).toBeInTheDocument();
     expect(screen.getByText('This username is already in use.')).toBeInTheDocument();
     expect(screen.getByText('USERNAME_TAKEN')).toBeInTheDocument();
     expect(screen.getByRole('row', { name: 'Attempts 2' })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: 'Last synced Never' })).toBeInTheDocument();
-    // the endpoint does not exist yet: no button for it
-    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
   });
 
   it('shows a manager the sync status without error rows', async () => {
@@ -265,6 +263,10 @@ describe('staff detail (UC-WAREHOUSE-011)', () => {
     expect(screen.getByText('In sync')).toBeInTheDocument();
     expect(screen.queryByText(/Sync error/)).not.toBeInTheDocument();
     expect(screen.queryByText('Attempts')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /deactivate|reset|retry/i }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to staff' })).toHaveAttribute('href', MANAGER);
   });
 
@@ -447,7 +449,7 @@ describe('staff creation (UC-WAREHOUSE-010)', () => {
     write = () => ({ status: 201, body: MEMBER });
     await click('Create account');
     expect(await screen.findByText(/cannot be shown again. The person cannot/)).toBeInTheDocument();
-    expect(screen.getByText(/"reset password", which is not/)).toBeInTheDocument();
+    expect(screen.getByText(/new password is set with "Reset password"/)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View staff member' })).toHaveAttribute(
       'href',
@@ -467,12 +469,12 @@ describe('staff creation (UC-WAREHOUSE-010)', () => {
     expect(posts()[0]?.key).not.toBe(posts()[1]?.key);
   });
 
-  it('explains a 503 of the sign-in service without a retry button', async () => {
+  it('explains a 503 of the sign-in service and where to finish the account', async () => {
     write = () => problem(503, 'IDENTITY_PROVIDER_UNAVAILABLE');
     open(`${ADMIN}/new`);
     await create();
     expect(await screen.findByText(/status Provisioning and there is no/)).toBeInTheDocument();
-    expect(screen.getByText(/"retry provisioning", which is not/)).toBeInTheDocument();
+    expect(screen.getByText(/finish the account with "Retry provisioning"/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /retry|create account/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Show in the staff list' })).toHaveAttribute(
       'href',
@@ -494,7 +496,7 @@ describe('staff creation (UC-WAREHOUSE-010)', () => {
     expect(screen.getByRole('textbox', { name: field })).toHaveAccessibleDescription(
       new RegExp(message),
     );
-    expect(screen.getByText(/trying again cannot finish that account/)).toBeInTheDocument();
+    expect(screen.getByText(/trying again here cannot finish that account/)).toBeInTheDocument();
   });
 
   it('maps errors[] to the fields', async () => {

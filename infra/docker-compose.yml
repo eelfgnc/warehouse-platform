@@ -336,6 +336,7 @@ services:
       KEYCLOAK_TOKEN_URI: http://keycloak:8180/realms/warehouse/protocol/openid-connect/token
       CATALOG_SERVICE_URL: ${CATALOG_SERVICE_URL:-http://host.docker.internal:8082}
       WAREHOUSE_SERVICE_URL: ${WAREHOUSE_SERVICE_URL:-http://host.docker.internal:8084}
+      ATTACHMENT_SERVICE_URL: ${ATTACHMENT_SERVICE_URL:-http://host.docker.internal:8087}
       READ_MODEL_BACKFILL: ${READ_MODEL_BACKFILL:-}
     ports:
       - "${INBOUND_HOST_PORT:-8083}:8083"
@@ -374,6 +375,7 @@ services:
       FULFILLMENT_SERVICE_CLIENT_SECRET: ${FULFILLMENT_SERVICE_CLIENT_SECRET:?}
       KEYCLOAK_TOKEN_URI: http://keycloak:8180/realms/warehouse/protocol/openid-connect/token
       CATALOG_SERVICE_URL: ${CATALOG_SERVICE_URL:-http://host.docker.internal:8082}
+      INVENTORY_SERVICE_URL: ${INVENTORY_SERVICE_URL:-http://host.docker.internal:8085}
       READ_MODEL_BACKFILL: ${READ_MODEL_BACKFILL:-}
     ports:
       - "${FULFILLMENT_HOST_PORT:-8086}:8086"

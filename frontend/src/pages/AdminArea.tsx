@@ -3,6 +3,7 @@ import { ApplicationDetailPage } from '../applications/ApplicationDetailPage';
 import { ApplicationListPage } from '../applications/ApplicationListPage';
 import { StaffCreatePage } from '../staff/StaffCreatePage';
 import { StaffDetailPage } from '../staff/StaffDetailPage';
+import { StaffEditPage, StaffWarehousesPage } from '../staff/StaffEditPages';
 import { StaffListPage } from '../staff/StaffListPage';
 import { ADMIN_STAFF_PATH } from '../staff/paths';
 import { WarehouseDetailPage } from '../warehouses/WarehouseDetailPage';
@@ -38,8 +39,10 @@ export default function AdminArea() {
       <Route path="staff/new" element={<StaffCreatePage />} />
       <Route
         path="staff/:staffMemberId"
-        element={<StaffDetailPage basePath={ADMIN_STAFF_PATH} />}
+        element={<StaffDetailPage basePath={ADMIN_STAFF_PATH} canManage />}
       />
+      <Route path="staff/:staffMemberId/edit" element={<StaffEditPage />} />
+      <Route path="staff/:staffMemberId/warehouses" element={<StaffWarehousesPage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

@@ -1,8 +1,8 @@
 # fulfillment-service
 
 Runs outbound orders: standard fulfillment orders and return-to-seller orders, with picking, packing and shipping (see
-`architecture/services/fulfillment-service.md` and `architecture/database/fulfillment-service.md`). So far it has
-the technical code and the product read model: no business endpoints and no published events yet.
+`architecture/services/fulfillment-service.md` and `architecture/database/fulfillment-service.md`). So far sellers
+can create standard orders and see their orders; reservation results, cancel, retry and the warehouse steps follow.
 
 | Item | Value |
 |---|---|
@@ -40,12 +40,20 @@ Runs unit tests and Testcontainers integration tests (Docker must be running; im
 
 - Kafka topics used by the tests are created up front (`IntegrationTestBase`); a test with its own topic calls
   `createTopics` before publishing.
-- Until the first business endpoint exists, security and error handling are exercised through the test-only
-  `support/TestController`.
+- Security and error handling are also exercised through the test-only `support/TestController`; the availability
+  pre-check of inventory-service is stubbed by `support/InventoryStub`.
 - After an intended API change: `./mvnw test -Dtest=OpenApiDriftTest -Dopenapi.update=true`, commit the diff and
   regenerate the frontend types (`npm run generate:api` in `frontend/`).
 
 Docker image: `docker build -t fulfillment-service .`
+
+## Orders (UC-FULFILLMENT-001, 002)
+
+`/api/v1/fulfillment-orders` is the seller view: create (`Idempotency-Key` required), list and detail. Before an order
+is stored, its lines are checked against the read model and inventory-service is asked with the caller's token
+(`POST /internal/v1/availability-checks`, `INVENTORY_SERVICE_URL`, timeouts 2 s / 5 s); no transaction is open during
+that call. If inventory gives no usable answer, the request is `503` and nothing is stored. Recipient data is personal
+data: it goes into no log, event or audit entry (only the country).
 
 ## Product read model and backfill (UC-FULFILLMENT-013)
 
@@ -66,7 +74,8 @@ code is to read it with `ProductSummaryStore.findOwn`, which returns only the se
 ## Database
 
 `V1__technical_tables.sql` creates the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
-`idempotency_record`), `V2__product_summary.sql` the product read model; no extensions. The app role gets DML on all
+`idempotency_record`), `V2__product_summary.sql` the product read model, `V3__fulfillment_orders.sql` orders,
+recipients, lines, packing photo IDs and the number sequence; no extensions. The app role gets DML on all
 tables, including later ones (the data model has no append-only tables).
 
 ## Compose profile `fulfillment`

@@ -23,6 +23,7 @@ export const AREAS: readonly Area[] = [
     // opens the queue of applications that wait for a decision
     screens: [
       { label: 'Seller applications', path: '/admin/seller-applications?status=PENDING' },
+      { label: 'Sellers', path: '/admin/sellers' },
       { label: 'Warehouses', path: '/admin/warehouses' },
       { label: 'Staff', path: '/admin/staff' },
     ],
@@ -41,6 +42,7 @@ export const AREAS: readonly Area[] = [
     roles: ['WAREHOUSE_WORKER', 'WAREHOUSE_MANAGER', 'ADMIN'],
     screens: [
       { label: 'Products', path: '/warehouse/products' },
+      { label: 'Sellers', path: '/warehouse/sellers' },
       { label: 'Locations', path: '/warehouse/locations' },
     ],
   },

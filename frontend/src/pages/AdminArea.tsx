@@ -8,6 +8,10 @@ import { ADMIN_STAFF_PATH } from '../staff/paths';
 import { WarehouseDetailPage } from '../warehouses/WarehouseDetailPage';
 import { WarehouseCreatePage, WarehouseEditPage } from '../warehouses/WarehouseFormPages';
 import { WarehouseListPage } from '../warehouses/WarehouseListPage';
+import { ADMIN_SELLERS_PATH } from '../sellers/paths';
+import { SellerDetailPage } from '../sellers/SellerDetailPage';
+import { SellerEditPage } from '../sellers/SellerEditPage';
+import { SellerListPage } from '../sellers/SellerListPage';
 import { AreaPage } from './AreaPage';
 import { NotFound } from './NotFound';
 
@@ -17,6 +21,15 @@ export default function AdminArea() {
       <Route index element={<AreaPage title="Admin area" areaId="admin" />} />
       <Route path="seller-applications" element={<ApplicationListPage />} />
       <Route path="seller-applications/:applicationId" element={<ApplicationDetailPage />} />
+      <Route path="sellers" element={<SellerListPage basePath={ADMIN_SELLERS_PATH} />} />
+      <Route
+        path="sellers/:sellerId"
+        element={<SellerDetailPage basePath={ADMIN_SELLERS_PATH} canManage />}
+      />
+      <Route
+        path="sellers/:sellerId/edit"
+        element={<SellerEditPage basePath={ADMIN_SELLERS_PATH} />}
+      />
       <Route path="warehouses" element={<WarehouseListPage />} />
       <Route path="warehouses/new" element={<WarehouseCreatePage />} />
       <Route path="warehouses/:warehouseId" element={<WarehouseDetailPage />} />

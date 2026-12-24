@@ -7,6 +7,9 @@ import { LocationListPage } from '../locations/LocationListPage';
 import { LOCATION_MANAGERS } from '../locations/paths';
 import { ProductDetailPage } from '../products/ProductDetailPage';
 import { ProductListPage } from '../products/ProductListPage';
+import { STAFF_SELLERS_PATH } from '../sellers/paths';
+import { SellerDetailPage } from '../sellers/SellerDetailPage';
+import { SellerListPage } from '../sellers/SellerListPage';
 import { AreaPage } from './AreaPage';
 import { NotFound } from './NotFound';
 
@@ -17,6 +20,11 @@ export default function WarehouseArea() {
   return (
     <Routes>
       <Route index element={<AreaPage title="Warehouse worker area" areaId="warehouse" />} />
+      <Route path="sellers" element={<SellerListPage basePath={STAFF_SELLERS_PATH} />} />
+      <Route
+        path="sellers/:sellerId"
+        element={<SellerDetailPage basePath={STAFF_SELLERS_PATH} />}
+      />
       <Route path="products" element={<ProductListPage basePath={PRODUCTS} staff />} />
       <Route
         path="products/:productId"

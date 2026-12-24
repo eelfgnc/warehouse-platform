@@ -46,6 +46,7 @@ npm run dev                  # http://localhost:5173
 - `src/profile`: the seller's company profile under `/seller/profile` (UC-SELLER-008).
 - `src/products`: product screens (UC-CATALOG-001 to 004) and the reference for a feature folder: `api.ts` (TanStack Query hooks on the generated types), pages, form, and tests against a stubbed `fetch`.
 - `src/inbound`: the seller's inbound shipments: list and detail (UC-INBOUND-006), draft form, submit and cancel (UC-INBOUND-001 to 004). `UnsavedChangesGuard` needs a data router (as in `App.tsx`).
+- `src/sellers`: sellers for staff (UC-SELLER-006, 007, 009): read only under `/warehouse/sellers`, with editing and the provisioning retry for admins under `/admin/sellers`.
 - `src/applications`: admin review of seller applications (UC-SELLER-003 to 005).
 - `src/staff`: staff accounts (UC-WAREHOUSE-010, 011): admins create and read them under `/admin/staff`, managers read the staff of their warehouses under `/warehouse/manager/staff`. The one-time password of a new account never enters the query or mutation cache.
 - `src/locations`: warehouse locations for staff under `/warehouse/locations` (UC-WAREHOUSE-006 to 009); workers read only.

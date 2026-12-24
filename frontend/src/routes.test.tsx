@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { useAuth } from 'react-oidc-context';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from './routes';
@@ -62,7 +62,9 @@ describe('routing and login', () => {
     expect(await screen.findByRole('heading', { name: 'Warehouse worker area' })).toBeVisible();
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
     expect(nav).toHaveTextContent('Warehouse manager');
-    expect(nav).not.toHaveTextContent('Seller');
+    // the seller area; the staff list "Sellers" is part of the warehouse area
+    expect(within(nav).queryByRole('link', { name: 'Seller' })).not.toBeInTheDocument();
+    expect(nav).toHaveTextContent('Sellers');
     expect(nav).not.toHaveTextContent('Admin');
   });
 

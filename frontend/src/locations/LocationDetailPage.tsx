@@ -11,7 +11,8 @@ import { useWarehouse } from '../warehouses/api';
 import { useCanMaintainLocations } from './access';
 import { useLocationAction, useLocationDetail } from './api';
 import { TYPE_LABELS } from './labels';
-import { codeOf, isUnconfirmed, NOT_EMPTY_HINT, STOCK_CHECK_HINT } from './outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
+import { NOT_EMPTY_HINT, STOCK_CHECK_HINT } from './outcome';
 import { LOCATIONS_PATH } from './paths';
 import type { Location, LocationAction } from './types';
 

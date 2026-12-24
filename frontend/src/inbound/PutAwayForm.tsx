@@ -8,7 +8,7 @@ import { useCanMaintainLocations } from '../locations/access';
 import { useReloadLocations, useStorageLocations } from '../locations/api';
 import { LOCATIONS_PATH } from '../locations/paths';
 import { keepEnter, linesToCheck, useIsMounted } from './formHelpers';
-import { codeOf, isUnconfirmed } from './outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
 import { PutAwayLine } from './PutAwayLine';
 import {
   accepted,

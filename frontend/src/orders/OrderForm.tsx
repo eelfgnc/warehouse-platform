@@ -17,7 +17,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AddressFields } from '../address/AddressFields';
 import { ApiError } from '../api/problem';
 import { applyProblemToForm } from '../api/problemForm';
-import { codeOf, isUnconfirmed } from '../inbound/outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
 import { UnsavedChangesGuard } from '../inbound/UnsavedChangesGuard';
 import { useCreateOrder } from './api';
 import { emptyValues, FIELDS, toInput, validation, type OrderValues } from './formValues';

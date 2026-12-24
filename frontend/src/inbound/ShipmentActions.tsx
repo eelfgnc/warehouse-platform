@@ -6,7 +6,8 @@ import { Link } from 'react-router-dom';
 import { applyProblemToForm, mapProblemErrors } from '../api/problemForm';
 import { useCancelShipment, useSubmitShipment } from './api';
 import { FIELDS } from './formValues';
-import { CHANGED_MESSAGE, codeOf, isUnconfirmed, STALE_MESSAGE } from './outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
+import { CHANGED_MESSAGE, STALE_MESSAGE } from './outcome';
 import type { Shipment } from './types';
 import { useActionDialog } from './useActionDialog';
 

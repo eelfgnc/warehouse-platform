@@ -13,7 +13,7 @@ import {
 import { AddressFields } from '../address/AddressFields';
 import { compactPhone, phoneValidation } from '../address/phone';
 import { applyProblemToForm } from '../api/problemForm';
-import { codeOf, isUnconfirmed } from '../inbound/outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
 import type { Seller, SellerInput } from './types';
 
 const FIELDS = ['companyName', 'contactName', 'phone', 'taxNumber', ...ADDRESS_FIELDS];

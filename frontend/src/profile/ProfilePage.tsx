@@ -5,7 +5,7 @@ import { errorMessage } from '../api/problemMessages';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
-import { codeOf } from '../inbound/outcome';
+import { codeOf } from '../api/outcome';
 import { useProfile, useUpdateProfile, type Profile } from './api';
 import { ProfileForm } from './ProfileForm';
 

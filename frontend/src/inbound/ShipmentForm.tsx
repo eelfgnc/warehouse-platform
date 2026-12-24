@@ -25,7 +25,8 @@ import {
   validation,
   type ShipmentValues,
 } from './formValues';
-import { CHANGED_MESSAGE, codeOf, isUnconfirmed } from './outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
+import { CHANGED_MESSAGE } from './outcome';
 import { ProductPicker } from './ProductPicker';
 import type { Shipment, ShipmentInput } from './types';
 import { UnsavedChangesGuard } from './UnsavedChangesGuard';

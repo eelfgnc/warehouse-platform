@@ -1,0 +1,21 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "inventory-service",
+    "version" : "v1"
+  },
+  "servers" : [ {
+    "url" : "http://localhost",
+    "description" : "Generated server url"
+  } ],
+  "paths" : { },
+  "components" : {
+    "securitySchemes" : {
+      "bearer-jwt" : {
+        "type" : "http",
+        "scheme" : "bearer",
+        "bearerFormat" : "JWT"
+      }
+    }
+  }
+}

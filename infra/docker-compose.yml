@@ -378,6 +378,37 @@ services:
       retries: 12
       start_period: 40s
 
+  # inventory-service (issue #74), profiles `inventory` and `apps`. Builds services/inventory-service.
+  inventory:
+    profiles: [inventory, apps]
+    build: ../services/inventory-service
+    image: warehouse-inventory-service:local
+    mem_limit: 384m
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      <<: *backend-service-env
+      INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/inventory_db
+      INVENTORY_DB_APP_USER: inventory_app
+      INVENTORY_DB_APP_PASSWORD: ${INVENTORY_DB_APP_PASSWORD:?}
+      INVENTORY_DB_OWNER_USER: inventory_owner
+      INVENTORY_DB_OWNER_PASSWORD: ${INVENTORY_DB_OWNER_PASSWORD:?}
+    ports:
+      - "${INVENTORY_HOST_PORT:-8085}:8085"
+    healthcheck:
+      # `bash`, not CMD-SHELL: /bin/sh in the Temurin image (dash) has no /dev/tcp; the image has no curl.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8085 && printf 'GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
   # The other services (each with its own profile plus `apps`) and the `observability` profile are added by
   # their own issues (ADR-0014). Services that do not exist yet are intentionally absent.
 

@@ -4,6 +4,9 @@ import { ApiError } from '../api/problem';
 export const CHANGED_MESSAGE =
   'This shipment was changed in the meantime, possibly by an earlier attempt of yours. Reload it and check it.';
 
+export const STALE_MESSAGE =
+  'This shipment was changed in the meantime. Close this dialog and check it before you try again.';
+
 export const codeOf = (error: unknown): string | undefined =>
   error instanceof ApiError ? error.problem?.code : undefined;
 

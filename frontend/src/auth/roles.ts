@@ -41,6 +41,7 @@ export const AREAS: readonly Area[] = [
     path: '/warehouse',
     roles: ['WAREHOUSE_WORKER', 'WAREHOUSE_MANAGER', 'ADMIN'],
     screens: [
+      { label: 'Inbound shipments', path: '/warehouse/inbound-shipments' },
       { label: 'Products', path: '/warehouse/products' },
       { label: 'Sellers', path: '/warehouse/sellers' },
       { label: 'Locations', path: '/warehouse/locations' },

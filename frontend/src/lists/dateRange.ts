@@ -23,6 +23,16 @@ export function isValidDateRange(range: DateRange): boolean {
 }
 
 /**
+ * The day after an ISO date, for an exclusive `...To` filter on dates when the picked end day is
+ * meant to be included. Undefined after the last date of the format.
+ */
+export function nextDate(date: string): string | undefined {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  return isIsoDate(next) ? next : undefined;
+}
+
+/**
  * Which bound of an instant range a picked date stands for (api-conventions section 6):
  * `start` is the first moment of the day (`createdFrom`, inclusive);
  * `end-exclusive` is the first moment of the NEXT day (`createdTo`, exclusive), so the picked end

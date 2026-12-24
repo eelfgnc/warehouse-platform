@@ -24,7 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * UC-INVENTORY-014 BR-1 and BR-9 with real parallel transactions against PostgreSQL. Each thread calls the listener
+ * UC-INVENTORY-014 BR-1 and BR-9 and UC-INVENTORY-015 BR-1 and BR-2 with real parallel transactions against PostgreSQL. Each thread calls the listener
  * method, so it has its own consumer transaction.
  */
 class ReservationConcurrencyIntegrationTest extends ReservationTestBase {
@@ -194,6 +194,100 @@ class ReservationConcurrencyIntegrationTest extends ReservationTestBase {
         assertThat(second.isDone()).isFalse();
         release.countDown();
         awaitAll(List.of(first, second));
+    }
+
+    /** UC-015 BR-2: two cancel events of one order at once. Another reservation would show a second release. */
+    @Test
+    void twoCancelsOfTheSameOrderAtOnceReleaseOnce() throws Exception {
+        for (String mode : List.of("QUANTITY", "SERIALIZED")) {
+            UUID product = product(UUID.randomUUID(), mode);
+            UUID item = stock(product, location(warehouse("WH-A", "DE"), "A-01"), 10);
+            UUID order = UUID.randomUUID();
+            task(order, line(product, 5)).run();
+            task(UUID.randomUUID(), line(product, 4)).run();
+
+            List<Future<?>> racers = new ArrayList<>();
+            try (var holder = lockProductRow(product)) {
+                racers.add(threads.submit(cancel(order)));
+                racers.add(threads.submit(cancel(order)));
+                awaitBlocked(2);
+                holder.commit();
+            }
+            awaitAll(racers);
+
+            assertThat(item(item)).containsEntry("reserved", 4).containsEntry("available", 6);
+            assertThat(total(product)).containsEntry("reserved", 4).containsEntry("available", 6);
+            assertThat(published("inventory.reservation.events", order)).extracting(e -> e.path("type").asString())
+                    .containsExactly("inventory.InventoryReserved.v1", "inventory.InventoryReservationReleased.v1");
+            assertThat(jdbc.sql("SELECT count(*) FROM inventory_unit WHERE product_id = ? AND status = 'RESERVED'")
+                    .param(product).query(Integer.class).single()).isEqualTo(mode.equals("SERIALIZED") ? 4 : 0);
+            assertConsistent(product);
+        }
+    }
+
+    /**
+     * A cancel and another order for the same, fully reserved product queue at the product lock. Whoever is first
+     * wins: the new order gets the released units only if the release came first.
+     */
+    @Test
+    void aCancelRacingWithAReservationOfTheSameProductStaysConsistent() throws Exception {
+        for (boolean cancelFirst : List.of(true, false)) {
+            UUID product = product(UUID.randomUUID(), "SERIALIZED");
+            UUID item = stock(product, location(warehouse("WH-A", "DE"), "A-01"), 5);
+            UUID cancelled = UUID.randomUUID();
+            UUID waiting = UUID.randomUUID();
+            task(cancelled, line(product, 5)).run();
+
+            List<Future<?>> racers = new ArrayList<>();
+            try (var holder = lockProductRow(product)) {
+                racers.add(threads.submit(cancelFirst ? cancel(cancelled) : task(waiting, line(product, 5))));
+                awaitBlocked(1);
+                racers.add(threads.submit(cancelFirst ? task(waiting, line(product, 5)) : cancel(cancelled)));
+                awaitBlocked(2);
+                holder.commit();
+            }
+            awaitAll(racers);
+
+            assertThat(reservations(cancelled).getFirst()).containsEntry("status", "RELEASED");
+            assertThat(attempts(waiting).getFirst()).containsEntry("outcome", cancelFirst ? "SUCCEEDED" : "FAILED");
+            assertThat(item(item)).containsEntry("on_hand", 5).containsEntry("reserved", cancelFirst ? 5 : 0);
+            assertThat(total(product)).containsEntry("reserved", cancelFirst ? 5 : 0);
+            assertConsistent(product);
+        }
+    }
+
+    /** BR-9: releases and reservations of two products, named in opposite order, run together without deadlock. */
+    @Test
+    void releasesAndReservationsDoNotDeadlock() throws Exception {
+        UUID warehouse = warehouse("WH-A", "DE");
+        UUID a = product(UUID.randomUUID(), "SERIALIZED");
+        UUID b = product();
+        stock(a, location(warehouse, "A-01"), 20);
+        stock(a, location(warehouse, "A-02"), 20);
+        stock(b, location(warehouse, "A-03"), 40);
+        List<UUID> old = IntStream.range(0, 20).mapToObj(i -> UUID.randomUUID()).toList();
+        old.forEach(order -> task(order, line(a, 1), line(b, 1)).run());
+
+        List<Runnable> tasks = new ArrayList<>();
+        for (int i = 0; i < old.size(); i++) {
+            tasks.add(cancel(old.get(i)));
+            tasks.add(i % 2 == 0 ? task(UUID.randomUUID(), line(a, 1), line(b, 1))
+                    : task(UUID.randomUUID(), line(b, 1), line(a, 1)));
+        }
+        awaitAll(submitTogether(tasks));
+
+        assertThat(old).extracting(order -> reservations(order).getFirst().get("status")).containsOnly("RELEASED");
+        assertThat(total(a)).containsEntry("on_hand", 40).containsEntry("reserved", 20);
+        assertThat(total(b)).containsEntry("on_hand", 40).containsEntry("reserved", 20);
+        assertThat(jdbc.sql("SELECT count(*) FROM inventory_unit WHERE product_id = ? AND status = 'RESERVED'")
+                .param(a).query(Integer.class).single()).isEqualTo(20);
+        assertConsistent(a);
+        assertConsistent(b);
+    }
+
+    private Runnable cancel(UUID order) {
+        String message = envelope(UUID.randomUUID(), CANCELLED, order, cancelData(order, "READY_FOR_PICKING"));
+        return () -> listener.onOrderEvent(message);
     }
 
     private Runnable task(UUID order, Line... lines) {

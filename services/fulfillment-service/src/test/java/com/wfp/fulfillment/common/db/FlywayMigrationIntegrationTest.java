@@ -16,14 +16,14 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
     JdbcClient jdbc;
 
     @Test
-    void createsOnlyTheTechnicalTablesOfAdr0018() {
+    void createsTheTablesOfTheMigrations() {
         List<String> tables = jdbc.sql("""
                 SELECT table_name FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name
                 """).query(String.class).list();
 
         assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "outbox_event",
-                "processed_event");
+                "processed_event", "product_summary");
     }
 
     @Test
@@ -36,6 +36,19 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
         assertThat(indexes).containsExactlyInAnyOrder("pk_outbox_event", "uq_outbox_event_event_id",
                 "ix_outbox_event_pending", "ix_outbox_event_sent_at", "pk_processed_event",
                 "ix_processed_event_processed_at", "pk_idempotency_record", "ix_idempotency_record_expires_at");
+    }
+
+    @Test
+    void productSummaryHasTheColumnsOfTheDataModel() {
+        assertThat(jdbc.sql("""
+                SELECT column_name FROM information_schema.columns
+                WHERE table_name = 'product_summary' ORDER BY ordinal_position
+                """).query(String.class).list()).containsExactly("product_id", "seller_id", "sku", "name",
+                "tracking_mode", "active", "tracking_mode_locked", "source_version", "source_occurred_at",
+                "updated_at");
+        assertThat(jdbc.sql("SELECT indexname FROM pg_indexes WHERE tablename = 'product_summary'")
+                .query(String.class).list())
+                .containsExactlyInAnyOrder("pk_product_summary", "ix_product_summary_seller");
     }
 
     @Test

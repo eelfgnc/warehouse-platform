@@ -1,8 +1,8 @@
 # fulfillment-service
 
 Runs outbound orders: standard fulfillment orders and return-to-seller orders, with picking, packing and shipping (see
-`architecture/services/fulfillment-service.md` and `architecture/database/fulfillment-service.md`). Currently the
-**technical skeleton** only: no business endpoints, tables, events or consumers yet.
+`architecture/services/fulfillment-service.md` and `architecture/database/fulfillment-service.md`). So far it has
+the technical code and the product read model: no business endpoints and no published events yet.
 
 | Item | Value |
 |---|---|
@@ -47,11 +47,27 @@ Runs unit tests and Testcontainers integration tests (Docker must be running; im
 
 Docker image: `docker build -t fulfillment-service .`
 
+## Product read model and backfill (UC-FULFILLMENT-013)
+
+`com.wfp.fulfillment.readmodel` keeps `product_summary` up to date from the `catalog.product.events` of
+catalog-service. A row changes only if the snapshot has a higher `version`; rows are never deleted. Errors follow
+TL-9: an unusable payload goes straight to `catalog.product.events.dlt`, other errors are tried 3 times first. Order
+code is to read it with `ProductSummaryStore.findOwn`, which returns only the seller's own products.
+
+- **On start**, an empty table is filled in the background from catalog's `GET /internal/v1/products`, with the
+  service's own client-credentials token (`FULFILLMENT_SERVICE_CLIENT_SECRET`, client `fulfillment-service`, sent in
+  the Basic header). Events are consumed at the same time; the newer version wins. If catalog-service does not answer,
+  a `WARN` is logged and the service tries again every 30 seconds.
+- **By hand**: set `READ_MODEL_BACKFILL=force` and restart. Everything is read again and newer rows stay. Do this
+  after the service was stopped for longer than the Kafka retention (7 days), or stopped before the log line
+  `Backfill of product_summary finished`, because a partly filled table does not count as empty. Remove the setting
+  afterwards.
+
 ## Database
 
 `V1__technical_tables.sql` creates the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
-`idempotency_record`); no extensions. The app role gets DML on all tables, including later ones (the data model has no
-append-only tables).
+`idempotency_record`), `V2__product_summary.sql` the product read model; no extensions. The app role gets DML on all
+tables, including later ones (the data model has no append-only tables).
 
 ## Compose profile `fulfillment`
 
@@ -66,5 +82,6 @@ docker compose -f infra/docker-compose.yml --profile "*" down -v   # without --p
 It builds this folder, starts PostgreSQL, Kafka and Keycloak first (healthy), and publishes port 8086
 (`FULFILLMENT_HOST_PORT`). `mem_limit` is 384 MB. Kafka is reached on the internal listener (`kafka:9092`). The token
 issuer stays `http://localhost:8180/realms/warehouse` and is validated; only the signing keys are fetched from
-`keycloak:8180` inside the compose network. In the `apps` profile the gateway reaches the service through
+`keycloak:8180` inside the compose network. The backfill reaches catalog-service through `CATALOG_SERVICE_URL`
+(default: the published host port). In the `apps` profile the gateway reaches the service through
 `FULFILLMENT_SERVICE_URL` (default: the published host port).

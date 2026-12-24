@@ -361,6 +361,8 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       <<: *backend-service-env
       FULFILLMENT_DB_URL: jdbc:postgresql://postgres:5432/fulfillment_db
@@ -368,6 +370,11 @@ services:
       FULFILLMENT_DB_APP_PASSWORD: ${FULFILLMENT_DB_APP_PASSWORD:?}
       FULFILLMENT_DB_OWNER_USER: fulfillment_owner
       FULFILLMENT_DB_OWNER_PASSWORD: ${FULFILLMENT_DB_OWNER_PASSWORD:?}
+      # backfill of the product read model: client-credentials token, then catalog's internal endpoint
+      FULFILLMENT_SERVICE_CLIENT_SECRET: ${FULFILLMENT_SERVICE_CLIENT_SECRET:?}
+      KEYCLOAK_TOKEN_URI: http://keycloak:8180/realms/warehouse/protocol/openid-connect/token
+      CATALOG_SERVICE_URL: ${CATALOG_SERVICE_URL:-http://host.docker.internal:8082}
+      READ_MODEL_BACKFILL: ${READ_MODEL_BACKFILL:-}
     ports:
       - "${FULFILLMENT_HOST_PORT:-8086}:8086"
     healthcheck:

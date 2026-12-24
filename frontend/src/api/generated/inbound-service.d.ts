@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/inbound-shipments/{shipmentId}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record what arrived of a submitted shipment (worker, manager)
+         * @description Every line needs a received quantity; a difference to the expected one is recorded as a discrepancy.
+         */
+        post: operations["receiveInboundShipment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ops/inbound-shipments/{shipmentId}/cancel": {
         parameters: {
             query?: never;
@@ -250,13 +270,29 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        StaffCancelShipmentRequest: {
+        ReceiveShipmentRequest: {
             /** Format: int64 */
             version: number;
-            /** @enum {string} */
-            reasonCode: "NOT_ARRIVED" | "SELLER_REQUEST" | "DAMAGED_IN_TRANSIT" | "OTHER";
-            /** @description Staff only: never shown to the seller */
-            note?: string;
+            /** @description Exactly one entry per line of the shipment */
+            lines: components["schemas"]["ReceivedLine"][];
+            /**
+             * Format: int32
+             * @description Informational: not compared with the flags or the announced packages
+             */
+            packagesReceivedCount: number;
+            /** @description Optional, at most one entry per package */
+            packageFlags?: components["schemas"]["ReceivedPackageFlags"][];
+        };
+        ReceivedLine: {
+            /** Format: uuid */
+            lineId: string;
+            /** Format: int32 */
+            receivedQuantity: number;
+        };
+        ReceivedPackageFlags: {
+            /** Format: uuid */
+            packageId: string;
+            flags: ("NOT_ARRIVED" | "DAMAGED_PACKAGING")[];
         };
         StaffShipmentLine: {
             /** Format: uuid */
@@ -343,6 +379,14 @@ export interface components {
             cancelNote?: string;
             /** Format: int64 */
             version: number;
+        };
+        StaffCancelShipmentRequest: {
+            /** Format: int64 */
+            version: number;
+            /** @enum {string} */
+            reasonCode: "NOT_ARRIVED" | "SELLER_REQUEST" | "DAMAGED_IN_TRANSIT" | "OTHER";
+            /** @description Staff only: never shown to the seller */
+            note?: string;
         };
         CreateShipmentRequest: {
             lines?: components["schemas"]["ShipmentLineRequest"][];
@@ -559,6 +603,89 @@ export interface operations {
                 };
             };
             /** @description VALIDATION_FAILED, PRODUCT_NOT_FOUND, PRODUCT_INACTIVE, DUPLICATE_PRODUCT_LINE, TOO_MANY_UNITS */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    receiveInboundShipment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID of this request; a repeated request returns the first answer */
+                "Idempotency-Key": string;
+            };
+            path: {
+                shipmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiveShipmentRequest"];
+            };
+        };
+        responses: {
+            /** @description The shipment, status RECEIVED */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffShipmentResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types, invalid ID, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a worker or manager (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown, a draft, or in a warehouse outside the caller's scope (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not submitted (INVALID_STATE_TRANSITION), CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED, TOO_MANY_UNITS, IDEMPOTENCY_KEY_REUSED */
             422: {
                 headers: {
                     [name: string]: unknown;

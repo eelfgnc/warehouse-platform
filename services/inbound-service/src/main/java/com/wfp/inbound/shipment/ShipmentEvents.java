@@ -19,6 +19,7 @@ class ShipmentEvents {
     static final String TOPIC = "inbound.inbound-shipment.events";
     static final String SUBMITTED = "inbound.InboundShipmentSubmitted.v1";
     static final String CANCELLED = "inbound.InboundShipmentCancelled.v1";
+    static final String RECEIVED = "inbound.InboundShipmentReceived.v1";
 
     private final OutboxPublisher outbox;
     private final AuditEventPublisher audit;
@@ -38,6 +39,28 @@ class ShipmentEvents {
         details.put("packageCount", s.getPackages().size());
         details.put("expectedArrivalDate", s.getExpectedArrivalDate().toString());
         record("INBOUND_SHIPMENT_SUBMITTED", s, details);
+    }
+
+    void received(InboundShipment s) {
+        Map<String, Object> data = commonFields(s);
+        data.put("lines", s.getLines().stream().map(ShipmentEvents::receivedLine).toList());
+        data.put("hasDiscrepancy", s.getHasDiscrepancy());
+        data.put("packagesReceivedCount", s.getPackagesReceivedCount());
+        var flagged = s.getPackages().stream().filter(p -> !p.getReceiptFlags().isEmpty())
+                .map(p -> Map.of("packageId", p.getId().toString(), "flags", p.getReceiptFlags())).toList();
+        if (!flagged.isEmpty()) {
+            data.put("packageFlags", flagged);
+        }
+        data.put("receivedByUserId", s.getReceivedByUserId().toString());
+        data.put("receivedAt", Timestamps.format(s.getReceivedAt()));
+        publish(RECEIVED, s, data);
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("shipmentNumber", s.getShipmentNumber());
+        details.put("hasDiscrepancy", s.getHasDiscrepancy());
+        details.put("packagesReceivedCount", s.getPackagesReceivedCount());
+        details.put("lines", s.getLines().stream().map(ShipmentEvents::quantities).toList());
+        record("INBOUND_RECEIPT_RECORDED", s, details);
     }
 
     /** Cancelled by the seller: with the seller's own text and without a reason code (TL-33). */
@@ -89,6 +112,24 @@ class ShipmentEvents {
         line.put("sku", l.getSku());
         line.put("trackingMode", l.getTrackingMode().name());
         line.put("expectedQuantity", l.getExpectedQuantity());
+        return line;
+    }
+
+    private static Map<String, Object> receivedLine(InboundShipmentLine l) {
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("lineId", l.getId().toString());
+        line.put("productId", l.getProductId().toString());
+        line.put("sku", l.getSku());
+        line.put("expectedQuantity", l.getExpectedQuantity());
+        line.put("receivedQuantity", l.getReceivedQuantity());
+        return line;
+    }
+
+    private static Map<String, Object> quantities(InboundShipmentLine l) {
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("sku", l.getSku());
+        line.put("expectedQuantity", l.getExpectedQuantity());
+        line.put("receivedQuantity", l.getReceivedQuantity());
         return line;
     }
 

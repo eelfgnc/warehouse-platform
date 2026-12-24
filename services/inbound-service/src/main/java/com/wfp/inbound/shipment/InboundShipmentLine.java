@@ -91,6 +91,11 @@ public class InboundShipmentLine {
         updatedAt = now;
     }
 
+    void receive(int quantity, Instant now) {
+        receivedQuantity = quantity;
+        updatedAt = now;
+    }
+
     /** The column is a smallint; callers work with {@code int}. */
     public int getLineNo() {
         return lineNo;

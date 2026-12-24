@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -171,6 +172,27 @@ public class InboundShipment {
         shipTo = ShipTo.of(warehouse.address());
         submittedAt = now;
         submittedByUserId = userId;
+        updatedAt = now;
+        updatedByUserId = userId;
+    }
+
+    /**
+     * UC-INBOUND-008: the real count of every line. Only a quantity that differs from the expected one is a
+     * discrepancy; the number of packages and their flags are informational (BR-3).
+     *
+     * @param quantities by line ID, one for every line
+     * @param flags      by package ID, only for flagged packages
+     */
+    void receive(Map<UUID, Integer> quantities, Map<UUID, List<PackageFlag>> flags, int packageCount, UUID userId,
+                 Instant now) {
+        lines.forEach(l -> l.receive(quantities.get(l.getId()), now));
+        packages.stream().filter(p -> flags.containsKey(p.getId()))
+                .forEach(p -> p.flag(flags.get(p.getId()), now));
+        status = ShipmentStatus.RECEIVED;
+        packagesReceivedCount = packageCount;
+        hasDiscrepancy = lines.stream().anyMatch(l -> l.getReceivedQuantity() != l.getExpectedQuantity());
+        receivedAt = now;
+        receivedByUserId = userId;
         updatedAt = now;
         updatedByUserId = userId;
     }

@@ -1,6 +1,6 @@
 # inbound-service
 
-Runs the inbound shipment from the seller's announcement through Receiving, Inspection and Put Away (see `architecture/services/inbound-service.md`). So far it has the technical code, the read models of products, warehouses and locations, the seller's shipments (`com.wfp.inbound.shipment`: create, edit, submit, cancel, list, view) and the staff view (`/api/v1/ops/inbound-shipments`: list, view, cancel; limited to the caller's warehouses, never drafts).
+Runs the inbound shipment from the seller's announcement through Receiving, Inspection and Put Away (see `architecture/services/inbound-service.md`). So far it has the technical code, the read models of products, warehouses and locations, the seller's shipments (`com.wfp.inbound.shipment`: create, edit, submit, cancel, list, view) and the staff view (`/api/v1/ops/inbound-shipments`: list, view, cancel, receive; limited to the caller's warehouses, never drafts).
 
 | Item | Value |
 |---|---|

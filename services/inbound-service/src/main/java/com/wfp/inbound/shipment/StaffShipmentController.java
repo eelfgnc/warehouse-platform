@@ -1,8 +1,13 @@
 package com.wfp.inbound.shipment;
 
+import com.wfp.inbound.common.error.ApiException;
 import com.wfp.inbound.common.error.dto.ProblemResponse;
+import com.wfp.inbound.common.idempotency.IdempotencyService;
+import com.wfp.inbound.common.idempotency.RequestHasher;
+import com.wfp.inbound.common.security.CurrentUser;
 import com.wfp.inbound.common.security.CurrentUserProvider;
 import com.wfp.inbound.common.validation.NoNul;
+import com.wfp.inbound.shipment.dto.ReceiveShipmentRequest;
 import com.wfp.inbound.shipment.dto.StaffCancelShipmentRequest;
 import com.wfp.inbound.shipment.dto.StaffShipmentResponse;
 import com.wfp.inbound.shipment.dto.StaffShipmentSummaryResponse;
@@ -27,14 +32,17 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The staff view of inbound shipments, always limited to the caller's warehouses (ADR-0017). */
 @RestController
@@ -46,9 +54,13 @@ class StaffShipmentController {
     private static final String PROBLEM = "application/problem+json";
     private static final String STAFF = "hasAnyRole('WAREHOUSE_WORKER','WAREHOUSE_MANAGER','ADMIN')";
     private static final String CANCELLER = "hasAnyRole('WAREHOUSE_MANAGER','ADMIN')";
+    private static final String RECEIVER = "hasAnyRole('WAREHOUSE_WORKER','WAREHOUSE_MANAGER')";
 
     private final StaffShipmentService service;
     private final CurrentUserProvider currentUser;
+    private final IdempotencyService idempotency;
+    private final RequestHasher hasher;
+    private final JsonMapper json;
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize(STAFF)
@@ -109,5 +121,33 @@ class StaffShipmentController {
     @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
     StaffShipmentResponse cancel(@PathVariable UUID shipmentId, @Valid @RequestBody StaffCancelShipmentRequest request) {
         return service.cancel(currentUser.require(), shipmentId, request);
+    }
+
+    @PostMapping(value = "/{shipmentId}/receive", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(RECEIVER)
+    @Operation(operationId = "receiveInboundShipment",
+            summary = "Record what arrived of a submitted shipment (worker, manager)",
+            description = "Every line needs a received quantity; a difference to the expected one is recorded as a discrepancy.")
+    @Parameter(name = IdempotencyService.HEADER, in = ParameterIn.HEADER, required = true,
+            description = "UUID of this request; a repeated request returns the first answer",
+            schema = @Schema(type = "string", maxLength = 64))
+    @ApiResponse(responseCode = "200", description = "The shipment, status RECEIVED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = StaffShipmentResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types, invalid ID, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not a worker or manager (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown, a draft, or in a warehouse outside the caller's scope (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Not submitted (INVALID_STATE_TRANSITION), CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, TOO_MANY_UNITS, IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> receive(@PathVariable UUID shipmentId,
+            @Parameter(hidden = true) @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody ReceiveShipmentRequest request, HttpServletRequest http) {
+        CurrentUser user = currentUser.require();
+        if (idempotencyKey == null) {
+            throw ApiException.invalidParameter(IdempotencyService.HEADER, "REQUIRED", "is required");
+        }
+        String hash = hasher.hash("receiveInboundShipment", http.getRequestURI(), json.writeValueAsString(request));
+        return idempotency.execute(user.userId(), idempotencyKey, "receiveInboundShipment", hash,
+                () -> ResponseEntity.ok(service.receive(user, shipmentId, request)));
     }
 }

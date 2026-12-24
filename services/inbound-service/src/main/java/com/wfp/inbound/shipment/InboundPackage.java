@@ -62,6 +62,11 @@ public class InboundPackage {
         this.updatedAt = now;
     }
 
+    void flag(List<PackageFlag> flags, Instant now) {
+        receiptFlags = flags.stream().map(PackageFlag::name).toArray(String[]::new);
+        updatedAt = now;
+    }
+
     public List<String> getReceiptFlags() {
         return List.of(receiptFlags);
     }

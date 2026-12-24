@@ -231,6 +231,74 @@ describe('inbound shipment detail (UC-INBOUND-006)', () => {
     expect(rowOf('MUG-1').getAttribute('style')).toContain('orange');
   });
 
+  it('shows the rejection reasons with notes and the units of each line', async () => {
+    const [mug, camera] = SHIPMENT.lines as [Shipment['lines'][number], Shipment['lines'][number]];
+    respond = () => ({
+      body: {
+        ...SHIPMENT,
+        lines: [
+          {
+            ...mug,
+            rejections: [
+              { reasonCode: 'DAMAGED', quantity: 1 },
+              { reasonCode: 'OTHER', quantity: 1, note: 'Glaze is cracked' },
+            ],
+          },
+          {
+            ...camera,
+            units: [
+              { barcode: 'IU0000000001', manufacturerSerial: 'SN-1', outcome: 'ACCEPTED' },
+              { barcode: 'IU0000000002', outcome: 'REJECTED', reasonCode: 'DEFECTIVE' },
+            ],
+          },
+        ],
+      } satisfies Shipment,
+    });
+    open(detail);
+    const rows = async (name: string) =>
+      within(await screen.findByRole('table', { name }))
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) =>
+          within(row)
+            .getAllByRole('cell')
+            .map((c) => c.textContent),
+        );
+    expect(await rows('Rejection reasons, Line 1: MUG-1 - Coffee Mug')).toEqual([
+      ['Damaged', '1', '-'],
+      ['Other', '1', 'Glaze is cracked'],
+    ]);
+    expect(await rows('Units, Line 2: CAM-1 - Camera')).toEqual([
+      ['IU0000000001', 'SN-1', 'Accepted', '-'],
+      ['IU0000000002', '-', 'Rejected', 'Defective'],
+    ]);
+    expect(screen.queryByRole('table', { name: /^Units, Line 1/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: /^Rejection reasons, Line 2/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /page/i })).not.toBeInTheDocument();
+  });
+
+  it('shows many units in pages', async () => {
+    const camera = SHIPMENT.lines[1] as Shipment['lines'][number];
+    const units = Array.from({ length: 21 }, (_, i) => ({
+      barcode: `IU${String(i + 1).padStart(10, '0')}`,
+      outcome: 'ACCEPTED' as const,
+    }));
+    respond = () => ({ body: { ...SHIPMENT, lines: [{ ...camera, units }] } });
+    open(detail);
+    expect(await screen.findByText('21 units')).toBeInTheDocument();
+    expect(screen.getByText('IU0000000020')).toBeInTheDocument();
+    expect(screen.queryByText('IU0000000021')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Page 2, Line 2: CAM-1 - Camera' }));
+    expect(screen.getByText('IU0000000021')).toBeInTheDocument();
+    expect(screen.queryByText('IU0000000001')).not.toBeInTheDocument();
+  });
+
+  it('shows no inspection result before the inspection', async () => {
+    open(detail);
+    await screen.findByText('1Z999');
+    expect(screen.queryByRole('heading', { name: 'Inspection result' })).not.toBeInTheDocument();
+  });
+
   it('shows the packages with their receipt flags', async () => {
     open(detail);
     await screen.findByText('1Z999');

@@ -10,6 +10,8 @@ import jakarta.persistence.criteria.Root;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -18,13 +20,10 @@ import org.springframework.stereotype.Repository;
 
 /** Filtered, sorted application pages (list queries of architecture/database/seller-service.md). */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ApplicationQueryRepository {
 
     private final EntityManager em;
-
-    ApplicationQueryRepository(EntityManager em) {
-        this.em = em;
-    }
 
     Page<SellerApplication> search(ApplicationFilter filter, ApplicationSort sort, int page, int size) {
         CriteriaBuilder cb = em.getCriteriaBuilder();

@@ -13,6 +13,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/sellers")
 @Tag(name = "sellers")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ProvisioningController {
 
     private static final String PROBLEM = "application/problem+json";
@@ -34,14 +37,6 @@ class ProvisioningController {
     private final CurrentUserProvider currentUser;
     private final IdempotencyService idempotency;
     private final RequestHasher hasher;
-
-    ProvisioningController(ProvisioningService service, CurrentUserProvider currentUser,
-                           IdempotencyService idempotency, RequestHasher hasher) {
-        this.service = service;
-        this.currentUser = currentUser;
-        this.idempotency = idempotency;
-        this.hasher = hasher;
-    }
 
     @PostMapping(value = "/{sellerId}/retry-provisioning", produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('ADMIN')")

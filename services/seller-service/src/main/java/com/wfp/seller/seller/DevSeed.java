@@ -2,8 +2,9 @@ package com.wfp.seller.seller;
 
 import com.wfp.seller.common.util.Ids;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
@@ -17,19 +18,15 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @Profile("dev")
+@Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class DevSeed implements ApplicationRunner {
 
     static final UUID SELLER = UUID.fromString("00000000-0000-7000-8000-000000000001");
     static final UUID SELLER_USER = UUID.fromString("00000000-0000-7000-8000-000000000201");
     static final UUID ADMIN_USER = UUID.fromString("00000000-0000-7000-8000-000000000202");
 
-    private static final Logger log = LoggerFactory.getLogger(DevSeed.class);
-
     private final JdbcClient jdbc;
-
-    DevSeed(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     @Override
     @Transactional

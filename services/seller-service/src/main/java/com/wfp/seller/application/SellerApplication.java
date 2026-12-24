@@ -10,10 +10,15 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /** One application of one Keycloak user (architecture/database/seller-service.md, 3.1). The submitted data never changes. */
 @Entity
 @Table(name = "seller_application")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SellerApplication {
 
     @Id
@@ -62,9 +67,6 @@ public class SellerApplication {
     @Version
     private Long version;
 
-    protected SellerApplication() {
-    }
-
     /** A new, pending application (UC-SELLER-001). */
     SellerApplication(UUID id, UUID applicantUserId, String applicantEmail, String companyName, String contactName,
                       String phone, Address address, String taxNumber, Instant now) {
@@ -99,18 +101,5 @@ public class SellerApplication {
         this.updatedAt = now;
     }
 
-    public UUID getId() { return id; }
-    public UUID getApplicantUserId() { return applicantUserId; }
-    public String getApplicantEmail() { return applicantEmail; }
-    public String getCompanyName() { return companyName; }
-    public String getContactName() { return contactName; }
-    public String getPhone() { return phone; }
-    public Address getAddress() { return address; }
-    public String getTaxNumber() { return taxNumber; }
-    public ApplicationStatus getStatus() { return status; }
-    public String getRejectionReason() { return rejectionReason; }
-    public UUID getDecidedByUserId() { return decidedByUserId; }
-    public Instant getDecidedAt() { return decidedAt; }
-    public Instant getSubmittedAt() { return submittedAt; }
     public long getVersion() { return version == null ? 0L : version; }
 }

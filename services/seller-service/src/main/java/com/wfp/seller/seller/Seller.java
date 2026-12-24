@@ -14,10 +14,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /** An approved seller company (architecture/database/seller-service.md, 3.2). The ID is the {@code sellerId}. */
 @Entity
 @Table(name = "seller")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Seller {
 
     @Id
@@ -65,9 +70,6 @@ public class Seller {
 
     @Version
     private Long version;
-
-    protected Seller() {
-    }
 
     /** A newly approved seller, not yet provisioned in Keycloak (UC-SELLER-004). */
     public Seller(UUID id, UUID applicationId, UUID keycloakUserId, String companyName, String contactName,
@@ -140,17 +142,5 @@ public class Seller {
         updatedBy = userId;
     }
 
-    public UUID getId() { return id; }
-    public UUID getApplicationId() { return applicationId; }
-    public UUID getKeycloakUserId() { return keycloakUserId; }
-    public String getCompanyName() { return companyName; }
-    public String getContactName() { return contactName; }
-    public String getPhone() { return phone; }
-    public Address getAddress() { return address; }
-    public String getTaxNumber() { return taxNumber; }
-    public ProvisioningStatus getProvisioningStatus() { return provisioningStatus; }
-    public Instant getProvisioningSyncedAt() { return provisioningSyncedAt; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getUpdatedAt() { return updatedAt; }
     public long getVersion() { return version == null ? 0L : version; }
 }

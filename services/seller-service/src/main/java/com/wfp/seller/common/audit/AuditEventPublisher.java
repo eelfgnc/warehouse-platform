@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * outbox, in the caller's transaction (ADR-0015, ADR-0018 decision 2).
  */
 @Component
+@RequiredArgsConstructor
 public class AuditEventPublisher {
 
     public static final String TOPIC = "audit.events";
@@ -30,14 +32,6 @@ public class AuditEventPublisher {
     private final CurrentUserProvider currentUser;
     private final CorrelationContext correlation;
     private final Clock clock;
-
-    public AuditEventPublisher(OutboxPublisher outbox, CurrentUserProvider currentUser,
-                               CorrelationContext correlation, Clock clock) {
-        this.outbox = outbox;
-        this.currentUser = currentUser;
-        this.correlation = correlation;
-        this.clock = clock;
-    }
 
     /** Action performed by the authenticated caller. {@code details}: small, no secrets, no needless personal data. */
     @Transactional(propagation = Propagation.MANDATORY)

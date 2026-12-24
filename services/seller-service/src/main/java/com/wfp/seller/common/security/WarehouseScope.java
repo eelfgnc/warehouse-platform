@@ -4,12 +4,15 @@ import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The warehouses a caller may see (ADR-0017, api-conventions section 10). Deny by default: only an explicit
  * {@link #UNRESTRICTED} (ADMIN) allows everything; an empty set allows nothing. Services with warehouse-scoped
  * data must filter every read and write through this type, never with a plain "is the claim empty" check.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class WarehouseScope {
 
     /** ADMIN: no warehouse restriction. */
@@ -19,11 +22,6 @@ public final class WarehouseScope {
 
     private final boolean unrestricted;
     private final Set<UUID> warehouseIds;
-
-    private WarehouseScope(boolean unrestricted, Set<UUID> warehouseIds) {
-        this.unrestricted = unrestricted;
-        this.warehouseIds = warehouseIds;
-    }
 
     /** Scope of exactly these warehouses; an empty collection means no access. */
     public static WarehouseScope of(Collection<UUID> warehouseIds) {

@@ -20,6 +20,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -29,20 +31,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Seller profiles: list and view (UC-SELLER-007), own profile (UC-SELLER-008), admin update (UC-SELLER-009). */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class SellerProfileService {
 
     private final SellerRepository sellers;
     private final KeycloakSyncJobRepository syncJobs;
     private final AuditEventPublisher audit;
     private final Clock clock;
-
-    SellerProfileService(SellerRepository sellers, KeycloakSyncJobRepository syncJobs, AuditEventPublisher audit,
-                         Clock clock) {
-        this.sellers = sellers;
-        this.syncJobs = syncJobs;
-        this.audit = audit;
-        this.clock = clock;
-    }
 
     /** @param statuses null or empty means every status; {@code q} may be null */
     @Transactional(readOnly = true)

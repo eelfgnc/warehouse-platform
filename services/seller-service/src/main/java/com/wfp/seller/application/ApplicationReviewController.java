@@ -28,6 +28,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RestController
 @RequestMapping("/api/v1/seller-applications")
 @Tag(name = "seller-applications")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ApplicationReviewController {
 
     /** Largest page index that cannot overflow {@code page * size} for size <= 100. */
@@ -58,15 +61,6 @@ class ApplicationReviewController {
     private final IdempotencyService idempotency;
     private final RequestHasher hasher;
     private final JsonMapper json;
-
-    ApplicationReviewController(ApplicationReviewService service, CurrentUserProvider currentUser,
-                                IdempotencyService idempotency, RequestHasher hasher, JsonMapper json) {
-        this.service = service;
-        this.currentUser = currentUser;
-        this.idempotency = idempotency;
-        this.hasher = hasher;
-        this.json = json;
-    }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize(ADMIN)

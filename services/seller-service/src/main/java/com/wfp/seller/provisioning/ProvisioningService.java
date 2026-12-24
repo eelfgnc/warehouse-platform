@@ -12,24 +12,20 @@ import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The Admin's part of UC-SELLER-006. */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ProvisioningService {
 
     private final KeycloakSyncJobRepository jobs;
     private final SellerRepository sellers;
     private final AuditEventPublisher audit;
     private final Clock clock;
-
-    ProvisioningService(KeycloakSyncJobRepository jobs, SellerRepository sellers, AuditEventPublisher audit, Clock clock) {
-        this.jobs = jobs;
-        this.sellers = sellers;
-        this.audit = audit;
-        this.clock = clock;
-    }
 
     /**
      * Makes the open job due now, or creates a new one (repair of a {@code SYNCED} seller included, TL-16). Keycloak is

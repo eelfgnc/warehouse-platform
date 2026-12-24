@@ -4,15 +4,15 @@ import com.wfp.seller.common.error.ApiException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.springframework.data.domain.Sort;
 
 /** The sort whitelist of UC-SELLER-007: {@code companyName} (any case) and {@code createdAt}. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class SellerSort {
 
     private static final Sort.Order BY_NAME = Sort.Order.asc("companyName").ignoreCase();
-
-    private SellerSort() {
-    }
 
     /** Parses repeated {@code sort=<field>[,<asc|desc>]} values; anything else is {@code 400 VALIDATION_FAILED}. */
     static Sort parse(String[] values) {

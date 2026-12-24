@@ -9,6 +9,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,15 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/internal/v1/sellers")
 @Tag(name = "internal")
 @PreAuthorize("hasRole('SERVICE')")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class InternalSellerController {
 
     private static final String PROBLEM = "application/problem+json";
 
     private final SellerProfileService service;
-
-    InternalSellerController(SellerProfileService service) {
-        this.service = service;
-    }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "listSellerSnapshots", summary = "All sellers, ordered by ID (services only)")

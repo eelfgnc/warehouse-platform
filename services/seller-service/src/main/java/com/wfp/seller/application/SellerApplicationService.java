@@ -16,12 +16,15 @@ import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class SellerApplicationService {
 
     static final String TOPIC = "seller.seller-application.events";
@@ -33,15 +36,6 @@ public class SellerApplicationService {
     private final OutboxPublisher outbox;
     private final AuditEventPublisher audit;
     private final Clock clock;
-
-    SellerApplicationService(SellerApplicationRepository applications, SellerRepository sellers,
-                             OutboxPublisher outbox, AuditEventPublisher audit, Clock clock) {
-        this.applications = applications;
-        this.sellers = sellers;
-        this.outbox = outbox;
-        this.audit = audit;
-        this.clock = clock;
-    }
 
     /**
      * UC-SELLER-001. The application, its event and the audit entry are written in one transaction. "At most one

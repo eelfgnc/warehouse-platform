@@ -16,6 +16,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -33,6 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RestController
 @RequestMapping("/api/v1/seller-applications")
 @Tag(name = "seller-applications")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class SellerApplicationController {
 
     private static final String PROBLEM = "application/problem+json";
@@ -45,16 +48,6 @@ class SellerApplicationController {
     private final IdempotencyService idempotency;
     private final RequestHasher hasher;
     private final JsonMapper json;
-
-    SellerApplicationController(SellerApplicationService service, CurrentUserProvider currentUser,
-                                IdempotencyService idempotency, RequestHasher hasher,
-                                JsonMapper json) {
-        this.service = service;
-        this.currentUser = currentUser;
-        this.idempotency = idempotency;
-        this.hasher = hasher;
-        this.json = json;
-    }
 
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize(APPLICANT)

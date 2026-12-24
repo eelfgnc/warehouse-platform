@@ -10,6 +10,9 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * One desired-state sync of a seller to Keycloak (ADR-0017 B2b, architecture/database/seller-service.md, 3.3).
@@ -17,6 +20,8 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "keycloak_sync_job")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class KeycloakSyncJob {
 
     public enum Trigger { APPROVAL, ADMIN_RETRY }
@@ -69,9 +74,6 @@ public class KeycloakSyncJob {
     @Version
     private Long version;
 
-    protected KeycloakSyncJob() {
-    }
-
     /** The job of a new approval, due immediately (UC-SELLER-004). */
     public static KeycloakSyncJob forApproval(UUID sellerId, UUID keycloakUserId, UUID approvedBy, Instant now) {
         return create(Trigger.APPROVAL, sellerId, keycloakUserId, approvedBy, now);
@@ -122,11 +124,4 @@ public class KeycloakSyncJob {
         nextAttemptAt = now;
         updatedAt = now;
     }
-
-    public UUID getId() { return id; }
-    public UUID getSellerId() { return sellerId; }
-    public UUID getKeycloakUserId() { return keycloakUserId; }
-    public int getAttemptCount() { return attemptCount; }
-    public Instant getLastAttemptAt() { return lastAttemptAt; }
-    public String getLastError() { return lastError; }
 }

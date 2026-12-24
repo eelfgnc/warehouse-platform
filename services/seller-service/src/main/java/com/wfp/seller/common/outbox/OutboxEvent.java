@@ -8,12 +8,17 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /** A row of {@code outbox_event} (ADR-0018 decision 6.1). {@code payload} is the complete CloudEvent. */
 @Entity
 @Table(name = "outbox_event")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class OutboxEvent {
 
     @Id
@@ -52,9 +57,6 @@ public class OutboxEvent {
     @Column(name = "last_error")
     private String lastError;
 
-    protected OutboxEvent() {
-    }
-
     public OutboxEvent(UUID eventId, String topic, String messageKey, String eventType, String subject,
                        String payload, Instant createdAt) {
         this.eventId = eventId;
@@ -75,16 +77,4 @@ public class OutboxEvent {
         this.attempts++;
         this.lastError = error == null ? null : error.substring(0, Math.min(error.length(), 1000));
     }
-
-    public Long getSeq() { return seq; }
-    public UUID getEventId() { return eventId; }
-    public String getTopic() { return topic; }
-    public String getMessageKey() { return messageKey; }
-    public String getEventType() { return eventType; }
-    public String getSubject() { return subject; }
-    public String getPayload() { return payload; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getSentAt() { return sentAt; }
-    public int getAttempts() { return attempts; }
-    public String getLastError() { return lastError; }
 }

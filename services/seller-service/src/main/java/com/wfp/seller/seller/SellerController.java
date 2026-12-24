@@ -25,6 +25,8 @@ import jakarta.validation.constraints.Min;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -39,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/sellers")
 @Tag(name = "sellers")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class SellerController {
 
     /** Keeps page * size within an int (api-conventions, section 6). */
@@ -50,11 +53,6 @@ class SellerController {
 
     private final SellerProfileService service;
     private final CurrentUserProvider currentUser;
-
-    SellerController(SellerProfileService service, CurrentUserProvider currentUser) {
-        this.service = service;
-        this.currentUser = currentUser;
-    }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize(STAFF)

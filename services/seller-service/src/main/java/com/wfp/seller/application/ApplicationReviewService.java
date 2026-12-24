@@ -22,6 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -30,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The Admin's side of seller applications: list, view, approve, reject (UC-SELLER-003 to 005). */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ApplicationReviewService {
 
     /** A violation of one of these means that the applicant already is a seller (UC-SELLER-004 E5). */
@@ -47,18 +50,6 @@ public class ApplicationReviewService {
     private final OutboxPublisher outbox;
     private final AuditEventPublisher audit;
     private final Clock clock;
-
-    ApplicationReviewService(SellerApplicationRepository applications, ApplicationQueryRepository queries,
-                             SellerRepository sellers, KeycloakSyncJobRepository syncJobs, OutboxPublisher outbox,
-                             AuditEventPublisher audit, Clock clock) {
-        this.applications = applications;
-        this.queries = queries;
-        this.sellers = sellers;
-        this.syncJobs = syncJobs;
-        this.outbox = outbox;
-        this.audit = audit;
-        this.clock = clock;
-    }
 
     @Transactional(readOnly = true)
     public Page<ApplicationSummaryResponse> list(ApplicationFilter filter, ApplicationSort sort, int page, int size) {

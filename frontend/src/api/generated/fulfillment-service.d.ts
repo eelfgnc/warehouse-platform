@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fulfillment-orders/{orderId}/retry-reservation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Try the reservation of an on-hold order again (seller, admin) */
+        post: operations["retryFulfillmentOrderReservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fulfillment-orders/{orderId}": {
         parameters: {
             query?: never;
@@ -189,6 +206,13 @@ export interface components {
             code: string;
             correlationId: string;
             errors?: components["schemas"]["FieldViolation"][];
+        };
+        RetryReservationRequest: {
+            /**
+             * Format: int64
+             * @description The current version of the order
+             */
+            version: number;
         };
         FulfillmentOrderSummaryResponse: {
             /** Format: uuid */
@@ -366,6 +390,98 @@ export interface operations {
                 };
             };
             /** @description The stock cannot be checked; nothing was stored (SERVICE_UNAVAILABLE) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    retryFulfillmentOrderReservation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional UUID of this request; a repeated request returns the first answer */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryReservationRequest"];
+            };
+        };
+        responses: {
+            /** @description The order, status AWAITING_RESERVATION */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FulfillmentOrderResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types, invalid orderId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a seller or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown or another seller's order (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ORDER_NOT_ON_HOLD, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED, PRODUCT_NOT_FOUND, PRODUCT_INACTIVE, INSUFFICIENT_STOCK (errors[] as on create), IDEMPOTENCY_KEY_REUSED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description The stock cannot be checked; the order is unchanged (SERVICE_UNAVAILABLE) */
             503: {
                 headers: {
                     [name: string]: unknown;

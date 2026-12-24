@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -193,6 +194,30 @@ public class InboundShipment {
         hasDiscrepancy = lines.stream().anyMatch(l -> l.getReceivedQuantity() != l.getExpectedQuantity());
         receivedAt = now;
         receivedByUserId = userId;
+        updatedAt = now;
+        updatedByUserId = userId;
+    }
+
+    /**
+     * UC-INBOUND-009. Without anything accepted there is nothing to put away, so the shipment is completed here.
+     *
+     * @param results            by line ID, one for every line
+     * @param barcodes           one for every unit of the results, used in the order of the lines
+     * @param quarantineLocation null if nothing is rejected
+     */
+    void inspect(Map<UUID, InspectionResult> results, Iterator<String> barcodes, UUID quarantineLocation,
+                 UUID userId, Instant now) {
+        lines.forEach(l -> l.inspect(results.get(l.getId()), barcodes, now));
+        quarantineLocationId = quarantineLocation;
+        inspectedAt = now;
+        inspectedByUserId = userId;
+        if (results.values().stream().anyMatch(r -> r.accepted() > 0)) {
+            status = ShipmentStatus.INSPECTED;
+        } else {
+            status = ShipmentStatus.COMPLETED;
+            completedAt = now;
+            completedByUserId = userId;
+        }
         updatedAt = now;
         updatedByUserId = userId;
     }

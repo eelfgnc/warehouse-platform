@@ -50,6 +50,9 @@ const line = (n: number) => ({
   trackingMode: 'QUANTITY' as const,
   expectedQuantity: 10,
   putAwayQuantity: 0,
+  rejections: [],
+  attachmentIds: [],
+  units: [],
 });
 
 const DRAFT: Shipment = {

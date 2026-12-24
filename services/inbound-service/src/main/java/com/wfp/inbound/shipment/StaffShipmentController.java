@@ -7,6 +7,7 @@ import com.wfp.inbound.common.idempotency.RequestHasher;
 import com.wfp.inbound.common.security.CurrentUser;
 import com.wfp.inbound.common.security.CurrentUserProvider;
 import com.wfp.inbound.common.validation.NoNul;
+import com.wfp.inbound.shipment.dto.InspectShipmentRequest;
 import com.wfp.inbound.shipment.dto.ReceiveShipmentRequest;
 import com.wfp.inbound.shipment.dto.StaffCancelShipmentRequest;
 import com.wfp.inbound.shipment.dto.StaffShipmentResponse;
@@ -149,5 +150,36 @@ class StaffShipmentController {
         String hash = hasher.hash("receiveInboundShipment", http.getRequestURI(), json.writeValueAsString(request));
         return idempotency.execute(user.userId(), idempotencyKey, "receiveInboundShipment", hash,
                 () -> ResponseEntity.ok(service.receive(user, shipmentId, request)));
+    }
+
+    @PostMapping(value = "/{shipmentId}/inspect", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(RECEIVER)
+    @Operation(operationId = "inspectInboundShipment",
+            summary = "Record the inspection of a received shipment (worker, manager)",
+            description = "Every line needs a result: accepted plus rejected is the received quantity. Serialized "
+                    + "units get barcodes, returned in the order of units[]. Status INSPECTED, or COMPLETED if nothing "
+                    + "is accepted.")
+    @Parameter(name = IdempotencyService.HEADER, in = ParameterIn.HEADER, required = true,
+            description = "UUID of this request; a repeated request returns the first answer",
+            schema = @Schema(type = "string", maxLength = 64))
+    @ApiResponse(responseCode = "200", description = "The shipment, status INSPECTED or COMPLETED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = StaffShipmentResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types, invalid ID, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not a worker or manager (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown, a draft, or in a warehouse outside the caller's scope (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Not received (INVALID_STATE_TRANSITION), CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, INSPECTION_QUANTITY_MISMATCH, REJECTION_NOTE_REQUIRED, INVALID_LOCATION, INVALID_ATTACHMENT, IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "503", description = "The photos cannot be checked (SERVICE_UNAVAILABLE)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> inspect(@PathVariable UUID shipmentId,
+            @Parameter(hidden = true) @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody InspectShipmentRequest request, HttpServletRequest http) {
+        CurrentUser user = currentUser.require();
+        if (idempotencyKey == null) {
+            throw ApiException.invalidParameter(IdempotencyService.HEADER, "REQUIRED", "is required");
+        }
+        String hash = hasher.hash("inspectInboundShipment", http.getRequestURI(), json.writeValueAsString(request));
+        return idempotency.execute(user.userId(), idempotencyKey, "inspectInboundShipment", hash,
+                () -> ResponseEntity.ok(service.inspect(user, shipmentId, request)));
     }
 }

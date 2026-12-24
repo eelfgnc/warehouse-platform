@@ -4,8 +4,13 @@ import com.wfp.fulfillment.common.audit.AuditEventPublisher;
 import com.wfp.fulfillment.common.outbox.OutboundEvent;
 import com.wfp.fulfillment.common.outbox.OutboxPublisher;
 import com.wfp.fulfillment.common.util.Timestamps;
+import com.wfp.fulfillment.order.ReservationResult.Allocation;
+import com.wfp.fulfillment.order.dto.HoldShortage;
+import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -20,27 +25,77 @@ class OrderEvents {
 
     static final String TOPIC = "fulfillment.fulfillment-order.events";
     static final String CREATED = "fulfillment.FulfillmentOrderCreated.v1";
+    static final String RETRIED = "fulfillment.FulfillmentOrderReservationRetried.v1";
+    static final String PUT_ON_HOLD = "fulfillment.FulfillmentOrderPutOnHold.v1";
+    static final String READY_FOR_PICKING = "fulfillment.FulfillmentOrderReadyForPicking.v1";
+    private static final String RESOURCE = "FULFILLMENT_ORDER";
 
     private final OutboxPublisher outbox;
     private final AuditEventPublisher audit;
 
     void created(FulfillmentOrder o) {
+        publish(o, CREATED, orderPlaced(o));
+
+        audit.record("FULFILLMENT_ORDER_CREATED", RESOURCE, o.getId(), o.getSellerId(),
+                Map.of("orderNumber", o.getOrderNumber(), "lineCount", o.getLines().size(),
+                        "recipientCountry", o.getRecipient().getCountry()));
+    }
+
+    /** The same data as on creation, so inventory can reserve again, plus which attempt this is. */
+    void retried(FulfillmentOrder o, UUID userId, Instant at) {
+        Map<String, Object> data = orderPlaced(o);
+        data.put("attempt", o.getReservationAttempts());
+        data.put("retriedByUserId", userId.toString());
+        data.put("retriedAt", Timestamps.format(at));
+        publish(o, RETRIED, data);
+
+        audit.record("RESERVATION_RETRIED", RESOURCE, o.getId(), o.getSellerId(),
+                Map.of("orderNumber", o.getOrderNumber(), "attempt", o.getReservationAttempts()));
+    }
+
+    void putOnHold(FulfillmentOrder o, List<HoldShortage> shortages) {
+        Map<String, Object> data = common(o);
+        data.put("reason", o.getHoldReason());
+        data.put("shortages", shortages);
+        data.put("heldAt", Timestamps.format(o.getHeldAt()));
+        publish(o, PUT_ON_HOLD, data);
+
+        audit.recordAsSystem("FULFILLMENT_ORDER_PUT_ON_HOLD", RESOURCE, o.getId(), o.getSellerId(),
+                Map.of("orderNumber", o.getOrderNumber(), "reason", o.getHoldReason()));
+    }
+
+    /** No audit entry: inventory records the reservation (UC-FULFILLMENT-005 BR-5). */
+    void readyForPicking(FulfillmentOrder o, List<Allocation> pickList) {
+        Map<String, Object> data = common(o);
+        data.put("pickList", pickList);
+        data.put("readyAt", Timestamps.format(o.getReadyForPickingAt()));
+        publish(o, READY_FOR_PICKING, data);
+    }
+
+    private void publish(FulfillmentOrder o, String type, Map<String, Object> data) {
         String id = o.getId().toString();
+        outbox.publish(new OutboundEvent(TOPIC, id, type, id, o.getSellerId(), data));
+    }
+
+    /** The common fields of the order events (events.md). */
+    private static Map<String, Object> common(FulfillmentOrder o) {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("orderId", id);
+        data.put("orderId", o.getId().toString());
         data.put("orderNumber", o.getOrderNumber());
         data.put("sellerId", o.getSellerId().toString());
         data.put("orderType", o.getType().name());
+        putIfPresent(data, "warehouseId", o.getWarehouseId() == null ? null : o.getWarehouseId().toString());
+        return data;
+    }
+
+    private static Map<String, Object> orderPlaced(FulfillmentOrder o) {
+        Map<String, Object> data = common(o);
         putIfPresent(data, "externalOrderReference", o.getExternalOrderReference());
         putIfPresent(data, "salesChannel", o.getSalesChannel());
         data.put("lines", o.getLines().stream().map(OrderEvents::line).toList());
         data.put("recipientCountry", o.getRecipient().getCountry());
         data.put("createdAt", Timestamps.format(o.getCreatedAt()));
-        outbox.publish(new OutboundEvent(TOPIC, id, CREATED, id, o.getSellerId(), data));
-
-        audit.record("FULFILLMENT_ORDER_CREATED", "FULFILLMENT_ORDER", o.getId(), o.getSellerId(),
-                Map.of("orderNumber", o.getOrderNumber(), "lineCount", o.getLines().size(),
-                        "recipientCountry", o.getRecipient().getCountry()));
+        return data;
     }
 
     private static Map<String, Object> line(FulfillmentOrderLine l) {

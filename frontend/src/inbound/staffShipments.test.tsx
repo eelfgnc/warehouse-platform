@@ -54,6 +54,9 @@ const SHIPMENT: StaffShipment = {
       trackingMode: 'QUANTITY',
       expectedQuantity: 100,
       putAwayQuantity: 0,
+      rejections: [],
+      attachmentIds: [],
+      units: [],
     },
     {
       id: 'l-2',
@@ -64,6 +67,9 @@ const SHIPMENT: StaffShipment = {
       trackingMode: 'SERIALIZED',
       expectedQuantity: 5,
       putAwayQuantity: 0,
+      rejections: [],
+      attachmentIds: [],
+      units: [],
     },
   ],
   packages: [

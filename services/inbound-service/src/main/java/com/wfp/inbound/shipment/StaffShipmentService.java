@@ -1,11 +1,13 @@
 package com.wfp.inbound.shipment;
 
+import com.wfp.inbound.attachment.AttachmentClient;
 import com.wfp.inbound.common.error.ApiException;
 import com.wfp.inbound.common.error.FieldViolation;
 import com.wfp.inbound.common.security.CurrentUser;
 import com.wfp.inbound.common.security.WarehouseScope;
 import com.wfp.inbound.readmodel.ReadModels;
 import com.wfp.inbound.readmodel.TrackingMode;
+import com.wfp.inbound.shipment.dto.InspectShipmentRequest;
 import com.wfp.inbound.shipment.dto.ReceiveShipmentRequest;
 import com.wfp.inbound.shipment.dto.StaffCancelShipmentRequest;
 import com.wfp.inbound.shipment.dto.StaffShipmentResponse;
@@ -27,11 +29,12 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * What warehouse staff do with submitted shipments (UC-INBOUND-005, 007 and 008). Everything is limited to the
+ * What warehouse staff do with submitted shipments (UC-INBOUND-005 and 007 to 009). Everything is limited to the
  * warehouses of the caller (ADR-0017); a draft, or a shipment of another warehouse, does not exist for them.
  */
 @Service
@@ -46,6 +49,8 @@ public class StaffShipmentService {
     private final ShipmentQueryRepository queries;
     private final ReadModels readModels;
     private final ShipmentEvents events;
+    private final AttachmentClient attachments;
+    private final JdbcClient jdbc;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -72,7 +77,7 @@ public class StaffShipmentService {
     /** UC-INBOUND-005. The endpoint allows managers and admins only. */
     @Transactional
     public StaffShipmentResponse cancel(CurrentUser user, UUID shipmentId, StaffCancelShipmentRequest request) {
-        InboundShipment shipment = lockSubmitted(user, shipmentId, request.version(),
+        InboundShipment shipment = lock(user, shipmentId, request.version(), ShipmentStatus.SUBMITTED,
                 "Staff can cancel a shipment only while it is submitted.");
         shipment.cancelByStaff(request.reasonCode(), request.note(), user.userId(), now());
         shipments.saveAndFlush(shipment);
@@ -83,7 +88,7 @@ public class StaffShipmentService {
     /** UC-INBOUND-008. The endpoint allows workers and managers only. */
     @Transactional
     public StaffShipmentResponse receive(CurrentUser user, UUID shipmentId, ReceiveShipmentRequest request) {
-        InboundShipment shipment = lockSubmitted(user, shipmentId, request.version(),
+        InboundShipment shipment = lock(user, shipmentId, request.version(), ShipmentStatus.SUBMITTED,
                 "Only a submitted shipment can be received.");
         Map<UUID, Integer> quantities = checkQuantities(shipment, request.lines());
         Map<UUID, List<PackageFlag>> flags = checkFlags(shipment, request.packageFlags());
@@ -93,11 +98,75 @@ public class StaffShipmentService {
         return view(shipment);
     }
 
+    /** UC-INBOUND-009. The endpoint allows workers and managers only. */
+    @Transactional
+    public StaffShipmentResponse inspect(CurrentUser user, UUID shipmentId, InspectShipmentRequest request) {
+        InboundShipment shipment = lock(user, shipmentId, request.version(), ShipmentStatus.RECEIVED,
+                "Only a received shipment can be inspected.");
+        Map<UUID, InspectionResult> results = InspectionRules.check(shipment, request.lines());
+        UUID quarantine = checkQuarantine(shipment, request);
+        checkAttachments(shipment, request.lines());
+
+        int units = results.values().stream().mapToInt(r -> r.units().size()).sum();
+        shipment.inspect(results, barcodes(units).iterator(), quarantine, user.userId(), now());
+        // not save(): the shipment is managed, and merging the new children would look each of them up first
+        shipments.flush();
+        events.inspected(shipment);
+        if (shipment.getStatus() == ShipmentStatus.COMPLETED) {
+            events.completedAtInspection(shipment);
+        }
+        return view(shipment);
+    }
+
+    /** BR-3. A location is ignored if nothing is rejected (A1). */
+    private UUID checkQuarantine(InboundShipment shipment, InspectShipmentRequest request) {
+        if (request.lines().stream().allMatch(l -> l.rejectedQuantity() == 0)) {
+            return null;
+        }
+        UUID location = request.quarantineLocationId();
+        if (location == null || !readModels.isQuarantineLocation(location, shipment.getWarehouseId())) {
+            String message = "Rejected items need an active quarantine location of the shipment's warehouse.";
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "INVALID_LOCATION", message,
+                    List.of(new FieldViolation("quarantineLocationId", "INVALID_LOCATION", message)));
+        }
+        return location;
+    }
+
+    /** E11, E12, E15: attachment-service is asked once, and only if there are photos. */
+    private void checkAttachments(InboundShipment shipment, List<InspectShipmentRequest.Line> lines) {
+        Set<UUID> ids = InspectionRules.attachmentIds(lines);
+        if (ids.isEmpty()) {
+            return;
+        }
+        Set<UUID> invalid = attachments.invalidIds(shipment.getSellerId(), ids);
+        String message = "The photo does not exist.";
+        List<FieldViolation> errors = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            for (int j = 0; j < lines.get(i).attachmentIds().size(); j++) {
+                if (invalid.contains(lines.get(i).attachmentIds().get(j))) {
+                    errors.add(new FieldViolation("lines[" + i + "].attachmentIds[" + j + "]", "INVALID_ATTACHMENT",
+                            message));
+                }
+            }
+        }
+        rejectIfAny("INVALID_ATTACHMENT", message, errors);
+    }
+
+    /** BR-5: {@code IU} and 10 digits from a global sequence, ascending. */
+    private List<String> barcodes(int count) {
+        if (count == 0) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT nextval('inbound_unit_barcode_seq') FROM generate_series(1, ?)")
+                .param(count).query(Long.class).list().stream().sorted().map("IU%010d"::formatted).toList();
+    }
+
     /** Parallel changes wait for the row lock here and then fail on the status or the version. */
-    private InboundShipment lockSubmitted(CurrentUser user, UUID shipmentId, long version, String otherwise) {
+    private InboundShipment lock(CurrentUser user, UUID shipmentId, long version, ShipmentStatus required,
+                                 String otherwise) {
         InboundShipment shipment = shipments.findForStaffUpdate(shipmentId).filter(s -> visible(user, s))
                 .orElseThrow(StaffShipmentService::notFound);
-        if (shipment.getStatus() != ShipmentStatus.SUBMITTED) {
+        if (shipment.getStatus() != required) {
             throw ApiException.conflict("INVALID_STATE_TRANSITION", otherwise);
         }
         if (shipment.getVersion() != version) {

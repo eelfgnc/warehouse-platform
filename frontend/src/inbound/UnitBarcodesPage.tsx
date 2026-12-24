@@ -6,7 +6,7 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { STAFF_SHIPMENTS_PATH } from './access';
 import classes from './barcodes.module.css';
-import { REJECTION_REASON_LABELS } from './labels';
+import { OUTCOME_LABELS, REJECTION_REASON_LABELS } from './labels';
 import { useStaffShipment } from './staffApi';
 
 /** The barcodes the inspection created, per line in the order of labelling (UC-INBOUND-009, BR-8). */
@@ -76,7 +76,7 @@ export function UnitBarcodesPage() {
                         <Table.Td ff="monospace" fz="lg" fw={700}>
                           {unit.barcode}
                         </Table.Td>
-                        <Table.Td>{unit.outcome === 'ACCEPTED' ? 'Accepted' : 'Rejected'}</Table.Td>
+                        <Table.Td>{OUTCOME_LABELS[unit.outcome]}</Table.Td>
                         <Table.Td>{unit.manufacturerSerial ?? '-'}</Table.Td>
                         <Table.Td>
                           {unit.reasonCode ? REJECTION_REASON_LABELS[unit.reasonCode] : '-'}

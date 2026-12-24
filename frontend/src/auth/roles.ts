@@ -24,6 +24,7 @@ export const AREAS: readonly Area[] = [
     screens: [
       { label: 'Seller applications', path: '/admin/seller-applications?status=PENDING' },
       { label: 'Warehouses', path: '/admin/warehouses' },
+      { label: 'Staff', path: '/admin/staff' },
     ],
   },
   {
@@ -31,6 +32,7 @@ export const AREAS: readonly Area[] = [
     label: 'Warehouse manager',
     path: '/warehouse/manager',
     roles: ['WAREHOUSE_MANAGER', 'ADMIN'],
+    screens: [{ label: 'Staff', path: '/warehouse/manager/staff' }],
   },
   {
     id: 'warehouse',

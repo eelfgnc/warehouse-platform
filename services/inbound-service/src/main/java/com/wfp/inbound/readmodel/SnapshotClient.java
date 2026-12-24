@@ -1,5 +1,8 @@
 package com.wfp.inbound.readmodel;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.time.Instant;
 import java.util.List;
@@ -47,13 +50,16 @@ class SnapshotClient {
         return answer;
     }
 
+    /** The secret goes in the Basic header, not in the body: the HTTP client logs request bodies at DEBUG. */
     private String token() {
         var form = new LinkedMultiValueMap<String, String>();
         form.add("grant_type", "client_credentials");
-        form.add("client_id", properties.clientId());
-        form.add("client_secret", properties.clientSecret());
         Map<String, Object> answer = http.post().uri(properties.tokenUri())
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                // RFC 6749 section 2.3.1: both parts are form-encoded before the Basic encoding
+                .headers(headers -> headers.setBasicAuth(URLEncoder.encode(properties.clientId(), UTF_8),
+                        URLEncoder.encode(properties.clientSecret(), UTF_8)))
+                .body(form)
                 .retrieve().body(new ParameterizedTypeReference<>() {
                 });
         return Optional.ofNullable(answer).map(a -> (String) a.get("access_token"))

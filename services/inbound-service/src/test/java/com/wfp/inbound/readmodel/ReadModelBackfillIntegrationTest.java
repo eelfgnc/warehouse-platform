@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -21,7 +22,12 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestClient;
 
@@ -29,6 +35,9 @@ import org.springframework.web.client.RestClient;
 class ReadModelBackfillIntegrationTest extends IntegrationTestBase {
 
     private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
+    private static final String SECRET = "very-secret-value";
+    private static final String BASIC = "Basic " + Base64.getEncoder()
+            .encodeToString(("inbound-service:" + SECRET).getBytes(StandardCharsets.UTF_8));
     private static final String PRODUCTS = "/internal/v1/products";
     private static final String WAREHOUSES = "/internal/v1/warehouses";
     private static final String LOCATIONS = "/internal/v1/locations";
@@ -82,7 +91,7 @@ class ReadModelBackfillIntegrationTest extends IntegrationTestBase {
                 .containsExactly("SKU-1", "SKU-2", "SKU-3", "SKU-4");
         assertThat(jdbc.sql("SELECT source_occurred_at FROM warehouse_summary").query(java.sql.Timestamp.class).single()
                 .toInstant()).isEqualTo(NOW);
-        assertThat(calls).contains("POST /token grant_type=client_credentials&client_id=inbound-service&client_secret=s",
+        assertThat(calls).contains("POST /token " + BASIC + " grant_type=client_credentials",
                 "GET " + PRODUCTS + "?page=0&size=100 Bearer t1",
                 "GET " + PRODUCTS + "?page=0&size=100&updatedFrom=2026-12-01T09:00:20Z Bearer t1",
                 "GET " + PRODUCTS + "?page=1&size=100&updatedFrom=2026-12-01T09:00:20Z Bearer t1");
@@ -147,9 +156,29 @@ class ReadModelBackfillIntegrationTest extends IntegrationTestBase {
         assertThat(calls.stream().filter(call -> call.contains(LOCATIONS + "?page=0&size=100 "))).hasSize(1);
     }
 
+    /** The HTTP client writes request bodies to its debug log, so the secret must not be in one. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void theClientSecretStaysOutOfTheDebugLog(CapturedOutput output) {
+        var logging = LoggingSystem.get(getClass().getClassLoader());
+        addProduct("SKU-1", 1, 10);
+        try {
+            logging.setLogLevel("org.springframework.web", LogLevel.DEBUG);
+            logging.setLogLevel("org.springframework.http", LogLevel.DEBUG);
+            startBackfill("");
+            await().atMost(Duration.ofSeconds(10)).until(() -> count("location_summary") == 1);
+        } finally {
+            logging.setLogLevel("org.springframework.web", null);
+            logging.setLogLevel("org.springframework.http", null);
+        }
+
+        assertThat(output.getAll()).as("the request body is logged").contains("grant_type")
+                .doesNotContain(SECRET).doesNotContain(BASIC.substring("Basic ".length()));
+    }
+
     private void startBackfill(String mode) {
         String url = "http://localhost:" + stub.getAddress().getPort();
-        var properties = new BackfillProperties(mode, url, url, url + "/token", "inbound-service", "s",
+        var properties = new BackfillProperties(mode, url, url, url + "/token", "inbound-service", SECRET,
                 Duration.ofSeconds(2), Duration.ofSeconds(5), Duration.ofMillis(100));
         backfill = new ReadModelBackfill(store, new SnapshotClient(http, properties), properties,
                 Clock.fixed(NOW, java.time.ZoneOffset.UTC));
@@ -163,7 +192,8 @@ class ReadModelBackfillIntegrationTest extends IntegrationTestBase {
         String body;
         int status = 200;
         if (path.equals("/token")) {
-            calls.add("POST /token " + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            calls.add("POST /token " + exchange.getRequestHeaders().getFirst("Authorization") + " "
+                    + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             body = "{\"access_token\":\"t1\",\"expires_in\":300}";
         } else {
             calls.add("GET " + path + "?" + query + " " + exchange.getRequestHeaders().getFirst("Authorization"));

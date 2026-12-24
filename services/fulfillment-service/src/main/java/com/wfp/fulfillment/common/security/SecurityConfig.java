@@ -37,6 +37,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**", "/actuator/info",
                                 "/actuator/prometheus", "/v3/api-docs/**").permitAll()
+                        // Also checked by URL, so that a wrong role is 403 even with a body that does not validate.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/fulfillment-orders/*/cancel")
+                        .hasRole(Roles.SELLER)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ops/fulfillment-orders/*/cancel")
+                        .hasAnyRole(Roles.WAREHOUSE_MANAGER, Roles.ADMIN)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(new JwtAuthConverter()))

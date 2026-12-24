@@ -9,6 +9,112 @@
     "description" : "Generated server url"
   } ],
   "paths" : {
+    "/api/v1/ops/fulfillment-orders/{orderId}/cancel" : {
+      "post" : {
+        "tags" : [ "fulfillment-orders" ],
+        "summary" : "Cancel a standard order that is not picked yet (manager, admin)",
+        "operationId" : "cancelFulfillmentOrderAsStaff",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "Optional UUID of this request; a repeated request returns the first answer",
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StaffCancelFulfillmentOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The order, status CANCELLED",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaffFulfillmentOrderResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, invalid orderId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a manager or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown, or (manager) without a warehouse or in one outside the caller's scope (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "CANCELLATION_NOT_ALLOWED, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/fulfillment-orders" : {
       "get" : {
         "tags" : [ "fulfillment-orders" ],
@@ -354,6 +460,112 @@
         }
       }
     },
+    "/api/v1/fulfillment-orders/{orderId}/cancel" : {
+      "post" : {
+        "tags" : [ "fulfillment-orders" ],
+        "summary" : "Cancel a standard order before picking has started (seller)",
+        "operationId" : "cancelFulfillmentOrder",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "Optional UUID of this request; a repeated request returns the first answer",
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CancelFulfillmentOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The order, status CANCELLED",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FulfillmentOrderResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, invalid orderId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown or another seller's order (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "CANCELLATION_NOT_ALLOWED, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/fulfillment-orders/{orderId}" : {
       "get" : {
         "tags" : [ "fulfillment-orders" ],
@@ -425,6 +637,398 @@
   },
   "components" : {
     "schemas" : {
+      "StaffCancelFulfillmentOrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The current version of the order"
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "ITEM_NOT_FOUND", "ITEM_DAMAGED", "SELLER_REQUEST", "ADDRESS_ISSUE", "OTHER" ]
+          },
+          "note" : {
+            "type" : "string",
+            "description" : "Staff only: never shown to the seller",
+            "maxLength" : 1000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "reasonCode", "version" ]
+      },
+      "HoldShortage" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "requested" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "availableTotal" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Over all warehouses"
+          },
+          "reason" : {
+            "type" : "string",
+            "description" : "INSUFFICIENT_STOCK, NOT_IN_SINGLE_WAREHOUSE or PRODUCT_INACTIVE"
+          }
+        },
+        "required" : [ "availableTotal", "productId", "reason", "requested", "sku" ]
+      },
+      "OrderAddress" : {
+        "type" : "object",
+        "properties" : {
+          "line1" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "line2" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "city" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "postalCode" : {
+            "type" : "string",
+            "maxLength" : 20,
+            "minLength" : 0
+          },
+          "region" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "country" : {
+            "type" : "string",
+            "description" : "ISO 3166-1 alpha-2",
+            "example" : "US",
+            "pattern" : "^[A-Z]{2}$"
+          }
+        },
+        "required" : [ "city", "country", "line1" ]
+      },
+      "OrderLine" : {
+        "type" : "object",
+        "properties" : {
+          "lineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "productName" : {
+            "type" : "string"
+          },
+          "trackingMode" : {
+            "type" : "string",
+            "enum" : [ "QUANTITY", "SERIALIZED" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "lineId", "productId", "productName", "quantity", "sku", "trackingMode" ]
+      },
+      "OrderRecipient" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "phone" : {
+            "type" : "string",
+            "description" : "E.164",
+            "example" : "+15551234567",
+            "minLength" : 1,
+            "pattern" : "^\\+[1-9][0-9]{1,14}$"
+          },
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0
+          },
+          "address" : {
+            "$ref" : "#/components/schemas/OrderAddress"
+          }
+        },
+        "required" : [ "address", "email", "name", "phone" ]
+      },
+      "PickAllocation" : {
+        "type" : "object",
+        "properties" : {
+          "allocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationCode" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "units" : {
+            "type" : "array",
+            "description" : "Empty for products tracked by quantity",
+            "items" : {
+              "$ref" : "#/components/schemas/PickUnit"
+            }
+          }
+        },
+        "required" : [ "allocationId", "locationCode", "locationId", "productId", "quantity", "sku", "units" ]
+      },
+      "PickUnit" : {
+        "type" : "object",
+        "properties" : {
+          "unitId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "barcode" : {
+            "type" : "string"
+          },
+          "manufacturerSerial" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "barcode", "unitId" ]
+      },
+      "StaffFulfillmentOrderResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "orderNumber" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "STANDARD", "RETURN_TO_SELLER" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "AWAITING_RESERVATION", "ON_HOLD", "READY_FOR_PICKING", "PICKING", "PICKED", "PACKED", "SHIPPED", "CANCELLED" ]
+          },
+          "externalOrderReference" : {
+            "type" : "string"
+          },
+          "salesChannel" : {
+            "type" : "string"
+          },
+          "recipient" : {
+            "$ref" : "#/components/schemas/OrderRecipient"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OrderLine"
+            }
+          },
+          "holdReason" : {
+            "type" : "string"
+          },
+          "holdShortages" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/HoldShortage"
+            }
+          },
+          "heldAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "reservationAttempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "readyForPickingAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "pickingStartedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "pickedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "packedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "shippedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "packingAttachmentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "carrier" : {
+            "type" : "string"
+          },
+          "trackingNumber" : {
+            "type" : "string"
+          },
+          "cancelledAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "cancelledFromStatus" : {
+            "type" : "string",
+            "enum" : [ "AWAITING_RESERVATION", "ON_HOLD", "READY_FOR_PICKING", "PICKING", "PICKED", "PACKED", "SHIPPED", "CANCELLED" ]
+          },
+          "cancellationReason" : {
+            "type" : "string",
+            "description" : "The seller's own text"
+          },
+          "cancellationReasonCode" : {
+            "type" : "string"
+          },
+          "cancelledByRole" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "warehouseId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Absent until the stock is reserved"
+          },
+          "reservationId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Absent until the stock is reserved"
+          },
+          "pickList" : {
+            "type" : "array",
+            "description" : "Empty until the stock is reserved",
+            "items" : {
+              "$ref" : "#/components/schemas/PickAllocation"
+            }
+          },
+          "pickingTaskId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "pickingStartedBy" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Staff user ID"
+          },
+          "cancelledBy" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "User ID of the canceller, seller or staff"
+          },
+          "cancellationNote" : {
+            "type" : "string",
+            "description" : "Staff only: never shown to the seller"
+          }
+        },
+        "required" : [ "createdAt", "id", "lines", "orderNumber", "packingAttachmentIds", "pickList", "recipient", "status", "type", "updatedAt", "version" ]
+      },
+      "FieldViolation" : {
+        "type" : "object",
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "field", "message" ]
+      },
+      "ProblemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "example" : "urn:wfp:problem:insufficient-stock"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string",
+            "example" : "INSUFFICIENT_STOCK"
+          },
+          "correlationId" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldViolation"
+            }
+          }
+        },
+        "required" : [ "code", "correlationId", "status", "title", "type" ]
+      },
       "CreateOrderLine" : {
         "type" : "object",
         "properties" : {
@@ -475,70 +1079,6 @@
           }
         },
         "required" : [ "lines", "recipient" ]
-      },
-      "OrderAddress" : {
-        "type" : "object",
-        "properties" : {
-          "line1" : {
-            "type" : "string",
-            "maxLength" : 200,
-            "minLength" : 0
-          },
-          "line2" : {
-            "type" : "string",
-            "maxLength" : 200,
-            "minLength" : 0
-          },
-          "city" : {
-            "type" : "string",
-            "maxLength" : 100,
-            "minLength" : 0
-          },
-          "postalCode" : {
-            "type" : "string",
-            "maxLength" : 20,
-            "minLength" : 0
-          },
-          "region" : {
-            "type" : "string",
-            "maxLength" : 100,
-            "minLength" : 0
-          },
-          "country" : {
-            "type" : "string",
-            "description" : "ISO 3166-1 alpha-2",
-            "example" : "US",
-            "pattern" : "^[A-Z]{2}$"
-          }
-        },
-        "required" : [ "city", "country", "line1" ]
-      },
-      "OrderRecipient" : {
-        "type" : "object",
-        "properties" : {
-          "name" : {
-            "type" : "string",
-            "maxLength" : 200,
-            "minLength" : 0
-          },
-          "phone" : {
-            "type" : "string",
-            "description" : "E.164",
-            "example" : "+15551234567",
-            "minLength" : 1,
-            "pattern" : "^\\+[1-9][0-9]{1,14}$"
-          },
-          "email" : {
-            "type" : "string",
-            "format" : "email",
-            "maxLength" : 254,
-            "minLength" : 0
-          },
-          "address" : {
-            "$ref" : "#/components/schemas/OrderAddress"
-          }
-        },
-        "required" : [ "address", "email", "name", "phone" ]
       },
       "FulfillmentOrderResponse" : {
         "type" : "object",
@@ -665,111 +1205,6 @@
         },
         "required" : [ "createdAt", "id", "lines", "orderNumber", "packingAttachmentIds", "recipient", "status", "type", "updatedAt", "version" ]
       },
-      "HoldShortage" : {
-        "type" : "object",
-        "properties" : {
-          "productId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "sku" : {
-            "type" : "string"
-          },
-          "requested" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "availableTotal" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "Over all warehouses"
-          },
-          "reason" : {
-            "type" : "string",
-            "description" : "INSUFFICIENT_STOCK, NOT_IN_SINGLE_WAREHOUSE or PRODUCT_INACTIVE"
-          }
-        },
-        "required" : [ "availableTotal", "productId", "reason", "requested", "sku" ]
-      },
-      "OrderLine" : {
-        "type" : "object",
-        "properties" : {
-          "lineId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "productId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "sku" : {
-            "type" : "string"
-          },
-          "productName" : {
-            "type" : "string"
-          },
-          "trackingMode" : {
-            "type" : "string",
-            "enum" : [ "QUANTITY", "SERIALIZED" ]
-          },
-          "quantity" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
-        },
-        "required" : [ "lineId", "productId", "productName", "quantity", "sku", "trackingMode" ]
-      },
-      "FieldViolation" : {
-        "type" : "object",
-        "properties" : {
-          "field" : {
-            "type" : "string"
-          },
-          "code" : {
-            "type" : "string"
-          },
-          "message" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "code", "field", "message" ]
-      },
-      "ProblemResponse" : {
-        "type" : "object",
-        "properties" : {
-          "type" : {
-            "type" : "string",
-            "example" : "urn:wfp:problem:insufficient-stock"
-          },
-          "title" : {
-            "type" : "string"
-          },
-          "status" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "detail" : {
-            "type" : "string"
-          },
-          "instance" : {
-            "type" : "string"
-          },
-          "code" : {
-            "type" : "string",
-            "example" : "INSUFFICIENT_STOCK"
-          },
-          "correlationId" : {
-            "type" : "string"
-          },
-          "errors" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/FieldViolation"
-            }
-          }
-        },
-        "required" : [ "code", "correlationId", "status", "title", "type" ]
-      },
       "RetryReservationRequest" : {
         "type" : "object",
         "properties" : {
@@ -777,6 +1212,22 @@
             "type" : "integer",
             "format" : "int64",
             "description" : "The current version of the order"
+          }
+        },
+        "required" : [ "version" ]
+      },
+      "CancelFulfillmentOrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The current version of the order"
+          },
+          "reason" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
           }
         },
         "required" : [ "version" ]

@@ -1,6 +1,7 @@
 package com.wfp.fulfillment.order;
 
 import com.wfp.fulfillment.common.util.Ids;
+import com.wfp.fulfillment.order.dto.CancellationReasonCode;
 import com.wfp.fulfillment.order.dto.Recipient;
 import com.wfp.fulfillment.readmodel.ProductSummary;
 import jakarta.persistence.CascadeType;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -35,6 +37,16 @@ import org.hibernate.type.SqlTypes;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class FulfillmentOrder {
+
+    /** Until picking has started (UC-FULFILLMENT-003 BR-2). */
+    private static final Set<OrderStatus> SELLER_CANCELLABLE =
+            Set.of(OrderStatus.AWAITING_RESERVATION, OrderStatus.ON_HOLD, OrderStatus.READY_FOR_PICKING);
+    /**
+     * Until the order is picked (BR-3, BR-4). That a manager cannot cancel an order without a warehouse is a matter
+     * of which orders a manager sees.
+     */
+    private static final Set<OrderStatus> STAFF_CANCELLABLE = Set.of(OrderStatus.AWAITING_RESERVATION,
+            OrderStatus.ON_HOLD, OrderStatus.READY_FOR_PICKING, OrderStatus.PICKING);
 
     @Id
     private UUID id;
@@ -82,8 +94,14 @@ public class FulfillmentOrder {
     @Column(name = "ready_for_picking_at")
     private Instant readyForPickingAt;
 
+    @Column(name = "picking_task_id")
+    private UUID pickingTaskId;
+
     @Column(name = "picking_started_at")
     private Instant pickingStartedAt;
+
+    @Column(name = "picking_started_by")
+    private UUID pickingStartedBy;
 
     @Column(name = "picked_at")
     private Instant pickedAt;
@@ -111,6 +129,13 @@ public class FulfillmentOrder {
 
     @Column(name = "cancellation_reason_code")
     private String cancellationReasonCode;
+
+    /** Staff only: never in the seller view or an event (TL-33). */
+    @Column(name = "cancellation_note")
+    private String cancellationNote;
+
+    @Column(name = "cancelled_by")
+    private UUID cancelledBy;
 
     @Column(name = "cancelled_by_role")
     private String cancelledByRole;
@@ -184,6 +209,46 @@ public class FulfillmentOrder {
         this.reservationAttempts++;
         clearHold();
         changed(userId, now);
+    }
+
+    /** Return-to-seller orders are never cancelled (BR-1). */
+    boolean cancellableBySeller() {
+        return type == OrderType.STANDARD && SELLER_CANCELLABLE.contains(status);
+    }
+
+    boolean cancellableByStaff() {
+        return type == OrderType.STANDARD && STAFF_CANCELLABLE.contains(status);
+    }
+
+    /** UC-FULFILLMENT-003, seller path. */
+    void cancelBySeller(String reason, UUID userId, String role, Instant now) {
+        requireCancellable(cancellableBySeller());
+        this.cancellationReason = reason;
+        cancel(userId, role, now);
+    }
+
+    /** UC-FULFILLMENT-003, ops path. */
+    void cancelByStaff(CancellationReasonCode reasonCode, String note, UUID userId, String role, Instant now) {
+        requireCancellable(cancellableByStaff());
+        this.cancellationReasonCode = reasonCode.name();
+        this.cancellationNote = note;
+        cancel(userId, role, now);
+    }
+
+    private void cancel(UUID userId, String role, Instant now) {
+        this.cancelledFromStatus = status;
+        this.status = OrderStatus.CANCELLED;
+        this.cancelledAt = now;
+        this.cancelledBy = userId;
+        this.cancelledByRole = role;
+        clearHold();
+        changed(userId, now);
+    }
+
+    private void requireCancellable(boolean cancellable) {
+        if (!cancellable) {
+            throw new IllegalStateException("Order " + id + " (" + type + ") cannot be cancelled in " + status);
+        }
     }
 
     /** The hold data exists exactly while the order is on hold, so whatever leaves ON_HOLD calls this. */

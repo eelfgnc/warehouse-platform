@@ -36,7 +36,7 @@ export default defineConfig(({ mode }) => {
     test: {
       globals: true,
       environment: 'jsdom',
-      setupFiles: ['./src/test/setup.ts'],
+      setupFiles: ['./src/test/setup.ts', './src/notifications/bell.testSetup.ts'],
       css: false,
       // Form tests type into many fields, which takes seconds on a busy machine.
       testTimeout: 20_000,
@@ -50,6 +50,7 @@ export default defineConfig(({ mode }) => {
           'src/api/generated/**',
           'src/test/**',
           'src/**/*.test.{ts,tsx}',
+          'src/**/*.testSetup.ts',
           'src/**/types.ts',
         ],
         thresholds: { lines: 75 },

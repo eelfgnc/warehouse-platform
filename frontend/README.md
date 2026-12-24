@@ -43,6 +43,7 @@ npm run dev                  # http://localhost:5173
 - `src/components`: app shell, loading / empty / error state components, shared `DataTable`.
 - `src/lists`: URL-synced list state and date-range filter.
 - `src/pages`: areas (`/seller`, `/warehouse`, `/warehouse/manager`, `/admin`) with their routes, and the welcome page. Finished screens are listed as `screens` of their area in `src/auth/roles.ts`, which feeds the navigation and the start page of the area.
+- `src/notifications`: notification bell in the header (unread count, polled every 60 s) and the list at `/notifications`, for every signed-in user; `/warehouse/notifications` is the same page with touch sizes (UC-ACTIVITY-007).
 - `src/profile`: the seller's company profile under `/seller/profile` (UC-SELLER-008).
 - `src/products`: product screens (UC-CATALOG-001 to 004) and the reference for a feature folder: `api.ts` (TanStack Query hooks on the generated types), pages, form, and tests against a stubbed `fetch`.
 - `src/inbound`: inbound shipments. Seller: list and detail (UC-INBOUND-006), draft form, submit and cancel (UC-INBOUND-001 to 004). `UnsavedChangesGuard` needs a data router (as in `App.tsx`). Staff (`Staff*` files, under `/warehouse/inbound-shipments`): list and detail (UC-INBOUND-007), recording the receipt (UC-INBOUND-008) and the inspection (UC-INBOUND-009, both workers and managers), the printable list of unit barcodes and cancelling (UC-INBOUND-005, managers and admins).

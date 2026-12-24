@@ -1,0 +1,139 @@
+package com.wfp.warehouse.staff;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.sun.net.httpserver.HttpServer;
+import com.wfp.warehouse.staff.StaffIdentityProvider.Account;
+import com.wfp.warehouse.staff.StaffIdentityProvider.IdentityProviderException;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.client.RestClient;
+
+/** Answers of the Admin API that a real Keycloak does not give on demand. */
+class KeycloakStaffAccessTest {
+
+    private static final UUID USER = UUID.randomUUID();
+    private static final String WORKER = "[{\"id\":\"r1\",\"name\":\"WAREHOUSE_WORKER\"}]";
+
+    private final List<String> calls = new ArrayList<>();
+    private final Map<String, String> answers = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Integer> statuses = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Account account = new Account(UUID.randomUUID(), "jane", "Jane", "Doe", "jane@example.test",
+            StaffRole.WAREHOUSE_WORKER, List.of(UUID.randomUUID()));
+    private HttpServer keycloak;
+
+    private static final String TOKEN = "POST /realms/warehouse/protocol/openid-connect/token";
+    private static final String USERS = "/admin/realms/warehouse/users";
+    private static final String MAPPINGS = USERS + "/" + USER + "/role-mappings/realm";
+
+    @BeforeEach
+    void start() throws IOException {
+        keycloak = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        keycloak.createContext("/", exchange -> {
+            String call = exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath();
+            calls.add(call);
+            exchange.getRequestBody().readAllBytes();
+            int status = statuses.getOrDefault(call, 200);
+            if (status == 201) {
+                exchange.getResponseHeaders().add("Location", url() + USERS + "/" + USER);
+            }
+            byte[] body = answers.getOrDefault(call, "[]").getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, body.length);
+            try (var out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        keycloak.start();
+        answers.put(TOKEN, "{\"access_token\":\"t\"}");
+        statuses.put("POST " + USERS, 201);
+        answers.put("GET " + MAPPINGS + "/available", WORKER);
+    }
+
+    @AfterEach
+    void stop() {
+        keycloak.stop(0);
+    }
+
+    private String url() {
+        return "http://localhost:" + keycloak.getAddress().getPort();
+    }
+
+    private static KeycloakStaffAccess access(String url) {
+        return new KeycloakStaffAccess(RestClient.builder(), new KeycloakStaffProperties(url, "warehouse",
+                "warehouse-provisioning", "top-secret", Duration.ofSeconds(2), Duration.ofSeconds(2)));
+    }
+
+    private void assertFails(String code, String reason) {
+        assertThatThrownBy(() -> access(url()).provision(account, "one-time-value"))
+                .isInstanceOfSatisfying(IdentityProviderException.class, e -> {
+                    assertThat(e.code()).isEqualTo(code);
+                    assertThat(e).hasMessage(reason).hasNoCause();
+                });
+    }
+
+    @Test
+    void theRoleComesFromTheMappableRoles_noRightToReadTheRealmIsNeeded() {
+        assertThat(access(url()).provision(account, "one-time-value")).isEqualTo(USER);
+        assertThat(calls).contains("POST " + MAPPINGS).noneMatch(call -> call.contains("/warehouse/roles"));
+    }
+
+    @Test
+    void aRoleThatIsNotOfferedAndNotMappedIsAFailure() {
+        answers.put("GET " + MAPPINGS + "/available", "[]");
+        assertFails("IDENTITY_PROVIDER_UNAVAILABLE", "Keycloak does not offer the role (read the role)");
+    }
+
+    @Test
+    void aRoleThatIsAlreadyMappedIsNotMappedAgain_andTheOtherStaffRoleIsRemoved() {
+        answers.put("GET " + MAPPINGS, "[{\"name\":\"WAREHOUSE_WORKER\"},{\"name\":\"WAREHOUSE_MANAGER\"}]");
+        access(url()).provision(account, "one-time-value");
+        assertThat(calls).contains("DELETE " + MAPPINGS).doesNotContain("POST " + MAPPINGS);
+    }
+
+    @Test
+    void anErrorStatusNamesTheStepOnly() {
+        statuses.put("PUT " + USERS + "/" + USER + "/reset-password", 500);
+        answers.put("PUT " + USERS + "/" + USER + "/reset-password", "{\"error\":\"one-time-value\"}");
+        assertFails("IDENTITY_PROVIDER_UNAVAILABLE", "Keycloak answered 500 (set the password)");
+    }
+
+    @Test
+    void aConflictForNeitherUsernameNorEmailIsUnavailable() {
+        statuses.put("POST " + USERS, 409);
+        assertFails("IDENTITY_PROVIDER_UNAVAILABLE", "Keycloak answered 409 (create the user)");
+    }
+
+    @Test
+    void aWrongSecretOrAnUnreachableKeycloakIsUnavailable() throws IOException {
+        statuses.put(TOKEN, 401);
+        assertFails("IDENTITY_PROVIDER_UNAVAILABLE", "Keycloak answered 401 (get a token)");
+        int closedPort;
+        try (var socket = new ServerSocket(0)) {
+            closedPort = socket.getLocalPort();
+        }
+        assertThatThrownBy(() -> access("http://localhost:" + closedPort).provision(account, "one-time-value"))
+                .isInstanceOf(IdentityProviderException.class)
+                .hasMessageStartingWith("Keycloak call failed: ").hasMessageEndingWith("(get a token)");
+    }
+
+    @Test
+    void secretsStayOutOfToString() {
+        assertThat(new KeycloakStaffProperties("u", "r", "c", "top-secret", null, null).toString())
+                .doesNotContain("top-secret");
+        assertThat(new KeycloakStaffAccess.Credential("password", "one-time-value", true).toString())
+                .doesNotContain("one-time-value");
+    }
+}

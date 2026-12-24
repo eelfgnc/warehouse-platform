@@ -74,6 +74,15 @@ springdoc:
     enabled: false
 
 warehouse:
+  # Staff accounts in Keycloak (ADR-0017 B1). Without the secret, creating staff answers 503.
+  provisioning:
+    keycloak-url: ${KEYCLOAK_ADMIN_API_URL:http://localhost:8180}
+    realm: warehouse
+    client-id: warehouse-provisioning
+    client-secret: ${WAREHOUSE_PROVISIONING_CLIENT_SECRET:}
+    # all calls of one creation stay below the 60 s after which an Idempotency-Key is taken over
+    connect-timeout: 2s
+    read-timeout: 5s
   # Occupancy check before a location is deactivated or changes its type (timeouts: ADR-0005).
   inventory:
     url: ${INVENTORY_SERVICE_URL:http://localhost:8085}

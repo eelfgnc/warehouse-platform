@@ -1,6 +1,6 @@
 # warehouse-service
 
-Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`), locations (UC-WAREHOUSE-006 to 009, package `location`). Deactivating a location or changing its type needs inventory-service (`INVENTORY_SERVICE_URL`); without it these two answer `503`.
+Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`), locations (UC-WAREHOUSE-006 to 009, package `location`), creating, listing and viewing staff members (UC-WAREHOUSE-010 and 011, package `staff`). Deactivating a location or changing its type needs inventory-service (`INVENTORY_SERVICE_URL`); without it these two answer `503`.
 
 | Item | Value |
 |---|---|
@@ -46,6 +46,10 @@ The technical code is a copy of the reference implementation; the rules for secu
 | Database | `V1` also creates the `btree_gist` extension (`architecture/database/warehouse-service.md`, section 1). |
 | Outbox | `send-timeout` is 20 s, longer than the producer's `delivery.timeout.ms` (15 s), so the relay does not resend a record that can still be delivered. Delivery stays at-least-once. |
 | Search | No `pg_trgm` and no `plan_cache_mode` setting: the data model uses no trigram index. |
+
+## Staff accounts in Keycloak
+
+`POST /api/v1/staff-members` uses the client `warehouse-provisioning` (ADR-0017 B1): `KEYCLOAK_ADMIN_API_URL` (default `http://localhost:8180`) and `WAREHOUSE_PROVISIONING_CLIENT_SECRET`. Without them the service runs, but creating staff answers `503` and the record stays `PROVISIONING`. The temporary password is in the first answer only; it is not stored, logged or replayed. `KeycloakStaffIntegrationTest` needs the image `quay.io/keycloak/keycloak:26.4.0` and reads `infra/keycloak/warehouse-realm.json`.
 
 ## Compose profile `warehouse`
 

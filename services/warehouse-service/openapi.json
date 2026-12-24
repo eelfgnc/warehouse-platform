@@ -830,6 +830,232 @@
         }
       }
     },
+    "/api/v1/staff-members" : {
+      "get" : {
+        "tags" : [ "staff-members" ],
+        "summary" : "List staff members (manager, admin)",
+        "description" : "Managers see the members of their warehouses. q is part of the username, a name or the e-mail address.",
+        "operationId" : "listStaffMembers",
+        "parameters" : [ {
+          "name" : "role",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "WAREHOUSE_WORKER", "WAREHOUSE_MANAGER" ]
+            }
+          }
+        }, {
+          "name" : "status",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "PROVISIONING", "ACTIVE", "INACTIVE" ]
+            }
+          }
+        }, {
+          "name" : "warehouseId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "q",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 21474836,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "description" : "lastName, username or createdAt with asc or desc; repeatable. Default createdAt,desc.",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A page of staff members",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelStaffMemberSummaryResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid query parameter (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "ACCESS_DENIED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "staff-members" ],
+        "summary" : "Create a worker or manager account (admin)",
+        "description" : "The answer holds a one-time temporary password that is shown only once.",
+        "operationId" : "createStaffMember",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateStaffMemberRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaffMemberCreatedResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not an admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown warehouse (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "USERNAME_TAKEN, EMAIL_TAKEN, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, WAREHOUSE_INACTIVE, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "IDENTITY_PROVIDER_UNAVAILABLE; the staff member stays in PROVISIONING",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/locations" : {
       "get" : {
         "tags" : [ "locations" ],
@@ -1420,6 +1646,123 @@
           }
         }
       }
+    },
+    "/api/v1/staff-members/{staffMemberId}" : {
+      "get" : {
+        "tags" : [ "staff-members" ],
+        "summary" : "Get a staff member (manager, admin)",
+        "operationId" : "getStaffMember",
+        "parameters" : [ {
+          "name" : "staffMemberId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The staff member",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaffMemberResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "staffMemberId is not a UUID (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "ACCESS_DENIED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not found, or not in the caller's warehouses (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff-members/me" : {
+      "get" : {
+        "tags" : [ "staff-members" ],
+        "summary" : "Get the caller's staff profile and warehouses",
+        "operationId" : "getOwnStaffProfile",
+        "responses" : {
+          "200" : {
+            "description" : "The profile",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OwnStaffProfileResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "ACCESS_DENIED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "The caller has no staff record (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components" : {
@@ -1674,6 +2017,93 @@
           }
         }
       },
+      "CreateStaffMemberRequest" : {
+        "type" : "object",
+        "properties" : {
+          "firstName" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "lastName" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "username" : {
+            "type" : "string",
+            "pattern" : "[a-z0-9._-]{3,255}"
+          },
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "WAREHOUSE_WORKER", "WAREHOUSE_MANAGER" ]
+          },
+          "warehouseIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "minItems" : 1
+          }
+        },
+        "required" : [ "email", "firstName", "lastName", "role", "username", "warehouseIds" ]
+      },
+      "StaffMemberCreatedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "firstName" : {
+            "type" : "string"
+          },
+          "lastName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "WAREHOUSE_WORKER", "WAREHOUSE_MANAGER" ]
+          },
+          "warehouseIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PROVISIONING", "ACTIVE", "INACTIVE" ]
+          },
+          "keycloakSyncStatus" : {
+            "type" : "string",
+            "enum" : [ "CREATE_PENDING", "PENDING", "SYNCED", "FAILED" ]
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "temporaryPassword" : {
+            "type" : "string",
+            "description" : "One-time password, shown only in the first answer; not part of a replay."
+          }
+        },
+        "required" : [ "email", "firstName", "id", "keycloakSyncStatus", "lastName", "role", "status", "username", "version", "warehouseIds" ]
+      },
       "CreateLocationRequest" : {
         "type" : "object",
         "properties" : {
@@ -1828,6 +2258,199 @@
           }
         },
         "required" : [ "content", "page" ]
+      },
+      "PagedModelStaffMemberSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StaffMemberSummaryResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "StaffMemberSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "firstName" : {
+            "type" : "string"
+          },
+          "lastName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "WAREHOUSE_WORKER", "WAREHOUSE_MANAGER" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PROVISIONING", "ACTIVE", "INACTIVE" ]
+          },
+          "warehouseIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "keycloakSyncStatus" : {
+            "type" : "string",
+            "enum" : [ "CREATE_PENDING", "PENDING", "SYNCED", "FAILED" ]
+          }
+        },
+        "required" : [ "email", "firstName", "id", "keycloakSyncStatus", "lastName", "role", "status", "username", "warehouseIds" ]
+      },
+      "StaffMemberResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "firstName" : {
+            "type" : "string"
+          },
+          "lastName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "WAREHOUSE_WORKER", "WAREHOUSE_MANAGER" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PROVISIONING", "ACTIVE", "INACTIVE" ]
+          },
+          "warehouseIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "keycloakSyncStatus" : {
+            "type" : "string",
+            "enum" : [ "CREATE_PENDING", "PENDING", "SYNCED", "FAILED" ]
+          },
+          "keycloakUserId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "activatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "deactivatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lastSyncedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastErrorCode" : {
+            "type" : "string",
+            "description" : "Admins only."
+          },
+          "lastErrorMessage" : {
+            "type" : "string",
+            "description" : "Admins only."
+          },
+          "attempts" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Admins only."
+          }
+        },
+        "required" : [ "createdAt", "email", "firstName", "id", "keycloakSyncStatus", "lastName", "role", "status", "updatedAt", "username", "version", "warehouseIds" ]
+      },
+      "OwnStaffProfileResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "firstName" : {
+            "type" : "string"
+          },
+          "lastName" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "WAREHOUSE_WORKER", "WAREHOUSE_MANAGER" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PROVISIONING", "ACTIVE", "INACTIVE" ]
+          },
+          "warehouses" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OwnWarehouseResponse"
+            }
+          }
+        },
+        "required" : [ "email", "firstName", "id", "lastName", "role", "status", "username", "warehouses" ]
+      },
+      "OwnWarehouseResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "active", "code", "id", "name" ]
       },
       "PagedModelLocationResponse" : {
         "type" : "object",

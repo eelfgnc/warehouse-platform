@@ -290,6 +290,8 @@ services:
       <<: *backend-service-env
       # creates the sample warehouse, locations and staff (services/warehouse-service/README.md)
       SPRING_PROFILES_ACTIVE: dev
+      KEYCLOAK_ADMIN_API_URL: http://keycloak:8180
+      WAREHOUSE_PROVISIONING_CLIENT_SECRET: ${WAREHOUSE_PROVISIONING_CLIENT_SECRET:?}
       INVENTORY_SERVICE_URL: ${INVENTORY_SERVICE_URL:-http://host.docker.internal:8085}
       WAREHOUSE_DB_URL: jdbc:postgresql://postgres:5432/warehouse_db
       WAREHOUSE_DB_APP_USER: warehouse_app

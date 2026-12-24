@@ -68,6 +68,7 @@ class DevSeedIntegrationTest extends IntegrationTestBase {
                 + "AND m.warehouse_id = ? AND (s.id, s.keycloak_user_id, s.role) IN ((?, ?, 'WAREHOUSE_MANAGER'), "
                 + "(?, ?, 'WAREHOUSE_WORKER'))", DevSeed.WAREHOUSE, DevSeed.MANAGER, DevSeed.MANAGER_USER, DevSeed.WORKER,
                 DevSeed.WORKER_USER)).isEqualTo(2);
+        assertThat(count("keycloak_sync_job WHERE status = 'SYNCED'")).isEqualTo(2);
         String own = "payload::text LIKE '%" + DevSeed.WAREHOUSE + "%'";
         assertThat(count("outbox_event WHERE event_type = 'warehouse.WarehouseCreated.v1' AND " + own)).isEqualTo(1);
         assertThat(count("outbox_event WHERE event_type = 'warehouse.LocationCreated.v1' AND " + own)).isEqualTo(9);

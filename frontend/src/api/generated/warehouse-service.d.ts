@@ -117,6 +117,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/staff-members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List staff members (manager, admin)
+         * @description Managers see the members of their warehouses. q is part of the username, a name or the e-mail address.
+         */
+        get: operations["listStaffMembers"];
+        put?: never;
+        /**
+         * Create a worker or manager account (admin)
+         * @description The answer holds a one-time temporary password that is shown only once.
+         */
+        post: operations["createStaffMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/locations": {
         parameters: {
             query?: never;
@@ -204,6 +228,40 @@ export interface paths {
          * @description Active and inactive, ordered by ID. updatedFrom (inclusive) limits the result to rows changed since then. Keep the snapshot with the higher version.
          */
         get: operations["listLocationSnapshots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff-members/{staffMemberId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a staff member (manager, admin) */
+        get: operations["getStaffMember"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff-members/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the caller's staff profile and warehouses */
+        get: operations["getOwnStaffProfile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -313,6 +371,35 @@ export interface components {
              */
             version?: number;
         };
+        CreateStaffMemberRequest: {
+            firstName: string;
+            lastName: string;
+            username: string;
+            /** Format: email */
+            email: string;
+            /** @enum {string} */
+            role: "WAREHOUSE_WORKER" | "WAREHOUSE_MANAGER";
+            warehouseIds: string[];
+        };
+        StaffMemberCreatedResponse: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            firstName: string;
+            lastName: string;
+            email: string;
+            /** @enum {string} */
+            role: "WAREHOUSE_WORKER" | "WAREHOUSE_MANAGER";
+            warehouseIds: string[];
+            /** @enum {string} */
+            status: "PROVISIONING" | "ACTIVE" | "INACTIVE";
+            /** @enum {string} */
+            keycloakSyncStatus: "CREATE_PENDING" | "PENDING" | "SYNCED" | "FAILED";
+            /** Format: int64 */
+            version: number;
+            /** @description One-time password, shown only in the first answer; not part of a replay. */
+            temporaryPassword?: string;
+        };
         CreateLocationRequest: {
             /** Format: uuid */
             warehouseId: string;
@@ -372,6 +459,83 @@ export interface components {
         PagedModelWarehouseResponse: {
             content: components["schemas"]["WarehouseResponse"][];
             page: components["schemas"]["PageMetadata"];
+        };
+        PagedModelStaffMemberSummaryResponse: {
+            content: components["schemas"]["StaffMemberSummaryResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        StaffMemberSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            firstName: string;
+            lastName: string;
+            email: string;
+            /** @enum {string} */
+            role: "WAREHOUSE_WORKER" | "WAREHOUSE_MANAGER";
+            /** @enum {string} */
+            status: "PROVISIONING" | "ACTIVE" | "INACTIVE";
+            warehouseIds: string[];
+            /** @enum {string} */
+            keycloakSyncStatus: "CREATE_PENDING" | "PENDING" | "SYNCED" | "FAILED";
+        };
+        StaffMemberResponse: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            firstName: string;
+            lastName: string;
+            email: string;
+            /** @enum {string} */
+            role: "WAREHOUSE_WORKER" | "WAREHOUSE_MANAGER";
+            /** @enum {string} */
+            status: "PROVISIONING" | "ACTIVE" | "INACTIVE";
+            warehouseIds: string[];
+            /** @enum {string} */
+            keycloakSyncStatus: "CREATE_PENDING" | "PENDING" | "SYNCED" | "FAILED";
+            /** Format: uuid */
+            keycloakUserId?: string;
+            /** Format: date-time */
+            activatedAt?: string;
+            /** Format: date-time */
+            deactivatedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            lastSyncedAt?: string;
+            /** @description Admins only. */
+            lastErrorCode?: string;
+            /** @description Admins only. */
+            lastErrorMessage?: string;
+            /**
+             * Format: int32
+             * @description Admins only.
+             */
+            attempts?: number;
+        };
+        OwnStaffProfileResponse: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            firstName: string;
+            lastName: string;
+            email: string;
+            /** @enum {string} */
+            role: "WAREHOUSE_WORKER" | "WAREHOUSE_MANAGER";
+            /** @enum {string} */
+            status: "PROVISIONING" | "ACTIVE" | "INACTIVE";
+            warehouses: components["schemas"]["OwnWarehouseResponse"][];
+        };
+        OwnWarehouseResponse: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            active: boolean;
         };
         PagedModelLocationResponse: {
             content: components["schemas"]["LocationResponse"][];
@@ -1040,6 +1204,151 @@ export interface operations {
             };
         };
     };
+    listStaffMembers: {
+        parameters: {
+            query?: {
+                role?: ("WAREHOUSE_WORKER" | "WAREHOUSE_MANAGER")[];
+                status?: ("PROVISIONING" | "ACTIVE" | "INACTIVE")[];
+                warehouseId?: string;
+                q?: string;
+                page?: number;
+                size?: number;
+                /** @description lastName, username or createdAt with asc or desc; repeatable. Default createdAt,desc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of staff members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelStaffMemberSummaryResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    createStaffMember: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStaffMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffMemberCreatedResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not an admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown warehouse (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description USERNAME_TAKEN, EMAIL_TAKEN, IDEMPOTENCY_KEY_IN_PROGRESS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED, WAREHOUSE_INACTIVE, IDEMPOTENCY_KEY_REUSED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description IDENTITY_PROVIDER_UNAVAILABLE; the staff member stays in PROVISIONING */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     listLocations: {
         parameters: {
             query?: {
@@ -1442,6 +1751,111 @@ export interface operations {
             };
             /** @description Not a service client (ACCESS_DENIED) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getStaffMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                staffMemberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The staff member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffMemberResponse"];
+                };
+            };
+            /** @description staffMemberId is not a UUID (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not found, or not in the caller's warehouses (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getOwnStaffProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnStaffProfileResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description The caller has no staff record (RESOURCE_NOT_FOUND) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

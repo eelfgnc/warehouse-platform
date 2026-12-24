@@ -93,6 +93,8 @@ class DevSeed implements ApplicationRunner {
                 .param("role", role).param("admin", ADMIN_USER).update();
         jdbc.sql("INSERT INTO staff_membership (staff_member_id, warehouse_id, created_by) VALUES (?, ?, ?)")
                 .params(id, WAREHOUSE, ADMIN_USER).update();
+        jdbc.sql("INSERT INTO keycloak_sync_job (staff_member_id, status, synced_revision, last_synced_at) "
+                + "VALUES (?, 'SYNCED', 1, now())").params(id).update();
     }
 
     /** Lives only in this thread. It is not a token that any service would accept. */

@@ -21,7 +21,7 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
                 SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name
                 """).query(String.class).list();
 
-        assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "location", "outbox_event",
+        assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "keycloak_sync_job", "location", "outbox_event",
                 "processed_event", "staff_member", "staff_membership", "warehouse");
     }
 

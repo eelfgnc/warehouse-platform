@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -261,15 +262,32 @@ class SellerOrderViewIntegrationTest extends OrderTestBase {
     @Test
     void theSellerSchemasHaveNoWarehouseFields() throws Exception {
         JsonNode api = json.readTree(mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString());
+        // only what the seller paths use: the staff view under /ops has these fields on purpose
+        var schemas = new LinkedHashSet<String>();
+        api.get("paths").properties().stream().filter(path -> path.getKey().startsWith("/api/v1/fulfillment-orders"))
+                .forEach(path -> addSchemas(api, path.getValue(), schemas));
+        assertThat(schemas).contains("FulfillmentOrderResponse", "OrderLine", "HoldShortage", "OrderRecipient")
+                .doesNotContain("StaffFulfillmentOrderResponse", "PickAllocation");
         var fields = new ArrayList<String>();
-        api.at("/components/schemas").properties().forEach(schema ->
-                fields.addAll(schema.getValue().path("properties").propertyNames()));
+        schemas.forEach(name -> fields.addAll(api.at("/components/schemas/" + name + "/properties").propertyNames()));
 
         assertThat(fields).contains("orderNumber", "packingAttachmentIds", "cancelledByRole");
         Pattern forbidden = Pattern.compile("(?i).*(warehouse|location|barcode|unit|picklist|allocation|reservationid"
                 + "|pickingtask|userid|parcel).*|.*By");
         Set<String> allowed = Set.of("cancelledByRole");
         assertThat(fields).filteredOn(f -> !allowed.contains(f)).noneMatch(f -> forbidden.matcher(f).matches());
+    }
+
+    /** Every component schema the node refers to, directly or through another one. */
+    private static void addSchemas(JsonNode api, JsonNode node, Set<String> found) {
+        String ref = node.path("$ref").asString("");
+        if (!ref.isEmpty()) {
+            String name = ref.substring(ref.lastIndexOf('/') + 1);
+            if (found.add(name)) {
+                addSchemas(api, api.at("/components/schemas/" + name), found);
+            }
+        }
+        node.forEach(child -> addSchemas(api, child, found));
     }
 
     /** UC-FULFILLMENT-002 criterion 11 (E2). */

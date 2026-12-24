@@ -7,6 +7,7 @@ import com.wfp.fulfillment.common.idempotency.RequestHasher;
 import com.wfp.fulfillment.common.security.CurrentUser;
 import com.wfp.fulfillment.common.security.CurrentUserProvider;
 import com.wfp.fulfillment.common.validation.NoNul;
+import com.wfp.fulfillment.order.dto.CancelOrderRequest;
 import com.wfp.fulfillment.order.dto.CreateOrderRequest;
 import com.wfp.fulfillment.order.dto.FulfillmentOrderResponse;
 import com.wfp.fulfillment.order.dto.FulfillmentOrderSummaryResponse;
@@ -57,8 +58,10 @@ class FulfillmentOrderController {
     private static final String READER = "hasAnyRole('SELLER','ADMIN')";
     private static final String CREATE = "createFulfillmentOrder";
     private static final String RETRY = "retryFulfillmentOrderReservation";
+    private static final String CANCEL = "cancelFulfillmentOrder";
 
     private final FulfillmentOrderService service;
+    private final OrderCancellationService cancellations;
     private final CurrentUserProvider currentUser;
     private final IdempotencyService idempotency;
     private final RequestHasher hasher;
@@ -127,6 +130,29 @@ class FulfillmentOrderController {
                     return version;
                 },
                 checked -> ResponseEntity.ok(service.retry(user, orderId, checked)));
+    }
+
+    @PostMapping(value = "/{orderId}/cancel", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('SELLER')")
+    @Operation(operationId = CANCEL, summary = "Cancel a standard order before picking has started (seller)")
+    @Parameter(name = IdempotencyService.HEADER, in = ParameterIn.HEADER,
+            description = "Optional UUID of this request; a repeated request returns the first answer",
+            schema = @Schema(type = "string", maxLength = 64))
+    @ApiResponse(responseCode = "200", description = "The order, status CANCELLED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = FulfillmentOrderResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types, invalid orderId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not a seller (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown or another seller's order (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "CANCELLATION_NOT_ALLOWED, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> cancel(@PathVariable UUID orderId,
+            @Parameter(hidden = true) @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody CancelOrderRequest request, HttpServletRequest http) {
+        CurrentUser user = currentUser.require();
+        String hash = hasher.hash(CANCEL, http.getRequestURI(), json.writeValueAsString(request));
+        return idempotency.execute(user.userId(), idempotencyKey, CANCEL, hash,
+                () -> ResponseEntity.ok(cancellations.cancelBySeller(user, orderId, request)));
     }
 
     @GetMapping(value = "/{orderId}", produces = MediaType.APPLICATION_JSON_VALUE)

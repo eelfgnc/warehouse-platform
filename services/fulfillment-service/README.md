@@ -3,7 +3,7 @@
 Runs outbound orders: standard fulfillment orders and return-to-seller orders, with picking, packing and shipping (see
 `architecture/services/fulfillment-service.md` and `architecture/database/fulfillment-service.md`). So far sellers
 can create standard orders, see their orders and retry an on-hold order, and the reservation results of
-inventory-service are applied; cancel and the warehouse steps follow.
+inventory-service are applied; a standard order can be cancelled; the warehouse steps follow.
 
 | Item | Value |
 |---|---|
@@ -70,6 +70,15 @@ does not fit the lines) goes to `inventory.reservation.events.dlt` without retri
 
 The result events carry no attempt number. A late result of an earlier attempt is kept out by the inbox: an order is
 retried only after that result was applied, and inventory-service answers each attempt once.
+
+## Cancellation (UC-FULFILLMENT-003)
+
+`POST /api/v1/fulfillment-orders/{orderId}/cancel` with `{"version": n, "reason": "..."}` (reason optional) is for the
+seller, until picking has started. `POST /api/v1/ops/fulfillment-orders/{orderId}/cancel` with `{"version": n,
+"reasonCode": "...", "note": "..."}` is for managers (orders of their warehouses) and admins (all), until the order is
+picked. Return-to-seller orders are never cancelled. `FulfillmentOrderCancelled` releases the stock in
+inventory-service; the staff-only `note` is not part of it and is kept in the order, the staff view and the audit
+details only. `Idempotency-Key` is optional.
 
 ## Product read model and backfill (UC-FULFILLMENT-013)
 

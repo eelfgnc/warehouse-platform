@@ -35,7 +35,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Creating standard orders (UC-FULFILLMENT-001) and the seller view (UC-FULFILLMENT-002). */
+/**
+ * Creating standard orders (UC-FULFILLMENT-001), the seller view (UC-FULFILLMENT-002) and retrying a failed
+ * reservation (UC-FULFILLMENT-004).
+ */
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class FulfillmentOrderService {
@@ -65,7 +68,7 @@ public class FulfillmentOrderService {
                     List.of(new FieldViolation("sellerId", "MISMATCH", "must be your own seller ID")));
         }
         Map<UUID, ProductSummary> own = checkLines(sellerId, request.lines());
-        checkAvailability(sellerId, request);
+        checkAvailability(sellerId, request.recipient().address().country(), request.lines());
         return own;
     }
 
@@ -84,9 +87,7 @@ public class FulfillmentOrderService {
 
     @Transactional(readOnly = true)
     public FulfillmentOrderResponse get(CurrentUser user, UUID orderId) {
-        FulfillmentOrder order = (user.isAdmin() ? orders.findById(orderId)
-                : orders.findByIdAndSellerId(orderId, user.requireSellerId()))
-                .orElseThrow(() -> ApiException.notFound("The fulfillment order does not exist."));
+        FulfillmentOrder order = find(user, orderId);
         return FulfillmentOrderResponse.from(order, holdShortages(order), orders.packingAttachmentIds(orderId));
     }
 
@@ -100,6 +101,66 @@ public class FulfillmentOrderService {
         UUID seller = user.isAdmin() ? parseSellerId(sellerId) : user.requireSellerId();
         return queries.search(new OrderQueryRepository.Filter(seller, statuses, type, search, createdFrom, createdTo),
                 ascending, page, size);
+    }
+
+    /** What the pre-check of a retry needs, read before inventory is called. */
+    record RetryCandidate(UUID sellerId, String recipientCountry, List<CreateOrderRequest.Line> lines) {
+    }
+
+    /** UC-FULFILLMENT-004 E1, E5, E7. */
+    @Transactional(readOnly = true)
+    public RetryCandidate retryCandidate(CurrentUser user, UUID orderId, long version) {
+        FulfillmentOrder order = find(user, orderId);
+        requireOnHold(order);
+        requireVersion(order, version);
+        return new RetryCandidate(order.getSellerId(), order.getRecipient().getCountry(), order.getLines().stream()
+                .map(line -> new CreateOrderRequest.Line(line.getProductId(), line.getQuantity())).toList());
+    }
+
+    /**
+     * UC-FULFILLMENT-004 E2 to E4: the checks of a new order, on the unchanged lines. Not transactional on purpose:
+     * no transaction stays open during the HTTP call.
+     */
+    void checkRetry(RetryCandidate candidate) {
+        checkLines(candidate.sellerId(), candidate.lines());
+        checkAvailability(candidate.sellerId(), candidate.recipientCountry(), candidate.lines());
+    }
+
+    /**
+     * The order is read again, because it may have changed during the pre-check. The version is checked first, so
+     * the loser of two parallel retries gets CONCURRENT_MODIFICATION whether it reads before or after the winner's
+     * commit; before it, the versioned update rejects it.
+     */
+    @Transactional
+    public FulfillmentOrderResponse retry(CurrentUser user, UUID orderId, long version) {
+        FulfillmentOrder order = find(user, orderId);
+        requireVersion(order, version);
+        requireOnHold(order);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+        order.retryReservation(user.userId(), now);
+        orders.saveAndFlush(order);
+        events.retried(order, user.userId(), now);
+        return FulfillmentOrderResponse.from(order, List.of(), List.of());
+    }
+
+    /** A seller finds own orders only, an admin all. */
+    private FulfillmentOrder find(CurrentUser user, UUID orderId) {
+        return (user.isAdmin() ? orders.findById(orderId)
+                : orders.findByIdAndSellerId(orderId, user.requireSellerId()))
+                .orElseThrow(() -> ApiException.notFound("The fulfillment order does not exist."));
+    }
+
+    private static void requireOnHold(FulfillmentOrder order) {
+        if (order.getStatus() != OrderStatus.ON_HOLD) {
+            throw ApiException.conflict("ORDER_NOT_ON_HOLD", "Only an order on hold can be tried again.");
+        }
+    }
+
+    private static void requireVersion(FulfillmentOrder order, long version) {
+        if (order.getVersion() != version) {
+            throw ApiException.conflict("CONCURRENT_MODIFICATION",
+                    "The order was changed in the meantime. Reload it and try again.");
+        }
     }
 
     private List<HoldShortage> holdShortages(FulfillmentOrder order) {
@@ -135,10 +196,9 @@ public class FulfillmentOrderService {
     }
 
     /** E10: one entry per short product, on the line that orders it; no warehouse is named (TL-32). */
-    private void checkAvailability(UUID sellerId, CreateOrderRequest request) {
-        List<CreateOrderRequest.Line> lines = request.lines();
+    private void checkAvailability(UUID sellerId, String recipientCountry, List<CreateOrderRequest.Line> lines) {
         List<InventoryClient.Shortage> shortages = inventory.shortages(sellerId,
-                request.recipient().address().country(),
+                recipientCountry,
                 lines.stream().map(l -> new InventoryClient.Line(l.productId(), l.quantity())).toList());
         if (shortages.isEmpty()) {
             return;

@@ -175,10 +175,12 @@ export function PutAwayForm({ shipment, detailPath }: PutAwayFormProps) {
         )}
         {open && <NoStorageLocation warehouseId={shipment.warehouseId} />}
 
-        <Text role="status">
-          {left === 1 ? '1 unit' : `${left.toLocaleString('en-US')} units`} left to put away. You
-          can record them in several steps.
-        </Text>
+        {open && (
+          <Text role="status">
+            {left === 1 ? '1 unit' : `${left.toLocaleString('en-US')} units`} left to put away. You
+            can record them in several steps.
+          </Text>
+        )}
 
         {/* what is typed during a save would be lost; an unconfirmed attempt is sent unchanged */}
         <Fieldset variant="unstyled" disabled={locked} miw={0}>

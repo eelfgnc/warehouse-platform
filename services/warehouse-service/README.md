@@ -1,6 +1,6 @@
 # warehouse-service
 
-Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`), locations (UC-WAREHOUSE-006 to 009, package `location`), creating, listing and viewing staff members (UC-WAREHOUSE-010 and 011), changing, deactivating and reactivating them and the Keycloak sync (UC-WAREHOUSE-012 to 014 and 017), resetting a password and retrying a provisioning (UC-WAREHOUSE-015 and 016, package `staff`; moving the tasks of a changed member comes with the task queue). Deactivating a location or changing its type needs inventory-service (`INVENTORY_SERVICE_URL`); without it these two answer `503`.
+Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`), locations (UC-WAREHOUSE-006 to 009, package `location`), creating, listing and viewing staff members (UC-WAREHOUSE-010 and 011), changing, deactivating and reactivating them and the Keycloak sync (UC-WAREHOUSE-012 to 014 and 017), resetting a password and retrying a provisioning (UC-WAREHOUSE-015 and 016, package `staff`; moving the tasks of a changed member comes later), and the task queue with auto-assignment and the tasks of inbound shipments (UC-WAREHOUSE-021 and 022, package `task`; no task API yet). Deactivating a location or changing its type needs inventory-service (`INVENTORY_SERVICE_URL`); without it these two answer `503`.
 
 | Item | Value |
 |---|---|
@@ -56,6 +56,12 @@ The technical code is a copy of the reference implementation; the rules for secu
 Later changes (names, e-mail, role, warehouses, deactivation, reactivation) are committed with a job in `keycloak_sync_job` and pushed by a worker on every instance (`warehouse.provisioning.sync.*`): it leases one job at a time, calls Keycloak without a database transaction and records the result against the revision it read, so a change made during a push is pushed next. After 10 failed attempts (backoff 10 s doubling, at most 15 min) the job is `FAILED` and `STAFF_KEYCLOAK_SYNC_FAILED` is audited; a new change starts it again. The e-mail address is written last, so a clash with another account does not stop a deactivation. Tests switch the schedule off (`IntegrationTestBase`) and run the worker themselves.
 
 `KeycloakStaffIntegrationTest` (staff flows and the permissions of the client) needs the image `quay.io/keycloak/keycloak:26.4.0` and reads `infra/keycloak/warehouse-realm.json`.
+
+## Tasks
+
+Tasks are opened and closed only by events (`task/inbound/InboundShipmentListener` is the one listener of `inbound.inbound-shipment.events`; add one listener per further topic and call `TaskLifecycleService`). All automatic assignment goes through `TaskAssignmentService`, under one transaction-scoped advisory lock. Lock order, to be kept by every new path: warehouse row, source context, task row, decision lock, staff row. Triggers that change staff (absences, deactivation, membership) must therefore commit before they call the engine, or lock in this order.
+
+The stored status of a shipment only moves forward: an event that is replayed late still closes its own task but opens no work the shipment has already passed. Reactivating a warehouse retries its unassigned tasks after the commit; if the service stops in between, they wait for the next trigger.
 
 ## Compose profile `warehouse`
 

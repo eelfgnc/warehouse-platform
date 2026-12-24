@@ -105,18 +105,32 @@ Realm `warehouse` is imported from `keycloak/warehouse-realm.json` (issuer
   setting until the volumes are recreated or "Email as username" is switched off in the admin console (Realm settings, Login).
 - **Fine-Grained Admin Permissions (FGAP v2)** are on for the whole realm (`adminPermissionsEnabled`). The permissions
   live in the `authorizationSettings` of the client `admin-permissions` in the realm export.
-- **`seller-provisioning` (ADR-0017 B1)** has no `realm-management` role. A client policy grants it `view`, `manage` and
-  `map-roles` on all users and `map-role` on the realm role `SELLER` only, so it cannot map any other role or change
-  realm, client or role configuration. The permission on `SELLER` refers to the role by its fixed ID, so keep the `id`
-  of that role in the export. An integration test in seller-service runs against this file.
-- **Remaining risk: the secret of `seller-provisioning` still gives `ADMIN` access.** `manage` covers all users, so
-  whoever holds the secret can reset the password of an Admin and sign in as that Admin. They can also create and delete
-  accounts (including an Admin's), and create an account with `SELLER` and any `seller_id`, which opens that seller's
-  data. seller-service itself only touches the users it has linked, which does not help against a leaked secret.
-  Whether Admin accounts get extra protection in Keycloak is open (#229).
-- Keycloak cannot restrict the client to the attribute `seller_id`; seller-service writes only that one.
-- **Known gap (ADR-0017 B1):** `warehouse-provisioning` is **not yet narrowed** (#84). With `manage-users` it can
-  currently map any realm role, including `ADMIN`.
+- **Provisioning clients (ADR-0017 B1):** neither `seller-provisioning` nor `warehouse-provisioning` has a
+  `realm-management` role. One shared permission grants both `view`, `manage` and `map-roles` on all users. It has to be
+  one: every permission on a resource must grant, so a second permission on all users would refuse both clients. Which
+  realm roles a client can map is decided by a permission of its own:
+
+  | Client | `map-role` on | Integration test against the export |
+  |---|---|---|
+  | `seller-provisioning` | `SELLER` | seller-service |
+  | `warehouse-provisioning` | `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER` | warehouse-service |
+
+  Neither can map any other role (so not `ADMIN`) to a user or change realm, client, role or group configuration. The
+  permissions refer to the three roles by their fixed IDs, so keep the `id` of these roles in the export. The clients
+  cannot read the realm's roles; the services take the role representation from the roles that can be mapped to the user.
+- **Never give a group a privileged role.** Keycloak 26.4 does not check the groups of a user that is *created* by a
+  caller who may manage all users (`POST /users` with `groups`), and no permission can close that. Either provisioning
+  client can therefore create an account inside any existing group and the account gets that group's roles. The export
+  defines no group and the clients cannot create one or map a role to one, so this gives nothing today. But a group with
+  `ADMIN` added in the console would give `ADMIN` to whoever holds one of the two secrets.
+- **Remaining risk: the secret of either provisioning client still gives `ADMIN` access.** `manage` covers all users,
+  so whoever holds a secret can reset the password of an Admin and sign in as that Admin. They can also create, change
+  and delete accounts (including an Admin's). With the secret of `seller-provisioning` they can create an account with
+  `SELLER` and any `seller_id`, which opens that seller's data; with the secret of `warehouse-provisioning` an account
+  with a staff role and any `warehouse_ids`. The services themselves only touch the users they have linked, which does
+  not help against a leaked secret. Whether Admin accounts get extra protection in Keycloak is open (#229).
+- Keycloak cannot restrict a client to single attributes; seller-service writes only `seller_id`, warehouse-service only
+  `warehouse_ids`, `staff_record_id` and the profile data of its staff members.
 - An existing local realm keeps its old permissions until the volumes are recreated.
 
 ```

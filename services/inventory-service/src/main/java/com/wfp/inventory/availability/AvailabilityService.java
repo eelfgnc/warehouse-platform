@@ -1,17 +1,15 @@
 package com.wfp.inventory.availability;
 
 import com.wfp.inventory.availability.AvailabilityRepository.Product;
-import com.wfp.inventory.availability.AvailabilityRepository.WarehouseStock;
+import com.wfp.inventory.availability.ShortageRule.Demand;
 import com.wfp.inventory.availability.dto.AvailabilityCheckRequest;
 import com.wfp.inventory.availability.dto.AvailabilityCheckRequest.Line;
 import com.wfp.inventory.availability.dto.AvailabilityCheckResponse;
 import com.wfp.inventory.availability.dto.AvailabilityCheckResponse.Shortage;
-import com.wfp.inventory.availability.dto.ShortageReason;
 import com.wfp.inventory.common.error.ApiException;
 import com.wfp.inventory.common.error.FieldViolation;
 import com.wfp.inventory.common.security.CurrentUser;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +39,9 @@ class AvailabilityService {
         Map<UUID, Boolean> active = repository.products(sellerId, ids).stream()
                 .collect(Collectors.toMap(Product::id, Product::active));
         rejectUnknown(lines, active);
-        List<Shortage> shortages = shortages(lines, active, repository.reservableStock(sellerId, ids));
+        List<Shortage> shortages = ShortageRule.shortages(
+                lines.stream().map(line -> new Demand(line.productId(), line.quantity())).toList(), active,
+                repository.reservableStock(sellerId, ids));
         return new AvailabilityCheckResponse(shortages.isEmpty(), shortages);
     }
 
@@ -86,39 +86,6 @@ class AvailabilityService {
         if (!errors.isEmpty()) {
             throw invalid(errors);
         }
-    }
-
-    /**
-     * TL-32: inactive products and products short in total come first; only if there are none and still no single
-     * warehouse covers every line, all lines are {@code NOT_IN_SINGLE_WAREHOUSE}.
-     */
-    private static List<Shortage> shortages(List<Line> lines, Map<UUID, Boolean> active, List<WarehouseStock> stock) {
-        Map<UUID, Long> totals = new HashMap<>();
-        Map<UUID, Map<UUID, Long>> warehouses = new HashMap<>();
-        for (WarehouseStock row : stock) {
-            totals.merge(row.productId(), row.available(), Long::sum);
-            warehouses.computeIfAbsent(row.warehouseId(), id -> new HashMap<>()).put(row.productId(), row.available());
-        }
-        List<Shortage> shortages = new ArrayList<>();
-        for (Line line : lines) {
-            long total = totals.getOrDefault(line.productId(), 0L);
-            if (!active.get(line.productId())) {
-                shortages.add(shortage(line, total, ShortageReason.PRODUCT_INACTIVE));
-            } else if (total < line.quantity()) {
-                shortages.add(shortage(line, total, ShortageReason.INSUFFICIENT_STOCK));
-            }
-        }
-        boolean oneWarehouseCoversAll = warehouses.values().stream().anyMatch(available -> lines.stream()
-                .allMatch(line -> available.getOrDefault(line.productId(), 0L) >= line.quantity()));
-        if (shortages.isEmpty() && !oneWarehouseCoversAll) {
-            lines.forEach(line -> shortages.add(shortage(line, totals.getOrDefault(line.productId(), 0L),
-                    ShortageReason.NOT_IN_SINGLE_WAREHOUSE)));
-        }
-        return shortages;
-    }
-
-    private static Shortage shortage(Line line, long total, ShortageReason reason) {
-        return new Shortage(line.productId(), line.quantity(), total, reason);
     }
 
     private static ApiException invalid(List<FieldViolation> errors) {

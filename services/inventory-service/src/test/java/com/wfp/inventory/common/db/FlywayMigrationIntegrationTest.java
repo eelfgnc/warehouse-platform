@@ -24,13 +24,15 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
 
         assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "inventory_unit",
                 "inventory_unit_history", "location_summary", "outbox_event", "processed_event", "product_stock",
-                "product_summary", "stock_item", "stock_movement", "warehouse_summary");
+                "product_summary", "reservation", "reservation_allocation", "reservation_allocation_unit",
+                "reservation_attempt", "reservation_line", "stock_item", "stock_movement", "warehouse_summary");
     }
 
-    /** Data model section 1: history and ledger are append-only for the application role. */
+    /** Data model section 1: history, ledger and reservation records are append-only for the application role. */
     @Test
     void applicationRoleCannotChangeAppendOnlyTables() {
-        for (String table : List.of("inventory_unit_history", "stock_movement")) {
+        for (String table : List.of("inventory_unit_history", "stock_movement", "reservation_line",
+                "reservation_allocation", "reservation_allocation_unit", "reservation_attempt")) {
             assertThatThrownBy(() -> jdbc.sql("DELETE FROM " + table).update())
                     .rootCause().hasMessageContaining("permission denied");
             assertThatThrownBy(() -> jdbc.sql("UPDATE " + table + " SET seller_id = seller_id").update())

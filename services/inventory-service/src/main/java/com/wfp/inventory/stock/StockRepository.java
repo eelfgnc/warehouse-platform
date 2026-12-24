@@ -16,7 +16,7 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 @RequiredArgsConstructor
-class StockRepository {
+public class StockRepository {
 
     private final JdbcClient jdbc;
 
@@ -31,7 +31,7 @@ class StockRepository {
     }
 
     /** Creates missing totals rows with zeros and locks all of them in ascending product ID order. */
-    void lockProducts(Collection<UUID> productIds, UUID sellerId) {
+    public void lockProducts(Collection<UUID> productIds, UUID sellerId) {
         // UUID.compareTo is signed and differs from the order of PostgreSQL; the text form does not
         var ordered = productIds.stream().distinct().sorted(Comparator.comparing(UUID::toString)).toList();
         for (UUID productId : ordered) {

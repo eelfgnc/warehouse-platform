@@ -22,8 +22,8 @@ import org.springframework.web.client.RestClientResponseException;
 
 /**
  * Keycloak Admin API calls of the client {@code warehouse-provisioning}. It writes only users that carry this
- * service's marker (UC-WAREHOUSE-010 BR-3, BR-5) and maps only the two staff roles. It needs no right to read the
- * realm, so it keeps working once the client is narrowed (ADR-0017 B1).
+ * service's marker (UC-WAREHOUSE-010 BR-3, BR-5) and maps only the two staff roles. Keycloak lets the client map no
+ * other role and gives it no right to read the realm (ADR-0017 B1, infra/README.md).
  */
 @Component
 @EnableConfigurationProperties(KeycloakStaffProperties.class)
@@ -257,8 +257,8 @@ class KeycloakStaffAccess implements StaffIdentityProvider {
     }
 
     /**
-     * The client may not be allowed to read the realm's roles, so the role representation comes from the roles it can
-     * still map to this user. A role that is not offered must already be mapped. A linked user loses the other staff
+     * The client may not read the realm's roles, so the role representation comes from the roles it can still map to
+     * this user. A role that is not offered must already be mapped. A linked user loses the other staff
      * role, which it has if the record was corrected after a failed attempt.
      */
     private void mapRole(String token, UUID userId, StaffRole role) {

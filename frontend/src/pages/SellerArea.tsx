@@ -2,6 +2,8 @@ import { Route, Routes } from 'react-router-dom';
 import { ShipmentDetailPage } from '../inbound/ShipmentDetailPage';
 import { ShipmentCreatePage, ShipmentEditPage } from '../inbound/ShipmentFormPages';
 import { ShipmentListPage } from '../inbound/ShipmentListPage';
+import { OrderDetailPage } from '../orders/OrderDetailPage';
+import { OrderListPage } from '../orders/OrderListPage';
 import { ProductDetailPage } from '../products/ProductDetailPage';
 import { ProductCreatePage, ProductEditPage } from '../products/ProductFormPages';
 import { ProductListPage } from '../products/ProductListPage';
@@ -10,6 +12,7 @@ import { AreaPage } from './AreaPage';
 import { NotFound } from './NotFound';
 
 const PRODUCTS = '/seller/products';
+const ORDERS = '/seller/orders';
 const SHIPMENTS = '/seller/inbound-shipments';
 
 export default function SellerArea() {
@@ -33,6 +36,8 @@ export default function SellerArea() {
         path="inbound-shipments/:shipmentId"
         element={<ShipmentDetailPage basePath={SHIPMENTS} />}
       />
+      <Route path="orders" element={<OrderListPage basePath={ORDERS} />} />
+      <Route path="orders/:orderId" element={<OrderDetailPage basePath={ORDERS} />} />
       <Route path="profile" element={<ProfilePage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>

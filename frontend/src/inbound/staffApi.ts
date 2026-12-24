@@ -4,7 +4,7 @@ import { useAuth } from 'react-oidc-context';
 import { createApiClient } from '../api/client';
 import type { operations, paths } from '../api/generated/inbound-service';
 import { unwrap } from '../api/problem';
-import type { ReceiptInput, StaffCancelInput, StaffShipment } from './types';
+import type { InspectionInput, ReceiptInput, StaffCancelInput, StaffShipment } from './types';
 
 export type StaffShipmentListQuery = NonNullable<
   operations['listStaffInboundShipments']['parameters']['query']
@@ -75,6 +75,21 @@ export function useReceiveShipment(id: string) {
     mutationFn: async ({ input, key }: { input: ReceiptInput; key: string }) =>
       unwrap(
         await api.POST('/api/v1/ops/inbound-shipments/{shipmentId}/receive', {
+          params: { path: { shipmentId: id }, header: { 'Idempotency-Key': key } },
+          body: input,
+        }),
+      ),
+    ...useStaffShipmentCache(id),
+  });
+}
+
+/** UC-INBOUND-009. The key belongs to one content, see `InspectionForm`. */
+export function useInspectShipment(id: string) {
+  const api = useInboundApi();
+  return useMutation({
+    mutationFn: async ({ input, key }: { input: InspectionInput; key: string }) =>
+      unwrap(
+        await api.POST('/api/v1/ops/inbound-shipments/{shipmentId}/inspect', {
           params: { path: { shipmentId: id }, header: { 'Idempotency-Key': key } },
           body: input,
         }),

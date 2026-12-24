@@ -1,4 +1,4 @@
-import type { CancelReasonCode, ShipmentStatus } from './types';
+import type { CancelReasonCode, RejectionReason, ShipmentStatus } from './types';
 
 export const STATUS_LABELS: Record<ShipmentStatus, string> = {
   DRAFT: 'Draft',
@@ -31,6 +31,19 @@ export const STAFF_CANCEL_REASONS: Record<CancelReasonCode, string> = {
   DAMAGED_IN_TRANSIT: 'Damaged in transit',
   OTHER: 'Other reason',
 };
+
+/** UC-INBOUND-009, BR-2. */
+export const REJECTION_REASON_LABELS: Record<RejectionReason, string> = {
+  DAMAGED: 'Damaged',
+  DEFECTIVE: 'Defective',
+  WRONG_ITEM: 'Wrong item',
+  EXPIRED: 'Expired',
+  MISSING_PARTS: 'Missing parts',
+  NOT_LABELED: 'Not labeled',
+  OTHER: 'Other',
+};
+
+export const REJECTION_REASONS = Object.keys(REJECTION_REASON_LABELS) as RejectionReason[];
 
 /** Expected against received quantity; undefined before receipt or when both match. */
 export function countDifference(expected: number, received: number | undefined) {

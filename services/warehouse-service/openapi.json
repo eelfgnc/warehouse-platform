@@ -1319,6 +1319,218 @@
         }
       }
     },
+    "/api/v1/staff-members/{staffMemberId}/retry-provisioning" : {
+      "post" : {
+        "tags" : [ "staff-members" ],
+        "summary" : "Retry the provisioning of a staff member (admin)",
+        "description" : "Without an account: creates it and returns a new one-time password. With an account: queues the Keycloak sync again, without a password.",
+        "operationId" : "retryStaffMemberProvisioning",
+        "parameters" : [ {
+          "name" : "staffMemberId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The staff member; a password only if the account was created now",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaffMemberCreatedResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid staffMemberId or Idempotency-Key (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not an admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "RESOURCE_NOT_FOUND",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "INVALID_STATE_TRANSITION (inactive without an account), CONCURRENT_MODIFICATION (a creation is running), USERNAME_TAKEN, EMAIL_TAKEN, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "IDENTITY_PROVIDER_UNAVAILABLE; the staff member stays in PROVISIONING",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff-members/{staffMemberId}/reset-password" : {
+      "post" : {
+        "tags" : [ "staff-members" ],
+        "summary" : "Reset the password of a staff member (admin)",
+        "description" : "Sets a one-time temporary password that is shown only once and ends all sessions.",
+        "operationId" : "resetStaffMemberPassword",
+        "parameters" : [ {
+          "name" : "staffMemberId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The new password; a replay has none",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaffPasswordResetResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid staffMemberId or Idempotency-Key (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not an admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "RESOURCE_NOT_FOUND",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "INVALID_STATE_TRANSITION (no account yet or inactive), IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "IDENTITY_PROVIDER_UNAVAILABLE",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/staff-members/{staffMemberId}/reactivate" : {
       "post" : {
         "tags" : [ "staff-members" ],
@@ -2636,10 +2848,24 @@
           },
           "temporaryPassword" : {
             "type" : "string",
-            "description" : "One-time password, shown only in the first answer; not part of a replay."
+            "description" : "One-time password, shown only in the first answer of a creation; not part of a replay or of the retry of a linked member."
           }
         },
         "required" : [ "email", "firstName", "id", "keycloakSyncStatus", "lastName", "role", "status", "username", "version", "warehouseIds" ]
+      },
+      "StaffPasswordResetResponse" : {
+        "type" : "object",
+        "properties" : {
+          "staffMemberId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "temporaryPassword" : {
+            "type" : "string",
+            "description" : "One-time password, shown only in the first answer; not part of a replay."
+          }
+        },
+        "required" : [ "staffMemberId" ]
       },
       "StaffActionRequest" : {
         "type" : "object",

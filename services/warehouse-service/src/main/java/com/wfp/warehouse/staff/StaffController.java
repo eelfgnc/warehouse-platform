@@ -15,6 +15,7 @@ import com.wfp.warehouse.staff.dto.StaffActionRequest;
 import com.wfp.warehouse.staff.dto.StaffMemberCreatedResponse;
 import com.wfp.warehouse.staff.dto.StaffMemberResponse;
 import com.wfp.warehouse.staff.dto.StaffMemberSummaryResponse;
+import com.wfp.warehouse.staff.dto.StaffPasswordResetResponse;
 import com.wfp.warehouse.staff.dto.UpdateStaffMemberRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
@@ -242,6 +244,83 @@ class StaffController {
             @RequestBody(required = false) StaffActionRequest request, HttpServletRequest http) {
         return action("reactivateStaffMember", idempotencyKey, request, http,
                 (user, version) -> changes.reactivate(user, staffMemberId, version));
+    }
+
+    @PostMapping(value = "/{staffMemberId}/reset-password", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(ADMIN)
+    @Operation(operationId = "resetStaffMemberPassword", summary = "Reset the password of a staff member (admin)",
+            description = "Sets a one-time temporary password that is shown only once and ends all sessions.")
+    @ApiResponse(responseCode = "200", description = "The new password; a replay has none",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = StaffPasswordResetResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Invalid staffMemberId or Idempotency-Key (VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not an admin (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "RESOURCE_NOT_FOUND", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "INVALID_STATE_TRANSITION (no account yet or inactive), IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "503", description = "IDENTITY_PROVIDER_UNAVAILABLE", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> resetPassword(@PathVariable UUID staffMemberId,
+            @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            HttpServletRequest http) {
+        return onceWithSecret("resetStaffMemberPassword", idempotencyKey, http,
+                (user, store) -> creation.resetPassword(staffMemberId, store::accept));
+    }
+
+    @PostMapping(value = "/{staffMemberId}/retry-provisioning", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(ADMIN)
+    @Operation(operationId = "retryStaffMemberProvisioning", summary = "Retry the provisioning of a staff member (admin)",
+            description = "Without an account: creates it and returns a new one-time password. With an account: "
+                    + "queues the Keycloak sync again, without a password.")
+    @ApiResponse(responseCode = "200", description = "The staff member; a password only if the account was created now",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = StaffMemberCreatedResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Invalid staffMemberId or Idempotency-Key (VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not an admin (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "RESOURCE_NOT_FOUND", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "INVALID_STATE_TRANSITION (inactive without an account), CONCURRENT_MODIFICATION (a creation is running), USERNAME_TAKEN, EMAIL_TAKEN, IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "503", description = "IDENTITY_PROVIDER_UNAVAILABLE; the staff member stays in PROVISIONING", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> retryProvisioning(@PathVariable UUID staffMemberId,
+            @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            HttpServletRequest http) {
+        return onceWithSecret("retryStaffMemberProvisioning", idempotencyKey, http,
+                (user, store) -> creation.retry(user, staffMemberId, store::accept));
+    }
+
+    private interface SecretAction<T> {
+        /** {@code store} takes the answer without the password, in the last transaction of the action. */
+        T run(CurrentUser user, Consumer<T> store);
+    }
+
+    /**
+     * Like {@link #create}: the action calls Keycloak outside a transaction, so {@code IdempotencyService.execute}
+     * cannot wrap it. A replay returns the stored {@code 200} and runs nothing.
+     */
+    private <T> ResponseEntity<?> onceWithSecret(String operation, String idempotencyKey, HttpServletRequest http,
+                                                 SecretAction<T> action) {
+        CurrentUser user = currentUser.require();
+        if (idempotencyKey != null) {
+            String hash = hasher.hash(operation, http.getRequestURI(), "");
+            if (idempotency.begin(user.userId(), idempotencyKey, operation, hash)
+                    instanceof IdempotencyDecision.Replay replay) {
+                return ResponseEntity.status(replay.status()).contentType(MediaType.APPLICATION_JSON)
+                        .body(replay.body());
+            }
+        }
+        boolean stored = false;
+        try {
+            T result = action.run(user, response -> {
+                if (idempotencyKey != null) {
+                    idempotency.complete(user.userId(), idempotencyKey, 200, json.writeValueAsString(response), null);
+                }
+            });
+            stored = true;
+            return ResponseEntity.ok(result);
+        } finally {
+            if (!stored && idempotencyKey != null) {
+                idempotency.abandon(user.userId(), idempotencyKey);
+            }
+        }
     }
 
     private interface Action {

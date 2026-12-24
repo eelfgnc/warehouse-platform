@@ -118,6 +118,11 @@ class StaffChangeService {
             throw ApiException.conflict("INVALID_STATE_TRANSITION", "The staff member is already inactive.");
         }
         Instant now = now();
+        // not during the first creation: there the sync worker disables the new account afterwards
+        if (staff.retryRunning(id, now)) {
+            throw ApiException.conflict("CONCURRENT_MODIFICATION",
+                    "The account is being created. Try again in a moment.");
+        }
         staff.deactivate(id, user.userId(), now);
         if (member.keycloakUserId() != null) {
             staff.queueSync(id, true, now);

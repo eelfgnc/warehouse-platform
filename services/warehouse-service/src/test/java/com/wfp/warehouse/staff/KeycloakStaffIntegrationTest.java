@@ -1,6 +1,9 @@
 package com.wfp.warehouse.staff;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.reset;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -32,6 +35,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.containers.GenericContainer;
@@ -51,7 +56,7 @@ class KeycloakStaffIntegrationTest extends StaffTestBase {
     private static final List<String> VERBOSE = List.of("com.wfp", "org.springframework.web",
             "org.springframework.jdbc", "org.springframework.http", "org.springframework.security");
 
-    @Autowired StaffIdentityProvider identityProvider;
+    @MockitoSpyBean StaffIdentityProvider identityProvider;
     @Autowired LoggingSystem logging;
     @Autowired StaffSyncWorker worker;
 
@@ -363,5 +368,147 @@ class KeycloakStaffIntegrationTest extends StaffTestBase {
         assertThat(member("kc.clash")).containsEntry("sync_status", "PENDING")
                 .containsEntry("last_error_code", "EMAIL_TAKEN").containsEntry("attempts", 1);
     }
-}
 
+    // ----- UC-WAREHOUSE-015 and 016 -----
+
+    private ResultActions action(Object id, String action, String key) throws Exception {
+        var request = post(PATH + "/" + id + "/" + action).header(HttpHeaders.AUTHORIZATION, admin);
+        if (key != null) {
+            request.header("Idempotency-Key", key);
+        }
+        return mvc.perform(request);
+    }
+
+    private void makePermanent(String username) {
+        http.put().uri(url() + "/admin/realms/warehouse/users/" + keycloakUser(username).path("id").asString()
+                        + "/reset-password")
+                .header(HttpHeaders.AUTHORIZATION, asAdmin()).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("type", "password", "value", OWN_PASSWORD, "temporary", false))
+                .retrieve().toBodilessEntity();
+    }
+
+    /** Creates through the API and lets the creation fail after Keycloak has done all of it. */
+    private UUID failedAfterKeycloak(String username) throws Exception {
+        doAnswer(call -> {
+            call.callRealMethod();
+            throw new StaffIdentityProvider.IdentityProviderException("IDENTITY_PROVIDER_UNAVAILABLE", "cut off");
+        }).when(identityProvider).provision(any(), any());
+        create(admin, null, body(username, List.of(w1))).andExpect(status().isServiceUnavailable());
+        reset(identityProvider);
+        assertThat(keycloakUser(username)).isNotNull();
+        return (UUID) member(username).get("id");
+    }
+
+    @Test
+    void uc015_ac1_ac2_ac3_ac6_aResetForcesAChange_endsTheSessions_andIsNeitherStoredNorLogged(CapturedOutput output)
+            throws Exception {
+        UUID id = signedUp("kc.reset", List.of(w1));
+        String refreshToken = tokens("kc.reset").path("refresh_token").asString();
+        String userId = keycloakUser("kc.reset").path("id").asString();
+        String key = UUID.randomUUID().toString();
+
+        String password = read(action(id, "reset-password", key).andExpect(status().isOk()))
+                .path("temporaryPassword").asString();
+
+        assertThat(keycloakGet("/users/" + userId + "/sessions")).isEmpty();
+        assertThat(refresh(refreshToken)).isEqualTo("400");
+        assertThat(strings(keycloakUser("kc.reset").path("requiredActions"))).contains("UPDATE_PASSWORD");
+        action(id, "reset-password", key).andExpect(status().isOk())
+                .andExpect(jsonPath("$.temporaryPassword").doesNotExist());
+        assertThat(password).hasSize(TemporaryPasswords.LENGTH);
+        assertThat(databaseText()).contains("STAFF_PASSWORD_RESET").doesNotContain(password);
+        assertThat(output.getAll()).contains("Writing [Credential[hidden]]", "Writing [StaffPasswordResetResponse")
+                .doesNotContain(password).doesNotContain(TEST_SECRET);
+
+        // last, because the sign-ins of the test log what they send
+        assertThat(signIn("kc.reset", OWN_PASSWORD)).startsWith("401");
+        assertThat(signIn("kc.reset", password)).startsWith("400").contains("Account is not fully set up");
+    }
+
+    @Test
+    void uc015_ac3_aReplayDoesNotTouchTheSessionsOrThePassword() throws Exception {
+        UUID id = signedUp("kc.replay", List.of(w1));
+        String key = UUID.randomUUID().toString();
+        action(id, "reset-password", key).andExpect(status().isOk());
+        makePermanent("kc.replay");
+        String refreshToken = tokens("kc.replay").path("refresh_token").asString();
+
+        action(id, "reset-password", key).andExpect(status().isOk());
+
+        assertThat(refresh(refreshToken)).isEqualTo("200");
+        tokens("kc.replay");
+    }
+
+    @Test
+    void uc016_ac1_ac2_ac3_aRetryLinksTheUserOfTheFailedAttempt_withANewPasswordNeitherStoredNorLogged(
+            CapturedOutput output) throws Exception {
+        UUID id = failedAfterKeycloak("kc.retry");
+        String userId = keycloakUser("kc.retry").path("id").asString();
+        String key = UUID.randomUUID().toString();
+
+        JsonNode answer = read(action(id, "retry-provisioning", key).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.keycloakSyncStatus").value("SYNCED")));
+        String password = answer.path("temporaryPassword").asString();
+        action(id, "retry-provisioning", key).andExpect(status().isOk())
+                .andExpect(jsonPath("$.temporaryPassword").doesNotExist());
+
+        assertThat(keycloakGet("/users?exact=true&username=kc.retry")).hasSize(1);
+        assertThat(keycloakUser("kc.retry").path("id").asString()).isEqualTo(userId);
+        assertThat(member("kc.retry").get("keycloak_user_id")).hasToString(userId);
+        assertThat(databaseText()).contains("STAFF_MEMBER_CREATED").doesNotContain(password);
+        assertThat(output.getAll()).contains("Writing [Credential[hidden]]", "Writing [StaffMemberCreatedResponse")
+                .doesNotContain(password).doesNotContain(TEST_SECRET);
+        // the replay left the first password in place
+        assertThat(signIn("kc.retry", password)).startsWith("400").contains("Account is not fully set up");
+    }
+
+    @Test
+    void uc016_issue81_aRetryAfterAUsernameCorrectionDeletesTheLeftOverUser_andNoOther() throws Exception {
+        UUID id = failedAfterKeycloak("kc.typo");
+        // carries the marker of somebody else, so it is nobody's left over here
+        register(Map.of("username", "kc.bystander", "email", "kc.bystander@example.test", "firstName", "B",
+                "lastName", "Y", "enabled", true,
+                "attributes", Map.of("staff_record_id", List.of(UUID.randomUUID().toString()))));
+        JsonNode bystander = keycloakUser("kc.bystander");
+        var corrected = new java.util.LinkedHashMap<>(update("kc.fixed", "kc.typo@example.test",
+                "WAREHOUSE_WORKER", 0));
+        change(put(PATH + "/" + id), corrected);
+
+        String password = read(action(id, "retry-provisioning", null).andExpect(status().isOk()))
+                .path("temporaryPassword").asString();
+
+        assertThat(keycloakUser("kc.typo")).isNull();
+        assertThat(keycloakUser("kc.bystander")).isEqualTo(bystander);
+        JsonNode marked = keycloakGet("/users?q=staff_record_id:" + id);
+        assertThat(marked).hasSize(1);
+        assertThat(marked.get(0).path("username").asString()).isEqualTo("kc.fixed");
+        // the e-mail address of the left over user was free again
+        assertThat(marked.get(0).path("email").asString()).isEqualTo("kc.typo@example.test");
+        assertThat(signIn("kc.fixed", password)).startsWith("400").contains("Account is not fully set up");
+    }
+
+    @Test
+    void uc016_ac4_theRepairPushUndoesAManualChangeInKeycloak() throws Exception {
+        UUID id = signedUp("kc.repair", List.of(w1));
+        String userId = keycloakUser("kc.repair").path("id").asString();
+        Map<String, Object> manual = new java.util.HashMap<>();
+        manual.put("username", "kc.repair");
+        manual.put("enabled", false);
+        manual.put("firstName", "Changed");
+        manual.put("lastName", "Doe");
+        manual.put("email", "kc.repair@example.test");
+        manual.put("attributes", Map.of("staff_record_id", List.of(id.toString())));
+        http.put().uri(url() + "/admin/realms/warehouse/users/" + userId)
+                .header(HttpHeaders.AUTHORIZATION, asAdmin()).contentType(MediaType.APPLICATION_JSON).body(manual)
+                .retrieve().toBodilessEntity();
+
+        action(id, "retry-provisioning", null).andExpect(status().isOk());
+        assertThat(worker.processDue()).isEqualTo(1);
+
+        JsonNode user = keycloakUser("kc.repair");
+        assertThat(user.path("enabled").asBoolean()).isTrue();
+        assertThat(user.path("firstName").asString()).isEqualTo("Jane");
+        assertThat(strings(user.path("attributes").path("warehouse_ids"))).containsExactly(w1.toString());
+    }
+}

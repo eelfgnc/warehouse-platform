@@ -178,6 +178,47 @@ class KeycloakStaffAccessTest {
     }
 
     @Test
+    void uc015_br3_br4_thePasswordIsSetBeforeTheSessionsEnd() {
+        linkedUser();
+        access(url()).resetPassword(USER, account.staffMemberId(), "one-time-value");
+        String user = USERS + "/" + USER;
+        assertThat(calls).containsExactly(TOKEN, "GET " + user, "PUT " + user + "/reset-password",
+                "POST " + user + "/logout");
+    }
+
+    @Test
+    void uc015_br3_aUserWithoutOurMarkerGetsNoPassword() {
+        answers.put("GET " + USERS + "/" + USER, "{\"id\":\"" + USER + "\"}");
+        assertThatThrownBy(() -> access(url()).resetPassword(USER, account.staffMemberId(), "one-time-value"))
+                .isInstanceOf(IdentityProviderException.class)
+                .hasMessage("The linked Keycloak user does not carry the marker of this staff member");
+        assertThat(calls).noneMatch(call -> call.startsWith("PUT ") || call.endsWith("/logout"));
+    }
+
+    @Test
+    void uc015_br4_aFailedLogoutFailsTheReset() {
+        linkedUser();
+        statuses.put("POST " + USERS + "/" + USER + "/logout", 500);
+        assertThatThrownBy(() -> access(url()).resetPassword(USER, account.staffMemberId(), "one-time-value"))
+                .isInstanceOf(IdentityProviderException.class)
+                .hasMessage("Keycloak answered 500 (log out the sessions)");
+    }
+
+    @Test
+    void uc016_issue81_onlyLeftOverUsersWithOurMarkerAndAnotherNameAreDeleted() {
+        String marker = "\"attributes\":{\"staff_record_id\":[\"" + account.staffMemberId() + "\"]}";
+        // the same answer serves the lookup by marker and by username; only "jane" is the account's name
+        answers.put("GET " + USERS, "[{\"id\":\"" + USER + "\",\"username\":\"jane\"," + marker + "},"
+                + "{\"id\":\"old\",\"username\":\"jnae\"," + marker + "},"
+                + "{\"id\":\"foreign\",\"username\":\"other\"}]");
+
+        access(url()).provision(account, "one-time-value");
+
+        assertThat(calls).filteredOn(call -> call.startsWith("DELETE " + USERS + "/") && !call.contains("role"))
+                .containsExactly("DELETE " + USERS + "/old");
+    }
+
+    @Test
     void secretsStayOutOfToString() {
         assertThat(new KeycloakStaffProperties("u", "r", "c", "top-secret", null, null).toString())
                 .doesNotContain("top-secret");

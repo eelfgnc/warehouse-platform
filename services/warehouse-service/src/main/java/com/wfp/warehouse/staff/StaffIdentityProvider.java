@@ -13,11 +13,20 @@ interface StaffIdentityProvider {
 
     /**
      * Creates the user, or links the one that already carries this staff member's marker, and sets the role and a
-     * temporary password (UC-WAREHOUSE-010 step 5, BR-3). Returns the Keycloak user ID.
+     * temporary password (UC-WAREHOUSE-010 step 5, BR-3). Returns the Keycloak user ID. Another user with this
+     * member's marker, left behind by a failed attempt under a former username, is deleted first.
      *
      * @throws IdentityProviderException with a reason that holds no password, token or response body
      */
     UUID provision(Account account, String temporaryPassword);
+
+    /**
+     * Sets a temporary password for the linked user and ends all its sessions (UC-WAREHOUSE-015). A user without the
+     * member's marker is not touched.
+     *
+     * @throws IdentityProviderException with a reason that holds no password, token or response body
+     */
+    void resetPassword(UUID keycloakUserId, UUID staffMemberId, String temporaryPassword);
 
     /**
      * Writes the whole desired state to the linked user: enabled, names, e-mail, exactly the one staff role,

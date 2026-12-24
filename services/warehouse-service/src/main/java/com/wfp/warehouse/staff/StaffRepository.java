@@ -96,11 +96,24 @@ class StaffRepository {
     }
 
     /**
-     * Links the Keycloak user that a creation has made. The caller holds the lock of the member. A member that is
-     * still {@code PROVISIONING} becomes {@code ACTIVE}. Whatever was changed while Keycloak was called, a
-     * deactivation included, is left to the sync worker: the job stays {@code PENDING} and due.
+     * Leases the creation job of an unlinked member for a retry. The caller holds the lock of the member and has
+     * checked that no lease is running. {@code last_attempt_at} is set here, which tells a retry from a first
+     * creation (see {@link #retryRunning}).
      */
-    void activate(UUID id, UUID keycloakUserId, UUID updatedBy, Instant now) {
+    void claimCreation(UUID id, Instant leaseUntil, Instant now) {
+        jdbc.sql("""
+                        UPDATE keycloak_sync_job SET lease_until = :lease, last_attempt_at = :now, updated_at = :now
+                        WHERE staff_member_id = :id""")
+                .param("id", id).param("lease", Timestamp.from(leaseUntil)).param("now", Timestamp.from(now)).update();
+    }
+
+    /**
+     * Links the Keycloak user that a creation or its retry has made. The caller holds the lock of the member.
+     * {@code revision} is the desired revision that was read before Keycloak was called. A member that is still
+     * {@code PROVISIONING} becomes {@code ACTIVE}. Whatever was changed while Keycloak was called, a deactivation
+     * during the first creation included, is left to the sync worker: the job stays {@code PENDING} and due.
+     */
+    void activate(UUID id, UUID keycloakUserId, long revision, UUID updatedBy, Instant now) {
         int linked = jdbc.sql("""
                         UPDATE staff_member SET keycloak_user_id = :user,
                             status = CASE WHEN status = 'PROVISIONING' THEN 'ACTIVE' ELSE status END,
@@ -111,32 +124,35 @@ class StaffRepository {
         if (linked != 1) {
             throw new IllegalStateException("Staff member " + id + " is already linked");
         }
-        // the Keycloak user was created enabled and with the data of the first revision
+        // the Keycloak user was written enabled and with the data of that revision
         jdbc.sql("""
                         UPDATE keycloak_sync_job j SET
                             desired_revision = CASE WHEN s.status = 'INACTIVE' THEN j.desired_revision + 1
                                                     ELSE j.desired_revision END,
-                            synced_revision = :first,
-                            status = CASE WHEN s.status = 'ACTIVE' AND j.desired_revision = :first THEN 'SYNCED'
+                            synced_revision = :revision,
+                            status = CASE WHEN s.status = 'ACTIVE' AND j.desired_revision = :revision THEN 'SYNCED'
                                           ELSE 'PENDING' END,
-                            next_attempt_at = CASE WHEN s.status = 'ACTIVE' AND j.desired_revision = :first THEN NULL
+                            next_attempt_at = CASE WHEN s.status = 'ACTIVE' AND j.desired_revision = :revision THEN NULL
                                                    ELSE CAST(:now AS timestamptz) END,
                             attempts = 0, lease_until = NULL, last_attempt_at = :now, last_error_code = NULL,
                             last_error_message = NULL, last_synced_at = :now, updated_at = :now
                         FROM staff_member s
                         WHERE s.id = j.staff_member_id AND j.staff_member_id = :id""")
-                .param("id", id).param("first", FIRST_REVISION).param("now", Timestamp.from(now)).update();
+                .param("id", id).param("revision", revision).param("now", Timestamp.from(now)).update();
     }
 
-    /** Ends a failed creation. {@code message} must be free of passwords and tokens. */
-    void recordFailure(UUID id, String code, String message, Instant now) {
+    /**
+     * Ends a failed creation or retry, unless another one has taken the lease over meanwhile. {@code message} must
+     * be free of passwords and tokens.
+     */
+    void recordFailure(UUID id, Instant leaseUntil, String code, String message, Instant now) {
         jdbc.sql("""
                         UPDATE keycloak_sync_job SET attempts = attempts + 1, last_attempt_at = :now,
                             last_error_code = :code, last_error_message = :message, lease_until = NULL,
                             updated_at = :now
-                        WHERE staff_member_id = :id""")
+                        WHERE staff_member_id = :id AND lease_until = :lease""")
                 .param("id", id).param("code", code).param("message", truncated(message))
-                .param("now", Timestamp.from(now)).update();
+                .param("lease", Timestamp.from(leaseUntil)).param("now", Timestamp.from(now)).update();
     }
 
     private static String truncated(String message) {
@@ -149,7 +165,14 @@ class StaffRepository {
                 .list().isEmpty();
     }
 
-    /** True while a creation of this member talks to Keycloak. */
+    /** True while a retry of the creation talks to Keycloak; a first creation has no attempt recorded yet. */
+    boolean retryRunning(UUID id, Instant now) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM keycloak_sync_job WHERE staff_member_id = ? "
+                        + "AND status = 'CREATE_PENDING' AND lease_until > ? AND last_attempt_at IS NOT NULL)")
+                .params(id, Timestamp.from(now)).query(Boolean.class).single();
+    }
+
+    /** True while a creation of this member, or its retry, talks to Keycloak. */
     boolean creationRunning(UUID id, Instant now) {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM keycloak_sync_job WHERE staff_member_id = ? "
                         + "AND status = 'CREATE_PENDING' AND lease_until > ?)")
@@ -206,6 +229,20 @@ class StaffRepository {
                                                    THEN CAST(:now AS timestamptz) ELSE next_attempt_at END
                         WHERE staff_member_id = :id""")
                 .param("id", id).param("urgent", urgent).param("now", Timestamp.from(now)).update();
+    }
+
+    /**
+     * The Admin's retry of a linked member (UC-WAREHOUSE-016): the job is due now with fresh attempts. A
+     * {@code SYNCED} one gets a new revision, so the whole desired state is pushed again. A running lease is never
+     * touched.
+     */
+    void requeueSync(UUID id, Instant now) {
+        jdbc.sql("""
+                        UPDATE keycloak_sync_job SET status = 'PENDING', attempts = 0, next_attempt_at = :now,
+                            desired_revision = desired_revision + CASE WHEN status = 'SYNCED' THEN 1 ELSE 0 END,
+                            updated_at = :now
+                        WHERE staff_member_id = :id""")
+                .param("id", id).param("now", Timestamp.from(now)).update();
     }
 
     /**

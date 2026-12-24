@@ -60,17 +60,23 @@ class KeycloakStaffAccess implements StaffIdentityProvider {
     @Override
     public UUID provision(Account account, String temporaryPassword) {
         String token = "Bearer " + call("get a token", this::token);
+        deleteLeftovers(token, account);
         Optional<Map<String, Object>> existing = findByUsername(token, account.username());
         UUID userId = existing.isPresent()
                 ? link(token, account, existing.get())
                 : create(token, account);
-        call("set the password", () -> http.put()
-                .uri("/admin/realms/{realm}/users/{id}/reset-password", properties.realm(), userId)
-                .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON)
-                .body(new Credential("password", temporaryPassword, true))
-                .retrieve().toBodilessEntity());
+        setPassword(token, userId, temporaryPassword);
         mapRole(token, userId, account.role());
         return userId;
+    }
+
+    @Override
+    public void resetPassword(UUID keycloakUserId, UUID staffMemberId, String temporaryPassword) {
+        String token = "Bearer " + call("get a token", this::token);
+        requireMarker(attributesOf(read(token, keycloakUserId)), staffMemberId);
+        // the password first: whoever signs in between the two calls needs the new one
+        setPassword(token, keycloakUserId, temporaryPassword);
+        logOut(token, keycloakUserId);
     }
 
     /**
@@ -89,14 +95,9 @@ class KeycloakStaffAccess implements StaffIdentityProvider {
 
     private void push(UUID userId, Account account, boolean enabled) {
         String token = "Bearer " + call("get a token", this::token);
-        Map<String, Object> user = call("read the user", () -> http.get()
-                .uri("/admin/realms/{realm}/users/{id}", properties.realm(), userId)
-                .header(HttpHeaders.AUTHORIZATION, token).retrieve().body(JSON_OBJECT));
+        Map<String, Object> user = read(token, userId);
         Map<String, Object> attributes = attributesOf(user);
-        if (!carriesMarker(attributes, account.staffMemberId())) {
-            throw new IdentityProviderException(IdentityProviderException.UNAVAILABLE,
-                    "The linked Keycloak user does not carry the marker of this staff member");
-        }
+        requireMarker(attributes, account.staffMemberId());
         attributes.put(WAREHOUSE_IDS, warehouseIds(account));
         // PUT replaces the user, so what Keycloak returned is sent back; without the required actions, or one that the
         // user has just completed could come back
@@ -108,9 +109,7 @@ class KeycloakStaffAccess implements StaffIdentityProvider {
         update.put("attributes", attributes);
         put(token, userId, update);
         if (!enabled) {
-            call("log out the sessions", () -> http.post()
-                    .uri("/admin/realms/{realm}/users/{id}/logout", properties.realm(), userId)
-                    .header(HttpHeaders.AUTHORIZATION, token).retrieve().toBodilessEntity());
+            logOut(token, userId);
         }
         mapRole(token, userId, account.role());
         if (!account.email().equals(user.get("email"))) {
@@ -120,6 +119,46 @@ class KeycloakStaffAccess implements StaffIdentityProvider {
             } catch (Conflict e) {
                 throw new IdentityProviderException(IdentityProviderException.EMAIL_TAKEN,
                         "The e-mail address belongs to another Keycloak account");
+            }
+        }
+    }
+
+    private Map<String, Object> read(String token, UUID userId) {
+        return call("read the user", () -> http.get()
+                .uri("/admin/realms/{realm}/users/{id}", properties.realm(), userId)
+                .header(HttpHeaders.AUTHORIZATION, token).retrieve().body(JSON_OBJECT));
+    }
+
+    private void setPassword(String token, UUID userId, String temporaryPassword) {
+        call("set the password", () -> http.put()
+                .uri("/admin/realms/{realm}/users/{id}/reset-password", properties.realm(), userId)
+                .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON)
+                .body(new Credential("password", temporaryPassword, true))
+                .retrieve().toBodilessEntity());
+    }
+
+    private void logOut(String token, UUID userId) {
+        call("log out the sessions", () -> http.post()
+                .uri("/admin/realms/{realm}/users/{id}/logout", properties.realm(), userId)
+                .header(HttpHeaders.AUTHORIZATION, token).retrieve().toBodilessEntity());
+    }
+
+    /**
+     * A creation that failed after Keycloak made the user leaves it behind, enabled and with a password nobody was
+     * given. If the username was corrected since, no lookup by name finds it, and it would keep the e-mail address.
+     * It was never linked, so it is deleted. Only users with this member's marker are touched.
+     */
+    private void deleteLeftovers(String token, Account account) {
+        String query = MARKER + ":" + account.staffMemberId();
+        var marked = call("look up the accounts of the staff member", () -> http.get()
+                .uri("/admin/realms/{realm}/users?q={query}&briefRepresentation=false", properties.realm(), query)
+                .header(HttpHeaders.AUTHORIZATION, token).retrieve().body(JSON_OBJECTS));
+        for (Map<String, Object> user : marked) {
+            if (carriesMarker(attributesOf(user), account.staffMemberId())
+                    && !account.username().equalsIgnoreCase(String.valueOf(user.get("username")))) {
+                call("delete the left over user", () -> http.delete()
+                        .uri("/admin/realms/{realm}/users/{id}", properties.realm(), user.get("id"))
+                        .header(HttpHeaders.AUTHORIZATION, token).retrieve().toBodilessEntity());
             }
         }
     }
@@ -141,6 +180,12 @@ class KeycloakStaffAccess implements StaffIdentityProvider {
 
     private static boolean carriesMarker(Map<String, Object> attributes, UUID staffMemberId) {
         return List.of(staffMemberId.toString()).equals(attributes.get(MARKER));
+    }
+
+    private static void requireMarker(Map<String, Object> attributes, UUID staffMemberId) {
+        if (!carriesMarker(attributes, staffMemberId)) {
+            throw unavailable("The linked Keycloak user does not carry the marker of this staff member");
+        }
     }
 
     private Optional<Map<String, Object>> findByUsername(String token, String username) {

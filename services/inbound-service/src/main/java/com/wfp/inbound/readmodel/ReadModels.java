@@ -79,6 +79,15 @@ public class ReadModels {
                 .query(String.class).optional();
     }
 
+    /** Whether rejected goods of this warehouse may go there. */
+    public boolean isQuarantineLocation(UUID id, UUID warehouseId) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM location_summary
+                        WHERE location_id = ? AND warehouse_id = ? AND type = 'QUARANTINE' AND active
+                        """)
+                .params(id, warehouseId).query(Long.class).single() > 0;
+    }
+
     private static Warehouse warehouse(ResultSet rs, int row) throws SQLException {
         var address = new Address(rs.getString("address_line1"), rs.getString("address_line2"),
                 rs.getString("address_city"), rs.getString("address_postal_code"), rs.getString("address_region"),

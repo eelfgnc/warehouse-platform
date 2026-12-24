@@ -10,6 +10,7 @@ import com.wfp.fulfillment.common.validation.NoNul;
 import com.wfp.fulfillment.order.dto.CreateOrderRequest;
 import com.wfp.fulfillment.order.dto.FulfillmentOrderResponse;
 import com.wfp.fulfillment.order.dto.FulfillmentOrderSummaryResponse;
+import com.wfp.fulfillment.order.dto.RetryReservationRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -55,6 +56,7 @@ class FulfillmentOrderController {
     private static final String PROBLEM = "application/problem+json";
     private static final String READER = "hasAnyRole('SELLER','ADMIN')";
     private static final String CREATE = "createFulfillmentOrder";
+    private static final String RETRY = "retryFulfillmentOrderReservation";
 
     private final FulfillmentOrderService service;
     private final CurrentUserProvider currentUser;
@@ -91,6 +93,40 @@ class FulfillmentOrderController {
                     return ResponseEntity.created(URI.create("/api/v1/fulfillment-orders/" + created.id()))
                             .body(created);
                 });
+    }
+
+    @PostMapping(value = "/{orderId}/retry-reservation", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(READER)
+    @Operation(operationId = RETRY, summary = "Try the reservation of an on-hold order again (seller, admin)")
+    @Parameter(name = IdempotencyService.HEADER, in = ParameterIn.HEADER,
+            description = "Optional UUID of this request; a repeated request returns the first answer",
+            schema = @Schema(type = "string", maxLength = 64))
+    @ApiResponse(responseCode = "200", description = "The order, status AWAITING_RESERVATION",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = FulfillmentOrderResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types, invalid orderId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not a seller or admin (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown or another seller's order (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "ORDER_NOT_ON_HOLD, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, PRODUCT_NOT_FOUND, PRODUCT_INACTIVE, INSUFFICIENT_STOCK (errors[] as on create), IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "503", description = "The stock cannot be checked; the order is unchanged (SERVICE_UNAVAILABLE)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> retryReservation(@PathVariable UUID orderId,
+            @Parameter(hidden = true) @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody RetryReservationRequest request, HttpServletRequest http) {
+        CurrentUser user = currentUser.require();
+        long version = request.version();
+        Runnable check = () -> service.checkRetry(service.retryCandidate(user, orderId, version));
+        if (idempotencyKey == null) {
+            check.run();
+            return ResponseEntity.ok(service.retry(user, orderId, version));
+        }
+        String hash = hasher.hash(RETRY, http.getRequestURI(), json.writeValueAsString(request));
+        return idempotency.executeAfter(user.userId(), idempotencyKey, RETRY, hash,
+                () -> {
+                    check.run();
+                    return version;
+                },
+                checked -> ResponseEntity.ok(service.retry(user, orderId, checked)));
     }
 
     @GetMapping(value = "/{orderId}", produces = MediaType.APPLICATION_JSON_VALUE)

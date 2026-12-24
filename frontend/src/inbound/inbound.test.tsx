@@ -46,6 +46,9 @@ const SHIPMENT: Shipment = {
       acceptedQuantity: 95,
       rejectedQuantity: 2,
       putAwayQuantity: 90,
+      rejections: [],
+      attachmentIds: [],
+      units: [],
     },
     {
       id: 'l-2',
@@ -59,6 +62,9 @@ const SHIPMENT: Shipment = {
       acceptedQuantity: 6,
       rejectedQuantity: 0,
       putAwayQuantity: 6,
+      rejections: [],
+      attachmentIds: [],
+      units: [],
     },
   ],
   packages: [
@@ -244,7 +250,7 @@ describe('inbound shipment detail (UC-INBOUND-006)', () => {
   });
 
   it('shows no difference and no stored quantity before receipt', async () => {
-    const line = {
+    const line: Shipment['lines'][number] = {
       id: 'l-1',
       lineNo: 1,
       productId: 'p-1',
@@ -253,7 +259,10 @@ describe('inbound shipment detail (UC-INBOUND-006)', () => {
       trackingMode: 'QUANTITY',
       expectedQuantity: 100,
       putAwayQuantity: 0,
-    } as const;
+      rejections: [],
+      attachmentIds: [],
+      units: [],
+    };
     respond = () => ({
       body: { ...DRAFT, status: 'SUBMITTED', lines: [line] } satisfies Shipment,
     });

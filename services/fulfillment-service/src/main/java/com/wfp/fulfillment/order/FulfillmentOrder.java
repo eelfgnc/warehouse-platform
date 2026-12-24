@@ -59,6 +59,12 @@ public class FulfillmentOrder {
     @Column(name = "sales_channel")
     private String salesChannel;
 
+    @Column(name = "warehouse_id")
+    private UUID warehouseId;
+
+    @Column(name = "reservation_id")
+    private UUID reservationId;
+
     @Column(name = "reservation_attempts", nullable = false)
     private int reservationAttempts;
 
@@ -149,6 +155,53 @@ public class FulfillmentOrder {
         order.updatedBy = userId;
         order.recipient = new OrderRecipient(order, recipient);
         return order;
+    }
+
+    /** UC-FULFILLMENT-005: inventory has reserved the stock and chosen the warehouse. A system action. */
+    void readyForPicking(UUID warehouseId, UUID reservationId, Instant readyAt, Instant now) {
+        require(OrderStatus.AWAITING_RESERVATION);
+        this.status = OrderStatus.READY_FOR_PICKING;
+        this.warehouseId = warehouseId;
+        this.reservationId = reservationId;
+        this.readyForPickingAt = readyAt;
+        changed(null, now);
+    }
+
+    /** UC-FULFILLMENT-006: the reservation failed. A system action. */
+    void putOnHold(String reason, String shortages, Instant failedAt, Instant now) {
+        require(OrderStatus.AWAITING_RESERVATION);
+        this.status = OrderStatus.ON_HOLD;
+        this.holdReason = reason;
+        this.holdShortages = shortages;
+        this.heldAt = failedAt;
+        changed(null, now);
+    }
+
+    /** UC-FULFILLMENT-004: the next reservation attempt starts. */
+    void retryReservation(UUID userId, Instant now) {
+        require(OrderStatus.ON_HOLD);
+        this.status = OrderStatus.AWAITING_RESERVATION;
+        this.reservationAttempts++;
+        clearHold();
+        changed(userId, now);
+    }
+
+    /** The hold data exists exactly while the order is on hold, so whatever leaves ON_HOLD calls this. */
+    private void clearHold() {
+        this.holdReason = null;
+        this.holdShortages = null;
+        this.heldAt = null;
+    }
+
+    private void changed(UUID userId, Instant now) {
+        this.updatedBy = userId;
+        this.updatedAt = now;
+    }
+
+    private void require(OrderStatus expected) {
+        if (status != expected) {
+            throw new IllegalStateException("Order " + id + " is " + status + ", not " + expected);
+        }
     }
 
     void addLine(ProductSummary product, int quantity) {

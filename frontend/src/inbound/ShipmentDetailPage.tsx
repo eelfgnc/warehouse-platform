@@ -1,4 +1,5 @@
 import { Alert, Button, Group, Stack, Table, Title } from '@mantine/core';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { formatAddress } from '../address/address';
 import { errorMessage } from '../api/problemMessages';
@@ -7,6 +8,7 @@ import { LoadingState } from '../components/LoadingState';
 import { formatDateTime } from '../products/labels';
 import { useShipment } from './api';
 import { cancelReasonLabel, formatDate } from './labels';
+import { ShipmentActions } from './ShipmentActions';
 import { ShipmentLines } from './ShipmentLines';
 import { ShipmentPackages } from './ShipmentPackages';
 import { ShipmentStatusBadge } from './ShipmentStatusBadge';
@@ -42,8 +44,14 @@ function headerRows(shipment: Shipment): [string, string][] {
 /** UC-INBOUND-006: one shipment with the progress per line. */
 export function ShipmentDetailPage({ basePath }: { basePath: string }) {
   const { shipmentId = '' } = useParams();
+  return <ShipmentDetail key={shipmentId} basePath={basePath} shipmentId={shipmentId} />;
+}
+
+function ShipmentDetail({ basePath, shipmentId }: { basePath: string; shipmentId: string }) {
   const query = useShipment(shipmentId);
   const shipment = query.data;
+  // The address the seller saw when submitting: the submit may move the shipment (UC-INBOUND-003 A1).
+  const [addressAtSubmit, setAddressAtSubmit] = useState<string>();
 
   const back = (
     <Button component={Link} to={basePath} variant="default">
@@ -69,8 +77,22 @@ export function ShipmentDetailPage({ basePath }: { basePath: string }) {
           <Title order={2}>{shipment.shipmentNumber}</Title>
           <ShipmentStatusBadge status={shipment.status} />
         </Group>
-        {back}
+        <Group>
+          {back}
+          <ShipmentActions
+            shipment={shipment}
+            basePath={basePath}
+            onSubmitting={(seen) => setAddressAtSubmit(formatAddress(seen.shipTo))}
+          />
+        </Group>
       </Group>
+      {shipment.status === 'SUBMITTED' &&
+        addressAtSubmit !== undefined &&
+        addressAtSubmit !== formatAddress(shipment.shipTo) && (
+          <Alert color="orange" title="The shipping address changed" role="alert">
+            Send the packages to the new address: {formatAddress(shipment.shipTo)}
+          </Alert>
+        )}
       {shipment.hasDiscrepancy && (
         <Alert color="orange" title="Count difference" role="alert">
           The received quantity differs from the expected quantity. The affected lines are

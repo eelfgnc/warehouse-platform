@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router-dom';
 import { ShipmentDetailPage } from '../inbound/ShipmentDetailPage';
+import { ShipmentCreatePage, ShipmentEditPage } from '../inbound/ShipmentFormPages';
 import { ShipmentListPage } from '../inbound/ShipmentListPage';
 import { ProductDetailPage } from '../products/ProductDetailPage';
 import { ProductCreatePage, ProductEditPage } from '../products/ProductFormPages';
@@ -22,6 +23,11 @@ export default function SellerArea() {
       />
       <Route path="products/:productId/edit" element={<ProductEditPage basePath={PRODUCTS} />} />
       <Route path="inbound-shipments" element={<ShipmentListPage basePath={SHIPMENTS} />} />
+      <Route path="inbound-shipments/new" element={<ShipmentCreatePage basePath={SHIPMENTS} />} />
+      <Route
+        path="inbound-shipments/:shipmentId/edit"
+        element={<ShipmentEditPage basePath={SHIPMENTS} />}
+      />
       <Route
         path="inbound-shipments/:shipmentId"
         element={<ShipmentDetailPage basePath={SHIPMENTS} />}

@@ -86,7 +86,12 @@ export function ShipmentListPage({ basePath }: { basePath: string }) {
 
   return (
     <Stack>
-      <Title order={2}>Inbound shipments</Title>
+      <Group justify="space-between">
+        <Title order={2}>Inbound shipments</Title>
+        <Button component={Link} to={`${basePath}/new`}>
+          New shipment
+        </Button>
+      </Group>
       <Group align="flex-start">
         <SearchInput
           label="Search"

@@ -2,8 +2,8 @@
 
 The single source of truth for stock (see `architecture/services/inventory-service.md` and
 `architecture/database/inventory-service.md`). So far it has the technical code, the read models of products,
-warehouses and locations, the stock model with put away and the internal availability check: no public endpoints and
-no published events yet.
+warehouses and locations, the stock model with put away, the internal availability check and the reservation of
+fulfillment orders: no public endpoints yet.
 
 | Item | Value |
 |---|---|
@@ -79,11 +79,24 @@ lines of an order. It takes the forwarded `SELLER` token, or `ADMIN` / `SERVICE`
 `available` stock in active `STORAGE` locations of active warehouses counts. It reads without locks and writes nothing,
 so a later reservation can still fail. The answer names products and totals, never warehouses (TL-32).
 
+## Reservation (UC-INVENTORY-014)
+
+`com.wfp.inventory.reservation` consumes `fulfillment.FulfillmentOrderCreated.v1` (`STANDARD` only) and
+`fulfillment.FulfillmentOrderReservationRetried.v1`. The whole order is reserved from one warehouse (recipient country,
+then most stock, then warehouse code) and from as few locations as possible, with exact units for SERIALIZED products.
+It publishes `inventory.InventoryReserved.v1` or `inventory.InventoryReservationFailed.v1` on
+`inventory.reservation.events`, with the audit entry, in the same transaction. Candidates and shortages come from the
+same query and rule as the availability check (`ShortageRule`). Locks: `product_stock` by product ID, then stock items
+by ID, then units by ID. An order is reserved once; every attempt is kept in `reservation_attempt`.
+`ReservationListener` is the only listener of the order topic: add further order events there. Release, consumption
+(#106) and low-stock detection (#136) are not there yet.
+
 ## Database
 
 `V1__technical_tables.sql` creates `pg_trgm` and the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
 `idempotency_record`), `V2__read_models.sql` the three read models and `product_stock`,
-`V3__stock.sql` `stock_item`, `inventory_unit`, `inventory_unit_history` and `stock_movement`. The app role gets DML on
+`V3__stock.sql` `stock_item`, `inventory_unit`, `inventory_unit_history` and `stock_movement`, `V4__reservations.sql`
+`reservation`, its lines, allocations and allocated units, and `reservation_attempt`. The app role gets DML on
 all tables, including later ones: a migration that adds an
 append-only table (data model, section 1) must revoke `UPDATE`, `DELETE` and `TRUNCATE` on it.
 

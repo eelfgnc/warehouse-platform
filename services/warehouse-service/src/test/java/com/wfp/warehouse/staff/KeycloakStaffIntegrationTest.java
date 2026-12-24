@@ -31,6 +31,7 @@ import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -44,7 +45,10 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.MountableFile;
 import tools.jackson.databind.JsonNode;
 
-/** UC-WAREHOUSE-010 against a real Keycloak with the realm export of {@code infra/}. */
+/**
+ * UC-WAREHOUSE-010 to 017 and the permissions of the client {@code warehouse-provisioning} (ADR-0017 B1) against a
+ * real Keycloak with the realm export of {@code infra/}.
+ */
 @ExtendWith(OutputCaptureExtension.class)
 class KeycloakStaffIntegrationTest extends StaffTestBase {
 
@@ -510,5 +514,184 @@ class KeycloakStaffIntegrationTest extends StaffTestBase {
         assertThat(user.path("enabled").asBoolean()).isTrue();
         assertThat(user.path("firstName").asString()).isEqualTo("Jane");
         assertThat(strings(user.path("attributes").path("warehouse_ids"))).containsExactly(w1.toString());
+    }
+
+    // ----- ADR-0017 B1: what the client warehouse-provisioning may do -----
+
+    private static final List<String> STAFF_ROLES = List.of("WAREHOUSE_WORKER", "WAREHOUSE_MANAGER");
+    private static final String SAMPLE_ADMIN = "/users/00000000-0000-7000-8000-000000000202";
+
+    private String asProvisioningClient() {
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("grant_type", "client_credentials");
+        form.add("client_id", "warehouse-provisioning");
+        form.add("client_secret", TEST_SECRET);
+        return "Bearer " + json.readTree(http.post().uri(url() + "/realms/warehouse/protocol/openid-connect/token")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form).retrieve().body(String.class))
+                .path("access_token").asString();
+    }
+
+    /** The status of one Admin API call below the realm; a refusal is an answer here, not an exception. */
+    private int statusOf(String token, HttpMethod method, String path, Object body) {
+        var request = http.method(method).uri(url() + "/admin/realms/warehouse" + path)
+                .header(HttpHeaders.AUTHORIZATION, token);
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).body(json.writeValueAsString(body));
+        }
+        return request.exchange((sent, answer) -> answer.getStatusCode().value());
+    }
+
+    private static Map<String, String> reference(JsonNode representation) {
+        return Map.of("id", representation.path("id").asString(), "name", representation.path("name").asString());
+    }
+
+    private Map<String, String> realmRole(String name) {
+        return reference(keycloakGet("/roles/" + name));
+    }
+
+    private String clientPath(String clientId) {
+        return "/clients/" + keycloakGet("/clients?clientId=" + clientId).get(0).path("id").asString();
+    }
+
+    private static List<String> names(JsonNode representations) {
+        List<String> names = new ArrayList<>();
+        representations.forEach(representation -> names.add(representation.path("name").asString()));
+        return names;
+    }
+
+    private UUID bareUser(String username) {
+        return register(Map.of("username", username, "enabled", true));
+    }
+
+    @Test
+    void adr0017b1_issue84_theClientMapsTheTwoStaffRolesAndNoOther() {
+        String user = "/users/" + bareUser("b1.roles");
+        String own = "/users/" + keycloakGet(clientPath("warehouse-provisioning") + "/service-account-user")
+                .path("id").asString();
+        String client = asProvisioningClient();
+
+        Map<String, Integer> answers = new java.util.LinkedHashMap<>();
+        for (String role : List.of("ADMIN", "SELLER", "SERVICE")) {
+            var body = List.of(realmRole(role));
+            answers.put("map " + role, statusOf(client, HttpMethod.POST, user + "/role-mappings/realm", body));
+            answers.put("map own " + role, statusOf(client, HttpMethod.POST, own + "/role-mappings/realm", body));
+        }
+        answers.put("remove ADMIN of an Admin", statusOf(client, HttpMethod.DELETE,
+                SAMPLE_ADMIN + "/role-mappings/realm", List.of(realmRole("ADMIN"))));
+        String management = clientPath("realm-management");
+        for (String role : List.of("realm-admin", "manage-users", "manage-realm")) {
+            var body = List.of(reference(keycloakGet(management + "/roles/" + role)));
+            answers.put("map own " + role, statusOf(client, HttpMethod.POST,
+                    own + "/role-mappings" + management, body));
+        }
+
+        assertThat(answers).allSatisfy((call, status) -> assertThat(status).as(call).isEqualTo(403));
+        assertThat(names(json.readTree(http.get()
+                .uri(url() + "/admin/realms/warehouse" + user + "/role-mappings/realm/available")
+                .header(HttpHeaders.AUTHORIZATION, client).retrieve().body(String.class))))
+                .containsExactlyInAnyOrderElementsOf(STAFF_ROLES);
+        for (String role : STAFF_ROLES) {
+            var body = List.of(realmRole(role));
+            assertThat(statusOf(client, HttpMethod.POST, user + "/role-mappings/realm", body)).as(role).isEqualTo(204);
+            assertThat(statusOf(client, HttpMethod.DELETE, user + "/role-mappings/realm", body)).as(role)
+                    .isEqualTo(204);
+        }
+    }
+
+    /** A group that carries {@code ADMIN}, as if somebody had set it up in the console. Returns its ID. */
+    private String groupOfAdmins(String name) {
+        var location = http.post().uri(url() + "/admin/realms/warehouse/groups")
+                .header(HttpHeaders.AUTHORIZATION, asAdmin()).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("name", name)).retrieve().toBodilessEntity().getHeaders().getLocation().getPath();
+        String group = location.substring(location.lastIndexOf('/') + 1);
+        assertThat(statusOf(asAdmin(), HttpMethod.POST, "/groups/" + group + "/role-mappings/realm",
+                List.of(realmRole("ADMIN")))).isEqualTo(204);
+        return group;
+    }
+
+    /** The realm roles the user ends up with, through its own mappings, composites and groups. */
+    private List<String> effectiveRoles(String username) {
+        return names(keycloakGet("/users/" + keycloakUser(username).path("id").asString()
+                + "/role-mappings/realm/composite"));
+    }
+
+    /** The ways to {@code ADMIN} that do not go through the role mappings of a user. */
+    @Test
+    void adr0017b1_issue84_noCompositeNoLaterGroupAndNoRoleNamesGiveAdmin() {
+        String group = groupOfAdmins("b1-later");
+        String user = "/users/" + bareUser("b1.indirect");
+        String client = asProvisioningClient();
+
+        assertThat(statusOf(client, HttpMethod.PUT, user + "/groups/" + group, null)).isEqualTo(403);
+        assertThat(statusOf(client, HttpMethod.POST, "/groups/" + group + "/role-mappings/realm",
+                List.of(realmRole("ADMIN")))).isEqualTo(403);
+        for (String role : STAFF_ROLES) {
+            assertThat(statusOf(client, HttpMethod.POST, "/roles/" + role + "/composites",
+                    List.of(realmRole("ADMIN")))).as(role).isEqualTo(403);
+        }
+        // Keycloak accepts these and ignores the role names and, in an update, the groups
+        var clientRoles = Map.of("realm-management", List.of("realm-admin"));
+        assertThat(statusOf(client, HttpMethod.POST, "/users", Map.of("username", "b1.created", "enabled", true,
+                "realmRoles", List.of("ADMIN"), "clientRoles", clientRoles))).isEqualTo(201);
+        assertThat(statusOf(client, HttpMethod.PUT, user, Map.of("username", "b1.indirect",
+                "realmRoles", List.of("ADMIN"), "clientRoles", clientRoles, "groups", List.of("/b1-later"))))
+                .isEqualTo(204);
+        for (String username : List.of("b1.created", "b1.indirect")) {
+            assertThat(effectiveRoles(username)).as(username).doesNotContain("ADMIN");
+        }
+        assertThat(keycloakGet("/groups/" + group + "/members")).isEmpty();
+    }
+
+    /**
+     * A limit of Keycloak that no permission closes: a caller who may manage all users is not checked for the groups
+     * of a user it creates. It is harmless only while no group carries a privileged role (infra/README.md), so the
+     * export must not define one. If this test fails after a Keycloak upgrade, update the README.
+     */
+    @Test
+    void adr0017b1_issue84_knownLimit_aUserCreatedIntoAGroupGetsTheRolesOfTheGroup() throws Exception {
+        assertThat(json.readTree(Files.readString(Path.of(REALM_FILE))).path("groups")).isEmpty();
+        String group = groupOfAdmins("b1-known-limit");
+        try {
+            assertThat(statusOf(asProvisioningClient(), HttpMethod.POST, "/users", Map.of("username", "b1.grouped",
+                    "enabled", true, "groups", List.of("/b1-known-limit")))).isEqualTo(201);
+
+            assertThat(effectiveRoles("b1.grouped")).contains("ADMIN");
+        } finally {
+            statusOf(asAdmin(), HttpMethod.DELETE, "/users/" + keycloakUser("b1.grouped").path("id").asString(),
+                    null);
+            statusOf(asAdmin(), HttpMethod.DELETE, "/groups/" + group, null);
+        }
+    }
+
+    @Test
+    void adr0017b1_issue84_configurationChangesAreRefused() {
+        String user = "/users/" + bareUser("b1.config");
+        JsonNode realm = keycloakGet("");
+        String spa = clientPath("warehouse-spa");
+        String permissions = clientPath("admin-permissions") + "/authz/resource-server";
+        String client = asProvisioningClient();
+
+        Map<String, Integer> answers = new java.util.LinkedHashMap<>();
+        answers.put("read the realm roles", statusOf(client, HttpMethod.GET, "/roles/ADMIN", null));
+        answers.put("update the realm", statusOf(client, HttpMethod.PUT, "", Map.of("displayName", "changed")));
+        answers.put("create a client", statusOf(client, HttpMethod.POST, "/clients", Map.of("clientId", "evil")));
+        answers.put("update a client", statusOf(client, HttpMethod.PUT, spa, Map.of("clientId", "warehouse-spa")));
+        answers.put("delete a client", statusOf(client, HttpMethod.DELETE, spa, null));
+        answers.put("create a role", statusOf(client, HttpMethod.POST, "/roles", Map.of("name", "EVIL")));
+        answers.put("update a role", statusOf(client, HttpMethod.PUT, "/roles/WAREHOUSE_WORKER",
+                Map.of("name", "WAREHOUSE_WORKER")));
+        answers.put("delete a role", statusOf(client, HttpMethod.DELETE, "/roles/SERVICE", null));
+        answers.put("create a group", statusOf(client, HttpMethod.POST, "/groups", Map.of("name", "evil")));
+        answers.put("import users", statusOf(client, HttpMethod.POST, "/partialImport",
+                Map.of("users", List.of(Map.of("username", "evil", "realmRoles", List.of("ADMIN"))))));
+        answers.put("read the permissions", statusOf(client, HttpMethod.GET, permissions + "/policy", null));
+        answers.put("add a policy", statusOf(client, HttpMethod.POST, permissions + "/policy/client",
+                Map.of("name", "evil", "clients", List.of("warehouse-provisioning"))));
+        answers.put("impersonate a user", statusOf(client, HttpMethod.POST, user + "/impersonation", null));
+        answers.put("change the user profile", statusOf(client, HttpMethod.PUT, "/users/profile",
+                Map.of("attributes", List.of(Map.of("name", "username"), Map.of("name", "email")))));
+
+        assertThat(answers).allSatisfy((call, status) -> assertThat(status).as(call).isEqualTo(403));
+        assertThat(keycloakGet("").path("displayName")).isEqualTo(realm.path("displayName"));
     }
 }

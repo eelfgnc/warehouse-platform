@@ -7,16 +7,19 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Reads only, and without locks (UC-INVENTORY-011 BR-1). */
+/**
+ * Reads only, and takes no locks itself (UC-INVENTORY-011 BR-1). The reservation calls {@link #reservableStock} after
+ * locking the products, so both see stock by the same definition.
+ */
 @Repository
 @RequiredArgsConstructor
-class AvailabilityRepository {
+public class AvailabilityRepository {
 
     record Product(UUID id, boolean active) {
     }
 
     /** Reservable stock of one product in one warehouse. */
-    record WarehouseStock(UUID warehouseId, UUID productId, long available) {
+    public record WarehouseStock(UUID warehouseId, UUID productId, long available) {
     }
 
     private final JdbcClient jdbc;
@@ -32,7 +35,7 @@ class AvailabilityRepository {
     }
 
     /** Only active {@code STORAGE} locations of active warehouses count (BR-2). */
-    List<WarehouseStock> reservableStock(UUID sellerId, Collection<UUID> productIds) {
+    public List<WarehouseStock> reservableStock(UUID sellerId, Collection<UUID> productIds) {
         return jdbc.sql("""
                         SELECT s.warehouse_id, s.product_id, sum(s.available) AS available
                         FROM stock_item s

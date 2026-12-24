@@ -103,6 +103,16 @@ function StaffShipmentDetail({ shipmentId }: { shipmentId: string }) {
               Receive
             </Button>
           )}
+          {rights.inspect && shipment.status === 'RECEIVED' && (
+            <Button component={Link} to={`${STAFF_SHIPMENTS_PATH}/${shipment.id}/inspect`}>
+              Inspect
+            </Button>
+          )}
+          {shipment.lines.some((line) => line.units.length > 0) && (
+            <Button component={Link} to={`${STAFF_SHIPMENTS_PATH}/${shipment.id}/barcodes`}>
+              Unit barcodes
+            </Button>
+          )}
           {rights.cancel && <StaffCancelAction shipment={shipment} />}
         </Group>
       </Group>

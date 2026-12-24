@@ -44,10 +44,11 @@ sequenceDiagram
 - **A1 — Duplicate event, even after the 30-day inbox purge:** the unique `event_id` prevents a second entry.
 - **A2 — System action:** `actorId = "system:<service>"`, `actorRoles = ["SYSTEM"]`; stored as is.
 - **A3 — Unknown action or resource type:** stored as is (the allowlist decides seller visibility at read time).
+- **A4 — Actor without a platform role:** `actorRoles = []`, e.g. `SELLER_APPLICATION_SUBMITTED` of an applicant (UC-SELLER-001); stored as an empty list.
 
 ## Error flows
 
-- **E1 — Required payload field missing** (`actorId`, `actorRoles` empty, `action`, `resourceType`, `resourceId`, `occurredAt`), or `action`/`resourceType` not `UPPER_SNAKE_CASE`, or unparseable payload: non-retryable, straight to the DLT `audit.events.dlt` for manual inspection, logged at `ERROR` (TL-9).
+- **E1 — Required payload field missing** (`actorId`, `actorRoles`, `action`, `resourceType`, `resourceId`, `occurredAt`; an empty `actorRoles` list is not missing, see A4), or `action`/`resourceType` not `UPPER_SNAKE_CASE`, or unparseable payload: non-retryable, straight to the DLT `audit.events.dlt` for manual inspection, logged at `ERROR` (TL-9).
 - **E2 — Database unavailable:** transient; retried 3 times with backoff, then DLT (TL-9).
 
 ## Business rules
@@ -64,7 +65,7 @@ sequenceDiagram
 | Field / operation | Rule | Error result |
 |---|---|---|
 | `actorId`, `action`, `resourceType`, `resourceId`, `occurredAt` | Present | No retry; DLT + `ERROR` log (TL-9) |
-| `actorRoles` | At least one value | No retry; DLT + `ERROR` log (TL-9) |
+| `actorRoles` | Present and not `null`; an empty list is valid (A4) | No retry; DLT + `ERROR` log (TL-9) |
 | `action`, `resourceType` | `^[A-Z][A-Z0-9_]*$` | No retry; DLT + `ERROR` log (TL-9) |
 | `details` | JSON object; > 16 KB replaced by `{"truncated": true}` | — |
 
@@ -94,6 +95,7 @@ sequenceDiagram
 - [ ] An `AuditRecorded` event produces exactly one `audit_entry` with all payload fields and `event_source`.
 - [ ] The same event delivered twice (also after its inbox row was purged) produces one entry.
 - [ ] A system actor `system:inventory-service` with roles `["SYSTEM"]` is stored unchanged.
+- [ ] An event with `actorRoles = []` is stored with an empty role list; an event with missing or `null` `actorRoles` ends in `audit.events.dlt` on the first attempt.
 - [ ] `details` larger than 16 KB are stored as `{"truncated": true}`.
 - [ ] `UPDATE`, `DELETE` and `TRUNCATE` on `audit_entry` fail for the app role and for the owner role (trigger).
 - [ ] An event without `action` ends in `audit.events.dlt` on the first attempt (no retries) and is logged at `ERROR`.

@@ -128,7 +128,7 @@ Immutable copy of one `audit.AuditRecorded.v1` event (ADR-0015, `events.md`).
 | `event_type` | `varchar(200)` | NOT NULL | | CloudEvents `type`, e.g. `audit.AuditRecorded.v1`. Lets a future `v2` live in the same table. |
 | `event_source` | `varchar(100)` | NOT NULL | | CloudEvents `source`, e.g. `/inventory-service` (producing service) |
 | `actor_id` | `text` | NOT NULL | | `actorId`: the Keycloak `sub` (UUID string) of a user, or `system:<service>` for system actions (ADR-0018 decision 2). This is the only text actor column in the system. |
-| `actor_roles` | `text[]` | NOT NULL | | `actorRoles`, e.g. `{WAREHOUSE_MANAGER}` or `{SYSTEM}`. Values are stored as received: they are foreign values, and consumers tolerate unknown enum values (ADR-0006). |
+| `actor_roles` | `text[]` | NOT NULL | | `actorRoles`, e.g. `{WAREHOUSE_MANAGER}` or `{SYSTEM}`; `{}` for a user without a platform role (UC-ACTIVITY-001 A4). Values are stored as received: they are foreign values, and consumers tolerate unknown enum values (ADR-0006). |
 | `seller_id` | `uuid` | NULL | | `sellerId` if the data is seller-owned. Tenant filter of the seller view. |
 | `warehouse_id` | `uuid` | NULL | | Optional `warehouseId`. Scope filter for managers. |
 | `action` | `varchar(100)` | NOT NULL | | `action`, `UPPER_SNAKE_CASE`, e.g. `STOCK_ADJUSTED`. Seller visibility is decided by the allowlist (3.3). |
@@ -147,7 +147,6 @@ There is no `updated_at`, `version` or `created_by`: rows never change, and the 
 |---|---|---|
 | `pk_audit_entry` | PK | `(id)` |
 | `uq_audit_entry_event_id` | UNIQUE | `(event_id)`: permanent duplicate guard (inbox rows are purged after 30 days) |
-| `ck_audit_entry_actor_roles` | CHECK | `cardinality(actor_roles) >= 1` |
 | `ck_audit_entry_action_format` | CHECK | `action ~ '^[A-Z][A-Z0-9_]*$'` |
 | `ck_audit_entry_resource_type_format` | CHECK | `resource_type ~ '^[A-Z][A-Z0-9_]*$'` |
 | `ck_audit_entry_details_object` | CHECK | `jsonb_typeof(details) = 'object'` |

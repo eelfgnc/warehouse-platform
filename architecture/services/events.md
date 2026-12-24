@@ -313,5 +313,6 @@ Topic `audit.events` (multi-producer by ADR-0015), key = `resourceId`.
 - **When:** a critical action listed in a service file is committed. The event is written to the outbox in the same transaction.
 - **Payload (ADR-0015):** `actorId`, `actorRoles`, `sellerId` (if seller-owned data), `action`, `resourceType`, `resourceId`, `occurredAt`, `traceId`, `details` (small object, no secrets, no unnecessary personal data).
 - **Addition agreed in phase 2:** optional `warehouseId`. Producers set it whenever the resource belongs to a warehouse; it is required for warehouse-scoped manager queries (ADR-0017 A4). It is additive and compatible within `v1` (ADR-0006).
+- **Users without a platform role** (seller applicants) are sent with `actorRoles` = `[]`. The field is always present and never `null`.
 - **System actions** (e.g. reservations, automatic task assignment, attachment cleanup, tracking-mode restore) use `actorId` = `system:<service>` and `actorRoles` = `["SYSTEM"]` (ADR-0018).
 - **Seller visibility:** activity-service shows sellers only entries whose `action` is on its seller-visible allowlist (see `activity-service.md`). Producers do not need to mark entries.

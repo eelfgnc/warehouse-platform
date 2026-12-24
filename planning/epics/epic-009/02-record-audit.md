@@ -27,6 +27,7 @@ Store every `audit.AuditRecorded.v1` event append-only so no audit data is lost 
 ## Acceptance criteria
 - [ ] All acceptance criteria of the linked use cases are covered by automated tests (unit + Testcontainers integration); test names or comments cite the UC and criterion.
 - [ ] Duplicate events stored once; unparseable -> DLT (TL-9).
+- [ ] An empty `actorRoles` list is stored as `{}`; missing or `null` -> DLT (#208).
 - [ ] The app role cannot update or delete audit rows (test).
 - [ ] Errors are problem details with the codes of the use cases (api-conventions, phase-4 TL-1/TL-5); missing token -> `401`, wrong role -> `403`; warehouse scope and seller tenancy follow ADR-0017 (out of scope -> `404`/empty page).
 - [ ] `./mvnw verify` passes (line coverage >= 75 %); `openapi.json` regenerated and committed (drift test green); CI green.

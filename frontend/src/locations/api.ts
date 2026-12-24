@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { createApiClient } from '../api/client';
+import { MAX_PAGE_SIZE } from '../api/paging';
 import type { paths } from '../api/generated/warehouse-service';
 import { unwrap } from '../api/problem';
 import type { Location, LocationAction, LocationInput, LocationType } from './types';
@@ -18,6 +19,7 @@ export interface LocationQuery {
 
 const keys = {
   all: ['locations'] as const,
+  quarantine: (warehouseId: string) => ['locations', 'quarantine', warehouseId] as const,
   list: (query: LocationQuery) => ['locations', 'list', query] as const,
   detail: (id: string) => ['locations', 'detail', id] as const,
 };
@@ -37,6 +39,37 @@ export function useLocations(query: LocationQuery) {
       unwrap(await api.GET('/api/v1/locations', { params: { query }, signal })),
     placeholderData: (previous) => previous,
   });
+}
+
+/** The places for rejected goods of one warehouse (UC-INBOUND-009). They are few: all are loaded. */
+export function useQuarantineLocations(warehouseId: string) {
+  const api = useLocationApi();
+  return useQuery({
+    queryKey: keys.quarantine(warehouseId),
+    queryFn: async ({ signal }) => {
+      const locations: Location[] = [];
+      for (let page = 0, pages = 1; page < pages; page++) {
+        const query = {
+          warehouseId,
+          type: ['QUARANTINE' as const],
+          active: true,
+          page,
+          size: MAX_PAGE_SIZE,
+          sort: ['code,asc'],
+        };
+        const answer = unwrap(await api.GET('/api/v1/locations', { params: { query }, signal }));
+        locations.push(...answer.content);
+        pages = answer.page.totalPages;
+      }
+      return locations;
+    },
+  });
+}
+
+/** Reads the locations again, after a server refused one as unusable. */
+export function useReloadLocations() {
+  const client = useQueryClient();
+  return () => void client.invalidateQueries({ queryKey: keys.all });
 }
 
 export function useLocationDetail(id: string) {

@@ -46,7 +46,7 @@ spring:
             - id: inventory-service
               uri: ${INVENTORY_SERVICE_URL:http://localhost:8085}
               predicates:
-                - Path=/api/v1/stock-summaries/**,/api/v1/inventory-units/**,/api/v1/quarantine-lots/**,/api/v1/low-stock-thresholds/**,/api/v1/stock-items/**,/api/v1/stock-adjustments/**,/api/v1/ops/inventory-units/**,/api/v1/ops/quarantine-lots/**
+                - Path=/api/v1/stock-summaries/**,/api/v1/inventory-units/**,/api/v1/quarantine-lots/**,/api/v1/low-stock-thresholds/**,/api/v1/stock-items/**,/api/v1/stock-adjustments/**,/api/v1/stock-moves/**,/api/v1/ops/inventory-units/**,/api/v1/ops/quarantine-lots/**
             - id: fulfillment-service
               uri: ${FULFILLMENT_SERVICE_URL:http://localhost:8086}
               predicates:

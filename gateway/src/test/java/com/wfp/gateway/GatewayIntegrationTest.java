@@ -71,6 +71,7 @@ class GatewayIntegrationTest {
                 Arguments.of("/api/v1/low-stock-thresholds", "inventory"),
                 Arguments.of("/api/v1/stock-items", "inventory"),
                 Arguments.of("/api/v1/stock-adjustments", "inventory"),
+                Arguments.of("/api/v1/stock-moves", "inventory"),
                 Arguments.of("/api/v1/ops/inventory-units", "inventory"),
                 Arguments.of("/api/v1/ops/quarantine-lots", "inventory"),
                 Arguments.of("/api/v1/fulfillment-orders", "fulfillment"),

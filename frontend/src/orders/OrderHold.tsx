@@ -1,31 +1,16 @@
 import { Alert, Button, Stack, Table, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { ApiError } from '../api/problem';
-import { errorMessage, messageForCode } from '../api/problemMessages';
 import { codeOf, isUnconfirmed } from '../inbound/outcome';
 import { formatDateTime } from '../products/labels';
 import { useRetryReservation } from './api';
 import { holdReasonLabel, shortageReasonLabel } from './labels';
-import { CHANGED_MESSAGE } from './outcome';
+import { CHANGED_MESSAGE, lineMessages } from './outcome';
 import type { HoldShortage, Order } from './types';
 
-/** The messages of a failed retry; `errors[]` name the short lines as `lines[i]` (UC-004 E2, E3). */
+/** The messages of a failed retry (UC-004 E2, E3). */
 function retryErrors(error: unknown, order: Order): string[] {
   if (codeOf(error) === 'CONCURRENT_MODIFICATION') return [CHANGED_MESSAGE];
-  const errors = error instanceof ApiError ? (error.problem?.errors ?? []) : [];
-  const together =
-    errors.length > 0 && errors.every((e) => e.code === 'NOT_IN_SINGLE_WAREHOUSE')
-      ? messageForCode('NOT_IN_SINGLE_WAREHOUSE')
-      : undefined;
-  return [
-    together ?? errorMessage(error),
-    ...errors.map((e) => {
-      const index = /^lines\[(\d+)\]/.exec(e.field)?.[1];
-      const sku = index === undefined ? undefined : order.lines[Number(index)]?.sku;
-      const text = e.code ? shortageReasonLabel(e.code) : 'Not possible';
-      return `${sku ?? e.field}: ${text}${e.message ? ` (${e.message})` : ''}`;
-    }),
-  ];
+  return lineMessages(error, (index) => order.lines[index]?.sku);
 }
 
 function Shortages({ shortages }: { shortages: HoldShortage[] }) {

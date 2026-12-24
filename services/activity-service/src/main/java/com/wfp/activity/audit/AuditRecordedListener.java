@@ -2,27 +2,23 @@ package com.wfp.activity.audit;
 
 import com.wfp.activity.audit.dto.AuditRecorded;
 import com.wfp.activity.common.inbox.IdempotentConsumer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /** Consumer of {@code audit.events} (UC-ACTIVITY-001). The inbox row and the audit entry share one transaction. */
 @Component
+@Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AuditRecordedListener {
 
     static final String TOPIC = "audit.events";
     static final String EVENT_TYPE = "audit.AuditRecorded.v1";
 
-    private static final Logger log = LoggerFactory.getLogger(AuditRecordedListener.class);
-
     private final IdempotentConsumer inbox;
     private final AuditRecordingService service;
-
-    AuditRecordedListener(IdempotentConsumer inbox, AuditRecordingService service) {
-        this.inbox = inbox;
-        this.service = service;
-    }
 
     @KafkaListener(topics = TOPIC)
     void onMessage(String json) {

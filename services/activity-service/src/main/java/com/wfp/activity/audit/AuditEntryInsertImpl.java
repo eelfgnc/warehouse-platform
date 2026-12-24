@@ -3,19 +3,18 @@ package com.wfp.activity.audit;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * Plain SQL, because {@code ON CONFLICT DO NOTHING} is the permanent duplicate guard: it still works when the
  * inbox row of the event has been purged (UC-ACTIVITY-001 A1).
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AuditEntryInsertImpl implements AuditEntryInsert {
 
     private final JdbcClient jdbc;
-
-    AuditEntryInsertImpl(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     @Override
     public boolean insertIfAbsent(NewAuditEntry entry) {

@@ -10,8 +10,9 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.regex.Pattern;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,8 @@ import tools.jackson.databind.JsonNode;
  * retried as if it were a transient error (TL-9). Messages name the field, never its value.
  */
 @Service
+@Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AuditRecordingService {
 
     static final int MAX_DETAILS_BYTES = 16 * 1024;
@@ -33,15 +36,8 @@ class AuditRecordingService {
     private static final Instant EARLIEST = Instant.parse("0001-01-01T00:00:00Z");
     private static final Instant LATEST = Instant.parse("9999-12-31T23:59:59.999Z");
 
-    private static final Logger log = LoggerFactory.getLogger(AuditRecordingService.class);
-
     private final AuditEntryRepository entries;
     private final Clock clock;
-
-    AuditRecordingService(AuditEntryRepository entries, Clock clock) {
-        this.entries = entries;
-        this.clock = clock;
-    }
 
     /** Runs in the inbox transaction of the caller. */
     @Transactional(propagation = Propagation.MANDATORY)

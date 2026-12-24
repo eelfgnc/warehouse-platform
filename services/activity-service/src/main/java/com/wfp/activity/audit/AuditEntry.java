@@ -7,6 +7,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -15,6 +18,8 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Immutable
 @Table(name = "audit_entry")
+@Getter(AccessLevel.PACKAGE)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class AuditEntry {
 
     @Id
@@ -49,66 +54,7 @@ class AuditEntry {
     @Column(name = "recorded_at")
     private Instant recordedAt;
 
-    protected AuditEntry() {
-    }
-
-    UUID getId() {
-        return id;
-    }
-
-    UUID getEventId() {
-        return eventId;
-    }
-
-    String getEventType() {
-        return eventType;
-    }
-
-    String getEventSource() {
-        return eventSource;
-    }
-
-    String getActorId() {
-        return actorId;
-    }
-
     List<String> getActorRoles() {
         return List.of(actorRoles);
-    }
-
-    UUID getSellerId() {
-        return sellerId;
-    }
-
-    UUID getWarehouseId() {
-        return warehouseId;
-    }
-
-    String getAction() {
-        return action;
-    }
-
-    String getResourceType() {
-        return resourceType;
-    }
-
-    String getResourceId() {
-        return resourceId;
-    }
-
-    Instant getOccurredAt() {
-        return occurredAt;
-    }
-
-    String getTraceId() {
-        return traceId;
-    }
-
-    String getDetails() {
-        return details;
-    }
-
-    Instant getRecordedAt() {
-        return recordedAt;
     }
 }

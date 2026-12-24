@@ -282,6 +282,124 @@
         }
       }
     },
+    "/api/v1/ops/inbound-shipments/{shipmentId}/inspect" : {
+      "post" : {
+        "tags" : [ "inbound-shipments" ],
+        "summary" : "Record the inspection of a received shipment (worker, manager)",
+        "description" : "Every line needs a result: accepted plus rejected is the received quantity. Serialized units get barcodes, returned in the order of units[]. Status INSPECTED, or COMPLETED if nothing is accepted.",
+        "operationId" : "inspectInboundShipment",
+        "parameters" : [ {
+          "name" : "shipmentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "UUID of this request; a repeated request returns the first answer",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InspectShipmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The shipment, status INSPECTED or COMPLETED",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaffShipmentResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, invalid ID, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a worker or manager (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown, a draft, or in a warehouse outside the caller's scope (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Not received (INVALID_STATE_TRANSITION), CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, INSPECTION_QUANTITY_MISMATCH, REJECTION_NOTE_REQUIRED, INVALID_LOCATION, INVALID_ATTACHMENT, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "The photos cannot be checked (SERVICE_UNAVAILABLE)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ops/inbound-shipments/{shipmentId}/cancel" : {
       "post" : {
         "tags" : [ "inbound-shipments" ],
@@ -1172,9 +1290,30 @@
           "putAwayQuantity" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "rejections" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ShipmentRejection"
+            }
+          },
+          "attachmentIds" : {
+            "type" : "array",
+            "description" : "Photos in attachment-service",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "units" : {
+            "type" : "array",
+            "description" : "Serialized products only, after inspection",
+            "items" : {
+              "$ref" : "#/components/schemas/ShipmentUnit"
+            }
           }
         },
-        "required" : [ "expectedQuantity", "id", "lineNo", "productId", "productName", "putAwayQuantity", "sku", "trackingMode" ]
+        "required" : [ "attachmentIds", "expectedQuantity", "id", "lineNo", "productId", "productName", "putAwayQuantity", "rejections", "sku", "trackingMode", "units" ]
       },
       "ShipmentPackage" : {
         "type" : "object",
@@ -1202,6 +1341,23 @@
           }
         },
         "required" : [ "id", "packageNo", "receiptFlags" ]
+      },
+      "ShipmentRejection" : {
+        "type" : "object",
+        "properties" : {
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "note" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "quantity", "reasonCode" ]
       },
       "ShipmentResponse" : {
         "type" : "object",
@@ -1283,6 +1439,26 @@
           }
         },
         "required" : [ "createdAt", "id", "lines", "packages", "shipTo", "shipmentNumber", "status", "version" ]
+      },
+      "ShipmentUnit" : {
+        "type" : "object",
+        "properties" : {
+          "barcode" : {
+            "type" : "string"
+          },
+          "manufacturerSerial" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "type" : "string",
+            "enum" : [ "ACCEPTED", "REJECTED" ]
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
+          }
+        },
+        "required" : [ "barcode", "outcome" ]
       },
       "ReceiveShipmentRequest" : {
         "type" : "object",
@@ -1400,9 +1576,30 @@
             "type" : "integer",
             "format" : "int32",
             "description" : "Accepted but not yet put away; set at inspection"
+          },
+          "rejections" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ShipmentRejection"
+            }
+          },
+          "attachmentIds" : {
+            "type" : "array",
+            "description" : "Photos in attachment-service",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "units" : {
+            "type" : "array",
+            "description" : "Serialized products only, after inspection; in the order of the inspection request",
+            "items" : {
+              "$ref" : "#/components/schemas/StaffShipmentUnit"
+            }
           }
         },
-        "required" : [ "expectedQuantity", "id", "lineNo", "productId", "productName", "putAwayQuantity", "sku", "trackingMode" ]
+        "required" : [ "attachmentIds", "expectedQuantity", "id", "lineNo", "productId", "productName", "putAwayQuantity", "rejections", "sku", "trackingMode", "units" ]
       },
       "StaffShipmentResponse" : {
         "type" : "object",
@@ -1530,6 +1727,151 @@
           }
         },
         "required" : [ "createdAt", "id", "lines", "packages", "sellerId", "shipTo", "shipmentNumber", "status", "version", "warehouseId" ]
+      },
+      "StaffShipmentUnit" : {
+        "type" : "object",
+        "properties" : {
+          "index" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "0-based position in the line"
+          },
+          "unitId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "barcode" : {
+            "type" : "string"
+          },
+          "manufacturerSerial" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "type" : "string",
+            "enum" : [ "ACCEPTED", "REJECTED" ]
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
+          }
+        },
+        "required" : [ "barcode", "index", "outcome", "unitId" ]
+      },
+      "InspectShipmentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "quarantineLocationId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Required if anything is rejected: an active QUARANTINE location of the warehouse"
+          },
+          "lines" : {
+            "type" : "array",
+            "description" : "Exactly one entry per line of the shipment",
+            "items" : {
+              "$ref" : "#/components/schemas/InspectedLine"
+            },
+            "maxItems" : 100,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "lines", "version" ]
+      },
+      "InspectedLine" : {
+        "type" : "object",
+        "properties" : {
+          "lineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "acceptedQuantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 0
+          },
+          "rejectedQuantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 0
+          },
+          "rejections" : {
+            "type" : "array",
+            "description" : "Why units were rejected; the quantities add up to rejectedQuantity",
+            "items" : {
+              "$ref" : "#/components/schemas/InspectedRejection"
+            },
+            "maxItems" : 7,
+            "minItems" : 0
+          },
+          "attachmentIds" : {
+            "type" : "array",
+            "description" : "Photos in attachment-service, at most 100 different ones per request",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 10,
+            "minItems" : 0
+          },
+          "units" : {
+            "type" : "array",
+            "description" : "Serialized products only: one per received unit, in the order of labelling. If left out, the accepted units are generated first, then the rejected ones.",
+            "items" : {
+              "$ref" : "#/components/schemas/InspectedUnit"
+            },
+            "maxItems" : 2000,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "acceptedQuantity", "lineId", "rejectedQuantity" ]
+      },
+      "InspectedRejection" : {
+        "type" : "object",
+        "properties" : {
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1
+          },
+          "note" : {
+            "type" : "string",
+            "description" : "Required for OTHER",
+            "maxLength" : 1000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "quantity", "reasonCode" ]
+      },
+      "InspectedUnit" : {
+        "type" : "object",
+        "properties" : {
+          "outcome" : {
+            "type" : "string",
+            "enum" : [ "ACCEPTED", "REJECTED" ]
+          },
+          "manufacturerSerial" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "description" : "Rejected units only; one of the line's rejection reasons",
+            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
+          }
+        },
+        "required" : [ "outcome" ]
       },
       "StaffCancelShipmentRequest" : {
         "type" : "object",

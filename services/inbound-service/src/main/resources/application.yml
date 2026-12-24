@@ -21,6 +21,9 @@ spring:
       ddl-auto: validate
     properties:
       hibernate.jdbc.time_zone: UTC
+      # an inspection inserts one row per unit of a serialized product
+      hibernate.jdbc.batch_size: 50
+      hibernate.order_inserts: true
   jackson:
     default-property-inclusion: non_null
   kafka:
@@ -74,6 +77,11 @@ springdoc:
     enabled: false
 
 inbound:
+  # validates the photos of an inspection with the caller's token (UC-ATTACHMENT-004)
+  attachment:
+    url: ${ATTACHMENT_SERVICE_URL:http://localhost:8087}
+    connect-timeout: 2s
+    read-timeout: 5s
   # fills empty read models on start (UC-INBOUND-011); READ_MODEL_BACKFILL=force reads everything again
   backfill:
     mode: ${READ_MODEL_BACKFILL:}

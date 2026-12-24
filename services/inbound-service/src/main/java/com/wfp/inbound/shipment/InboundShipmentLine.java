@@ -3,7 +3,10 @@ package com.wfp.inbound.shipment;
 import com.wfp.inbound.common.util.Ids;
 import com.wfp.inbound.readmodel.ReadModels;
 import com.wfp.inbound.readmodel.TrackingMode;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -11,12 +14,19 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 
 @Entity
 @Table(name = "inbound_shipment_line")
@@ -71,6 +81,23 @@ public class InboundShipmentLine {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @OneToMany(mappedBy = "line", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("reasonCode")
+    @BatchSize(size = 100)
+    private List<InboundLineRejection> rejections = new ArrayList<>();
+
+    @ElementCollection
+    @CollectionTable(name = "inbound_line_attachment", joinColumns = @JoinColumn(name = "line_id"))
+    @OrderBy("attachmentId")
+    @BatchSize(size = 100)
+    @Getter(AccessLevel.NONE)
+    private List<LineAttachment> attachments = new ArrayList<>();
+
+    @OneToMany(mappedBy = "line", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("unitIndex")
+    @BatchSize(size = 100)
+    private List<InboundUnit> units = new ArrayList<>();
+
     InboundShipmentLine(InboundShipment shipment, int lineNo, ReadModels.Product product, int expectedQuantity,
                         Instant now) {
         this.id = Ids.newId();
@@ -94,6 +121,30 @@ public class InboundShipmentLine {
     void receive(int quantity, Instant now) {
         receivedQuantity = quantity;
         updatedAt = now;
+    }
+
+    /** @param barcodes one for every unit of the result, taken in order */
+    void inspect(InspectionResult result, Iterator<String> barcodes, Instant now) {
+        acceptedQuantity = result.accepted();
+        rejectedQuantity = result.rejected();
+        result.rejections().forEach(r -> rejections.add(new InboundLineRejection(this, r, now)));
+        result.attachmentIds().forEach(id -> attachments.add(new LineAttachment(id, shipment.getId(), sellerId, now)));
+        for (int i = 0; i < result.units().size(); i++) {
+            units.add(new InboundUnit(this, i, barcodes.next(), result.units().get(i), now));
+        }
+        updatedAt = now;
+    }
+
+    public List<InboundLineRejection> getRejections() {
+        return Collections.unmodifiableList(rejections);
+    }
+
+    public List<UUID> getAttachmentIds() {
+        return attachments.stream().map(LineAttachment::attachmentId).toList();
+    }
+
+    public List<InboundUnit> getUnits() {
+        return Collections.unmodifiableList(units);
     }
 
     /** The column is a smallint; callers work with {@code int}. */

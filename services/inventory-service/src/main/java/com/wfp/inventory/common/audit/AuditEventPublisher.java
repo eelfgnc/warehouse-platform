@@ -38,23 +38,33 @@ public class AuditEventPublisher {
     public void record(String action, String resourceType, UUID resourceId, UUID sellerId, Map<String, Object> details) {
         CurrentUser user = currentUser.require();
         publish(user.userId().toString(), List.copyOf(user.roles().stream().sorted().toList()),
-                action, resourceType, resourceId, sellerId, details);
+                action, resourceType, resourceId, sellerId, null, details);
     }
 
     /** Action without a human actor (event handlers, scheduled jobs). */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordAsSystem(String action, String resourceType, UUID resourceId, UUID sellerId,
                                Map<String, Object> details) {
-        publish(SYSTEM_ACTOR, List.of("SYSTEM"), action, resourceType, resourceId, sellerId, details);
+        recordAsSystem(action, resourceType, resourceId, sellerId, null, details);
+    }
+
+    /** As above, for a resource that belongs to a warehouse (events.md, {@code warehouseId}). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordAsSystem(String action, String resourceType, UUID resourceId, UUID sellerId, UUID warehouseId,
+                               Map<String, Object> details) {
+        publish(SYSTEM_ACTOR, List.of("SYSTEM"), action, resourceType, resourceId, sellerId, warehouseId, details);
     }
 
     private void publish(String actorId, List<String> actorRoles, String action, String resourceType,
-                         UUID resourceId, UUID sellerId, Map<String, Object> details) {
+                         UUID resourceId, UUID sellerId, UUID warehouseId, Map<String, Object> details) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("actorId", actorId);
         data.put("actorRoles", actorRoles);
         if (sellerId != null) {
             data.put("sellerId", sellerId.toString());
+        }
+        if (warehouseId != null) {
+            data.put("warehouseId", warehouseId.toString());
         }
         data.put("action", action);
         data.put("resourceType", resourceType);

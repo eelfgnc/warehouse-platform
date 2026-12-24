@@ -6,8 +6,11 @@ import com.wfp.inbound.readmodel.ReadModels;
 import com.wfp.inbound.readmodel.TrackingMode;
 import com.wfp.inbound.shipment.InboundShipment;
 import com.wfp.inbound.shipment.InboundShipmentLine;
+import com.wfp.inbound.shipment.InboundUnit;
+import com.wfp.inbound.shipment.RejectionReason;
 import com.wfp.inbound.shipment.ShipTo;
 import com.wfp.inbound.shipment.ShipmentStatus;
+import com.wfp.inbound.shipment.UnitOutcome;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -41,14 +44,33 @@ public record StaffShipmentResponse(
             @Schema(requiredMode = REQUIRED) TrackingMode trackingMode,
             @Schema(requiredMode = REQUIRED) int expectedQuantity, Integer receivedQuantity, Integer acceptedQuantity,
             Integer rejectedQuantity, @Schema(requiredMode = REQUIRED) int putAwayQuantity,
-            @Schema(description = "Accepted but not yet put away; set at inspection") Integer remainingPutAwayQuantity) {
+            @Schema(description = "Accepted but not yet put away; set at inspection") Integer remainingPutAwayQuantity,
+            @Schema(requiredMode = REQUIRED) List<ShipmentResponse.Rejection> rejections,
+            @Schema(requiredMode = REQUIRED, description = "Photos in attachment-service") List<UUID> attachmentIds,
+            @Schema(requiredMode = REQUIRED, description = "Serialized products only, after inspection; in the order "
+                    + "of the inspection request") List<Unit> units) {
 
         static Line from(InboundShipmentLine l) {
             Integer accepted = l.getAcceptedQuantity();
             return new Line(l.getId(), l.getLineNo(), l.getProductId(), l.getSku(), l.getProductName(),
                     l.getTrackingMode(), l.getExpectedQuantity(), l.getReceivedQuantity(), accepted,
                     l.getRejectedQuantity(), l.getPutAwayQuantity(),
-                    accepted == null ? null : accepted - l.getPutAwayQuantity());
+                    accepted == null ? null : accepted - l.getPutAwayQuantity(),
+                    l.getRejections().stream().map(ShipmentResponse.Rejection::from).toList(), l.getAttachmentIds(),
+                    l.getUnits().stream().map(Unit::from).toList());
+        }
+    }
+
+    @Schema(name = "StaffShipmentUnit")
+    public record Unit(
+            @Schema(requiredMode = REQUIRED, description = "0-based position in the line") int index,
+            @Schema(requiredMode = REQUIRED) UUID unitId, @Schema(requiredMode = REQUIRED) String barcode,
+            String manufacturerSerial, @Schema(requiredMode = REQUIRED) UnitOutcome outcome,
+            RejectionReason reasonCode) {
+
+        static Unit from(InboundUnit u) {
+            return new Unit(u.getUnitIndex(), u.getId(), u.getBarcode(), u.getManufacturerSerial(), u.getOutcome(),
+                    u.getReasonCode());
         }
     }
 

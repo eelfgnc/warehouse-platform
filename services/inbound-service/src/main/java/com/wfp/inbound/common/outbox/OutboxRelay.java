@@ -6,9 +6,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.producer.ProducerRecord;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -32,13 +32,13 @@ import tools.jackson.databind.json.JsonMapper;
  * CloudEvents structured mode (ADR-0012).
  */
 @Component
+@Slf4j
+@RequiredArgsConstructor
 public class OutboxRelay {
 
     /** Arbitrary constant, unique per service database ("ware" in ASCII plus a counter). */
     static final long RELAY_LOCK_KEY = 0x7761_7265_0000_0001L;
     private static final Duration MAX_BACKOFF = Duration.ofSeconds(30);
-
-    private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
 
     private final OutboxEventRepository repository;
     private final KafkaTemplate<String, String> kafka;
@@ -48,15 +48,6 @@ public class OutboxRelay {
 
     private int consecutiveFailures;
     private Instant retryNotBefore = Instant.MIN;
-
-    public OutboxRelay(OutboxEventRepository repository, KafkaTemplate<String, String> kafka,
-                       OutboxProperties properties, JsonMapper json, Clock clock) {
-        this.repository = repository;
-        this.kafka = kafka;
-        this.properties = properties;
-        this.json = json;
-        this.clock = clock;
-    }
 
     @Scheduled(fixedDelayString = "${inbound.outbox.relay-delay}")
     @Transactional

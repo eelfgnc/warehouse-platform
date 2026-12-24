@@ -31,6 +31,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -50,6 +52,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RestController
 @RequestMapping("/api/v1/inbound-shipments")
 @Tag(name = "inbound-shipments")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class InboundShipmentController {
 
     /** Largest page index that cannot overflow {@code page * size} for size <= 100. */
@@ -63,15 +66,6 @@ class InboundShipmentController {
     private final IdempotencyService idempotency;
     private final RequestHasher hasher;
     private final JsonMapper json;
-
-    InboundShipmentController(InboundShipmentService service, CurrentUserProvider currentUser,
-                              IdempotencyService idempotency, RequestHasher hasher, JsonMapper json) {
-        this.service = service;
-        this.currentUser = currentUser;
-        this.idempotency = idempotency;
-        this.hasher = hasher;
-        this.json = json;
-    }
 
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize(SELLER)

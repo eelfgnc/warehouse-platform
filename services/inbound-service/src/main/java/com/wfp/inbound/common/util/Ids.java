@@ -2,14 +2,14 @@ package com.wfp.inbound.common.util;
 
 import java.security.SecureRandom;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** UUIDv7 generation (ADR-0018 decision 1): the ID is known before insert. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Ids {
 
     private static final SecureRandom RANDOM = new SecureRandom();
-
-    private Ids() {
-    }
 
     public static UUID newId() {
         long millis = System.currentTimeMillis();

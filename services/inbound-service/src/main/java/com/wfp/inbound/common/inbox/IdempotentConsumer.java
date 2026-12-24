@@ -5,8 +5,8 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -62,20 +62,16 @@ import tools.jackson.databind.json.JsonMapper;
  * event with the type name copied from {@code events.md}: a misspelled type would otherwise ignore every event.
  */
 @Component
+@Slf4j
+@RequiredArgsConstructor
 public class IdempotentConsumer {
 
-    private static final Logger log = LoggerFactory.getLogger(IdempotentConsumer.class);
     /** {@code <domain>.<EventName>.v<major>}, e.g. {@code inbound.InboundShipmentSubmitted.v1} (events.md). */
     private static final Pattern EVENT_TYPE = Pattern.compile("^[a-z][a-z0-9-]*\\.[A-Z][A-Za-z0-9]*\\.v[0-9]+$");
     private static final Pattern TRACEPARENT = Pattern.compile("^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$");
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
-
-    public IdempotentConsumer(JdbcClient jdbc, JsonMapper json) {
-        this.jdbc = jdbc;
-        this.json = json;
-    }
 
     /** @return true if the handler ran, false if the event was a duplicate */
     @Transactional

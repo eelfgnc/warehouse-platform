@@ -7,10 +7,13 @@ import com.wfp.inbound.common.util.Timestamps;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /** Events and audit entries of a shipment (architecture/services/events.md), written in the caller's transaction. */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ShipmentEvents {
 
     static final String TOPIC = "inbound.inbound-shipment.events";
@@ -19,11 +22,6 @@ class ShipmentEvents {
 
     private final OutboxPublisher outbox;
     private final AuditEventPublisher audit;
-
-    ShipmentEvents(OutboxPublisher outbox, AuditEventPublisher audit) {
-        this.outbox = outbox;
-        this.audit = audit;
-    }
 
     void submitted(InboundShipment s) {
         Map<String, Object> data = commonFields(s);

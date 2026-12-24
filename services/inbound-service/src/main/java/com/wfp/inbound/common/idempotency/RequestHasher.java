@@ -6,19 +6,17 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.TreeMap;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** SHA-256 over operation + path + canonical body (ADR-0018 6.3). Key order and whitespace do not matter. */
 @Component
+@RequiredArgsConstructor
 public class RequestHasher {
 
     private final JsonMapper json;
-
-    public RequestHasher(JsonMapper json) {
-        this.json = json;
-    }
 
     public String hash(String operation, String path, String body) {
         String canonicalBody = body == null || body.isBlank() ? "" : canonical(json.readTree(body));

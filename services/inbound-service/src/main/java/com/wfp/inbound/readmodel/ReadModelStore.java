@@ -2,6 +2,8 @@ package com.wfp.inbound.readmodel;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -10,13 +12,10 @@ import org.springframework.stereotype.Repository;
  * and backfill may arrive in any order. Each method returns whether the row was written.
  */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ReadModelStore {
 
     private final JdbcClient jdbc;
-
-    ReadModelStore(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     boolean save(ProductSnapshot p) {
         return jdbc.sql("""

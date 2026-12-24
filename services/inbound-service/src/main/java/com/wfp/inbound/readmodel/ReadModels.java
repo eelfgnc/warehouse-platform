@@ -9,11 +9,14 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /** What the business code may read of other services' data. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ReadModels {
 
     public record Product(UUID id, UUID sellerId, String sku, String name, TrackingMode trackingMode, boolean active) {
@@ -32,10 +35,6 @@ public class ReadModels {
             """;
 
     private final JdbcClient jdbc;
-
-    ReadModels(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     /** The known products of a seller; unknown and foreign ones are left out, so a caller cannot tell them apart. */
     public Map<UUID, Product> products(UUID sellerId, Collection<UUID> ids) {

@@ -2,11 +2,14 @@ package com.wfp.inbound.readmodel;
 
 import com.wfp.inbound.common.inbox.IdempotentConsumer;
 import com.wfp.inbound.common.inbox.NonRetryableEventException;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /** UC-INBOUND-011: every event carries the full snapshot, so all types of a topic are handled the same way. */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ReadModelListener {
 
     static final String PRODUCTS = "catalog.product.events";
@@ -15,11 +18,6 @@ class ReadModelListener {
 
     private final IdempotentConsumer inbox;
     private final ReadModelStore store;
-
-    ReadModelListener(IdempotentConsumer inbox, ReadModelStore store) {
-        this.inbox = inbox;
-        this.store = store;
-    }
 
     @KafkaListener(topics = PRODUCTS)
     void onProduct(String json) {

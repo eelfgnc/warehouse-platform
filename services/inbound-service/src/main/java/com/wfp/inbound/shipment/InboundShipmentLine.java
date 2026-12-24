@@ -14,9 +14,14 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "inbound_shipment_line")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class InboundShipmentLine {
 
     @Id
@@ -66,9 +71,6 @@ public class InboundShipmentLine {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    protected InboundShipmentLine() {
-    }
-
     InboundShipmentLine(InboundShipment shipment, int lineNo, ReadModels.Product product, int expectedQuantity,
                         Instant now) {
         this.id = Ids.newId();
@@ -89,47 +91,8 @@ public class InboundShipmentLine {
         updatedAt = now;
     }
 
-    public UUID getId() {
-        return id;
-    }
-
+    /** The column is a smallint; callers work with {@code int}. */
     public int getLineNo() {
         return lineNo;
-    }
-
-    public UUID getProductId() {
-        return productId;
-    }
-
-    public String getSku() {
-        return sku;
-    }
-
-    public String getProductName() {
-        return productName;
-    }
-
-    public TrackingMode getTrackingMode() {
-        return trackingMode;
-    }
-
-    public int getExpectedQuantity() {
-        return expectedQuantity;
-    }
-
-    public Integer getReceivedQuantity() {
-        return receivedQuantity;
-    }
-
-    public Integer getAcceptedQuantity() {
-        return acceptedQuantity;
-    }
-
-    public Integer getRejectedQuantity() {
-        return rejectedQuantity;
-    }
-
-    public int getPutAwayQuantity() {
-        return putAwayQuantity;
     }
 }

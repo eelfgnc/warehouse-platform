@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -20,6 +22,7 @@ import org.springframework.stereotype.Repository;
 
 /** The seller list of UC-INBOUND-006. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ShipmentQueryRepository {
 
     /** Null (or empty) means "not filtered". */
@@ -28,10 +31,6 @@ class ShipmentQueryRepository {
     }
 
     private final JdbcClient jdbc;
-
-    ShipmentQueryRepository(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     Page<ShipmentSummaryResponse> search(Filter filter, ShipmentSort sort, int page, int size) {
         Map<String, Object> params = new HashMap<>();

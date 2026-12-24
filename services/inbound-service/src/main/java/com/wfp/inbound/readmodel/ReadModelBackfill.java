@@ -8,8 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -23,9 +22,8 @@ import org.springframework.web.client.RestClientResponseException;
  * again until the owner answers, so the service starts without the others.
  */
 @Component
+@Slf4j
 class ReadModelBackfill implements SmartInitializingSingleton {
-
-    private static final Logger log = LoggerFactory.getLogger(ReadModelBackfill.class);
 
     /**
      * @param cursor the time by which the owner sorts, or null if it sorts by the ID, which never changes

@@ -3,6 +3,7 @@ package com.wfp.inbound.common.web;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
  * handler continue it.
  */
 @Component
+@RequiredArgsConstructor
 public class CorrelationContext {
 
     public static final String MDC_TRACE_ID = "traceId";
@@ -22,10 +24,6 @@ public class CorrelationContext {
     public static final String MDC_TRACEPARENT = "traceparent";
 
     private final ObjectProvider<Tracer> tracer;
-
-    public CorrelationContext(ObjectProvider<Tracer> tracer) {
-        this.tracer = tracer;
-    }
 
     /** Trace ID of the current span, or the one the correlation filter / consumer put in the logging context. */
     public Optional<String> traceId() {

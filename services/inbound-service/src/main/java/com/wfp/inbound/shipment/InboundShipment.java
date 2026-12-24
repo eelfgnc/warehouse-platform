@@ -19,10 +19,15 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /** Aggregate root: a shipment with its lines and packages. Columns of later steps are added with their use cases. */
 @Entity
 @Table(name = "inbound_shipment")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class InboundShipment {
 
     @Id
@@ -107,9 +112,6 @@ public class InboundShipment {
     @OrderBy("packageNo")
     private List<InboundPackage> packages = new ArrayList<>();
 
-    protected InboundShipment() {
-    }
-
     InboundShipment(String shipmentNumber, UUID sellerId, ReadModels.Warehouse warehouse, LocalDate expectedArrivalDate,
                     UUID userId, Instant now) {
         this.id = Ids.newId();
@@ -165,78 +167,6 @@ public class InboundShipment {
         cancelledByUserId = userId;
         updatedAt = now;
         updatedByUserId = userId;
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public String getShipmentNumber() {
-        return shipmentNumber;
-    }
-
-    public UUID getSellerId() {
-        return sellerId;
-    }
-
-    public UUID getWarehouseId() {
-        return warehouseId;
-    }
-
-    public ShipmentStatus getStatus() {
-        return status;
-    }
-
-    public LocalDate getExpectedArrivalDate() {
-        return expectedArrivalDate;
-    }
-
-    public ShipTo getShipTo() {
-        return shipTo;
-    }
-
-    public Instant getSubmittedAt() {
-        return submittedAt;
-    }
-
-    public Instant getReceivedAt() {
-        return receivedAt;
-    }
-
-    public Integer getPackagesReceivedCount() {
-        return packagesReceivedCount;
-    }
-
-    public Boolean getHasDiscrepancy() {
-        return hasDiscrepancy;
-    }
-
-    public Instant getInspectedAt() {
-        return inspectedAt;
-    }
-
-    public Instant getCompletedAt() {
-        return completedAt;
-    }
-
-    public Instant getCancelledAt() {
-        return cancelledAt;
-    }
-
-    public ShipmentStatus getCancelledFromStatus() {
-        return cancelledFromStatus;
-    }
-
-    public String getCancelReason() {
-        return cancelReason;
-    }
-
-    public String getCancelReasonCode() {
-        return cancelReasonCode;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
     }
 
     /** Null until the shipment is saved: Spring Data tells new rows apart by it. */

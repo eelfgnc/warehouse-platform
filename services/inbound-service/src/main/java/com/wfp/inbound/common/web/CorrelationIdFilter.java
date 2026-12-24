@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -18,15 +19,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * if there is none, a new ID is generated so errors and logs can still be correlated.
  * Runs first in the security filter chain, so 401/403 responses carry the header as well.
  */
+@RequiredArgsConstructor
 public class CorrelationIdFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-Correlation-Id";
 
     private final CorrelationContext correlation;
-
-    public CorrelationIdFilter(CorrelationContext correlation) {
-        this.correlation = correlation;
-    }
 
     private static final Pattern TRACEPARENT = Pattern.compile("^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$");
 

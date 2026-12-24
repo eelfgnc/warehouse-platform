@@ -27,6 +27,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -39,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
  * and no audit entry before submit or cancel.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class InboundShipmentService {
 
     private static final int MAX_SERIALIZED_UNITS = 2_000;
@@ -51,16 +54,6 @@ public class InboundShipmentService {
     private final ShipmentEvents events;
     private final JdbcClient jdbc;
     private final Clock clock;
-
-    InboundShipmentService(InboundShipmentRepository shipments, ShipmentQueryRepository queries, ReadModels readModels,
-                           ShipmentEvents events, JdbcClient jdbc, Clock clock) {
-        this.shipments = shipments;
-        this.queries = queries;
-        this.readModels = readModels;
-        this.events = events;
-        this.jdbc = jdbc;
-        this.clock = clock;
-    }
 
     @Transactional
     public ShipmentResponse create(CurrentUser user, CreateShipmentRequest request) {

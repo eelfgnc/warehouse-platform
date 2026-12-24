@@ -11,11 +11,16 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "inbound_package")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class InboundPackage {
 
     @Id
@@ -46,9 +51,6 @@ public class InboundPackage {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    protected InboundPackage() {
-    }
-
     InboundPackage(InboundShipment shipment, int packageNo, String carrier, String trackingNumber, Instant now) {
         this.id = Ids.newId();
         this.shipment = shipment;
@@ -60,23 +62,12 @@ public class InboundPackage {
         this.updatedAt = now;
     }
 
-    public UUID getId() {
-        return id;
-    }
-
-    public int getPackageNo() {
-        return packageNo;
-    }
-
-    public String getCarrier() {
-        return carrier;
-    }
-
-    public String getTrackingNumber() {
-        return trackingNumber;
-    }
-
     public List<String> getReceiptFlags() {
         return List.of(receiptFlags);
+    }
+
+    /** The column is a smallint; callers work with {@code int}. */
+    public int getPackageNo() {
+        return packageNo;
     }
 }

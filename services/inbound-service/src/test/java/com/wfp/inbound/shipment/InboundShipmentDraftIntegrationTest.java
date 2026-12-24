@@ -10,9 +10,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.wfp.inbound.support.TestTokens;
 import java.time.LocalDate;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -297,14 +301,31 @@ class InboundShipmentDraftIntegrationTest extends ShipmentTestBase {
         mvc.perform(get(PATH)).andExpect(status().isUnauthorized());
     }
 
-    /** UC-001 ac2, UC-006 ac3: checked on the published schema, so a new field cannot slip through. */
+    /**
+     * UC-001 ac2, UC-006 ac3, UC-005 ac7: checked on the published schema, so a new field cannot slip through. Covers
+     * every schema a seller path can reach; the staff views ({@code /api/v1/ops}) may show warehouse data.
+     */
     @Test
-    void theApiDocumentHasNoWarehouseData() throws Exception {
+    void theSellerApiHasNoWarehouseOrStaffData() throws Exception {
         JsonNode document = json.readTree(mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString());
+        Deque<JsonNode> open = new ArrayDeque<>();
+        document.get("paths").forEachEntry((path, operations) -> {
+            if (!path.startsWith("/api/v1/ops/")) {
+                open.add(operations);
+            }
+        });
+        Set<String> seen = new HashSet<>();
         List<String> fields = new ArrayList<>();
-        document.at("/components/schemas").forEachEntry((schema, definition) ->
-                definition.path("properties").forEachEntry((name, type) -> fields.add(name)));
+        while (!open.isEmpty()) {
+            JsonNode node = open.pop();
+            node.path("properties").forEachEntry((name, type) -> fields.add(name));
+            String ref = node.path("$ref").asString("");
+            if (!ref.isEmpty() && seen.add(ref)) {
+                open.add(document.at(ref.substring(1)));
+            }
+            node.forEach(open::add);
+        }
         assertThat(fields).contains("shipTo", "shipmentNumber")
-                .noneMatch(name -> name.toLowerCase().matches(".*(warehouse|location|userid).*"));
+                .noneMatch(name -> name.toLowerCase().matches(".*(warehouse|location|userid|cancelnote).*"));
     }
 }

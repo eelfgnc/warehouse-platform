@@ -37,7 +37,7 @@ class AccessRulesIntegrationTest extends IntegrationTestBase {
         List<String> staff = List.of(Roles.WAREHOUSE_WORKER, Roles.WAREHOUSE_MANAGER, Roles.ADMIN);
         List<String> seller = List.of(Roles.SELLER, Roles.ADMIN);
         return Stream.of(
-                arguments("/api/v1/ops/inbound-shipments", staff),
+                arguments("/api/v1/ops/inbound-shipments/0198c3a0-0000-7000-8000-0000000000c1/no-endpoint", staff),
                 arguments("/api/v1/ops/inbound-shipments/0198c3a0-0000-7000-8000-0000000000c1/receive", staff),
                 arguments("/api/v1/inbound-shipments/0198c3a0-0000-7000-8000-0000000000c1/no-endpoint", seller),
                 arguments("/no/such/path", USER_ROLES),

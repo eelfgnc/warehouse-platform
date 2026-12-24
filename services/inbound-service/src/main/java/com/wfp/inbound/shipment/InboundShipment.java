@@ -61,6 +61,9 @@ public class InboundShipment {
     @Column(name = "received_at")
     private Instant receivedAt;
 
+    @Column(name = "received_by_user_id")
+    private UUID receivedByUserId;
+
     @Column(name = "packages_received_count")
     private Integer packagesReceivedCount;
 
@@ -70,8 +73,17 @@ public class InboundShipment {
     @Column(name = "inspected_at")
     private Instant inspectedAt;
 
+    @Column(name = "inspected_by_user_id")
+    private UUID inspectedByUserId;
+
+    @Column(name = "quarantine_location_id")
+    private UUID quarantineLocationId;
+
     @Column(name = "completed_at")
     private Instant completedAt;
+
+    @Column(name = "completed_by_user_id")
+    private UUID completedByUserId;
 
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
@@ -88,6 +100,10 @@ public class InboundShipment {
 
     @Column(name = "cancel_reason_code")
     private String cancelReasonCode;
+
+    /** Staff only: never part of a seller view or an event (TL-33). */
+    @Column(name = "cancel_note")
+    private String cancelNote;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -160,9 +176,25 @@ public class InboundShipment {
     }
 
     void cancelBySeller(String reason, UUID userId, Instant now) {
+        cancel(userId, now);
+        cancelReason = reason;
+    }
+
+    /** UC-INBOUND-005: the seller sees the code, the note stays with the staff. */
+    void cancelByStaff(CancelReasonCode reasonCode, String note, UUID userId, Instant now) {
+        cancel(userId, now);
+        cancelReasonCode = reasonCode.name();
+        cancelNote = note;
+    }
+
+    /** Staff see a shipment only once it has been submitted, so also not a cancelled draft (PO-8). */
+    boolean isVisibleToStaff() {
+        return submittedAt != null;
+    }
+
+    private void cancel(UUID userId, Instant now) {
         cancelledFromStatus = status;
         status = ShipmentStatus.CANCELLED;
-        cancelReason = reason;
         cancelledAt = now;
         cancelledByUserId = userId;
         updatedAt = now;

@@ -6,16 +6,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** The sort whitelist of UC-INBOUND-006 (TL-13) as an SQL {@code ORDER BY} list. */
+/** The sort whitelist of UC-INBOUND-006 and 007 (TL-13) as an SQL {@code ORDER BY} list. */
 record ShipmentSort(String sql) {
 
     private static final Map<String, String> COLUMNS = Map.of("createdAt", "created_at",
             "expectedArrivalDate", "expected_arrival_date", "shipmentNumber", "shipment_number");
 
     /** Parses repeated {@code sort=<field>[,<asc|desc>]} values; anything else is {@code 400 VALIDATION_FAILED}. */
-    static ShipmentSort parse(List<String> values) {
+    static ShipmentSort parse(List<String> values, String defaultSort) {
         List<String> orders = new ArrayList<>();
-        for (String value : values == null || values.isEmpty() ? List.of("createdAt,desc") : values) {
+        for (String value : values == null || values.isEmpty() ? List.of(defaultSort) : values) {
             String[] parts = value.split(",", -1);
             String column = COLUMNS.get(parts[0].strip());
             if (parts.length > 2 || column == null) {

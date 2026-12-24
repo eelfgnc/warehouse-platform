@@ -286,7 +286,7 @@ class InboundShipmentSubmitCancelIntegrationTest extends ShipmentTestBase {
 
     private JsonNode onlyAudit(JsonNode shipment, String action) {
         List<JsonNode> entries = jdbc.sql("SELECT payload FROM outbox_event WHERE message_key = ? AND topic = 'audit.events'")
-                .param(id(shipment).toString()).query(String.class).stream().map(json::readTree)
+                .param(id(shipment).toString()).query(String.class).list().stream().map(json::readTree) // list(): a stream() keeps the connection
                 .map(e -> e.get("data")).filter(d -> d.get("action").asString().equals(action)).toList();
         assertThat(entries).hasSize(1);
         JsonNode audit = entries.getFirst();

@@ -173,7 +173,7 @@ class InboundShipmentController {
             HttpServletRequest http) {
         // read raw: Spring would split "createdAt,asc" at the comma
         String[] rawSort = http.getParameterValues("sort");
-        ShipmentSort sort = ShipmentSort.parse(rawSort == null ? null : Arrays.asList(rawSort));
+        ShipmentSort sort = ShipmentSort.parse(rawSort == null ? null : Arrays.asList(rawSort), "createdAt,desc");
         // an empty value ("status=") is no filter
         List<ShipmentStatus> statuses = status == null ? null : status.stream().filter(Objects::nonNull).toList();
         String prefix = q == null || q.isBlank() ? null : q.strip();

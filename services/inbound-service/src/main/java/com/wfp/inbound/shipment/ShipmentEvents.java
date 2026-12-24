@@ -56,6 +56,23 @@ class ShipmentEvents {
         record("INBOUND_SHIPMENT_CANCELLED", s, details);
     }
 
+    /** Cancelled by staff: with the reason code. The note is for the audit log only, never for the event (TL-33). */
+    void cancelledByStaff(InboundShipment s, UUID userId) {
+        Map<String, Object> data = commonFields(s);
+        data.put("previousStatus", s.getCancelledFromStatus().name());
+        data.put("reasonCode", s.getCancelReasonCode());
+        data.put("cancelledByUserId", userId.toString());
+        data.put("cancelledAt", Timestamps.format(s.getCancelledAt()));
+        publish(CANCELLED, s, data);
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("shipmentNumber", s.getShipmentNumber());
+        details.put("previousStatus", s.getCancelledFromStatus().name());
+        details.put("reasonCode", s.getCancelReasonCode());
+        putIfPresent(details, "note", s.getCancelNote());
+        record("INBOUND_SHIPMENT_CANCELLED", s, details);
+    }
+
     private static Map<String, Object> commonFields(InboundShipment s) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("shipmentId", s.getId().toString());

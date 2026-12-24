@@ -28,6 +28,10 @@ public class ReadModels {
     public record Address(String line1, String line2, String city, String postalCode, String region, String country) {
     }
 
+    /** How staff know a warehouse. */
+    public record WarehouseLabel(String code, String name) {
+    }
+
     private static final String WAREHOUSE = """
             SELECT warehouse_id, address_line1, address_line2, address_city, address_postal_code, address_region,
                    address_country, time_zone, active
@@ -62,6 +66,17 @@ public class ReadModels {
 
     public Optional<Warehouse> warehouse(UUID id) {
         return jdbc.sql(WAREHOUSE + "WHERE warehouse_id = ?").param(id).query(ReadModels::warehouse).optional();
+    }
+
+    public Optional<WarehouseLabel> warehouseLabel(UUID id) {
+        return jdbc.sql("SELECT code, name FROM warehouse_summary WHERE warehouse_id = ?").param(id)
+                .query((rs, n) -> new WarehouseLabel(rs.getString("code"), rs.getString("name"))).optional();
+    }
+
+    /** The current code, also of an inactive location. */
+    public Optional<String> locationCode(UUID id) {
+        return jdbc.sql("SELECT code FROM location_summary WHERE location_id = ?").param(id)
+                .query(String.class).optional();
     }
 
     private static Warehouse warehouse(ResultSet rs, int row) throws SQLException {

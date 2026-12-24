@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/inbound-shipments/{shipmentId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a submitted shipment that will not arrive (manager, admin) */
+        post: operations["cancelInboundShipmentAsStaff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inbound-shipments": {
         parameters: {
             query?: never;
@@ -73,6 +90,43 @@ export interface paths {
         put?: never;
         /** Cancel a draft or submitted shipment (seller) */
         post: operations["cancelInboundShipment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/inbound-shipments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List shipments (staff view)
+         * @description Submitted and later shipments of the caller's warehouses (an admin sees all); a warehouseId outside that scope gives an empty page. q is the start of a shipment number. expectedArrivalFrom is inclusive, expectedArrivalTo exclusive.
+         */
+        get: operations["listStaffInboundShipments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/inbound-shipments/{shipmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One shipment (staff view) */
+        get: operations["getStaffInboundShipment"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -196,6 +250,100 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        StaffCancelShipmentRequest: {
+            /** Format: int64 */
+            version: number;
+            /** @enum {string} */
+            reasonCode: "NOT_ARRIVED" | "SELLER_REQUEST" | "DAMAGED_IN_TRANSIT" | "OTHER";
+            /** @description Staff only: never shown to the seller */
+            note?: string;
+        };
+        StaffShipmentLine: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            lineNo: number;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            productName: string;
+            /** @enum {string} */
+            trackingMode: "QUANTITY" | "SERIALIZED";
+            /** Format: int32 */
+            expectedQuantity: number;
+            /** Format: int32 */
+            receivedQuantity?: number;
+            /** Format: int32 */
+            acceptedQuantity?: number;
+            /** Format: int32 */
+            rejectedQuantity?: number;
+            /** Format: int32 */
+            putAwayQuantity: number;
+            /**
+             * Format: int32
+             * @description Accepted but not yet put away; set at inspection
+             */
+            remainingPutAwayQuantity?: number;
+        };
+        StaffShipmentResponse: {
+            /** Format: uuid */
+            id: string;
+            shipmentNumber: string;
+            /** Format: uuid */
+            sellerId: string;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseCode?: string;
+            warehouseName?: string;
+            /** Format: uuid */
+            quarantineLocationId?: string;
+            /** @description The current code of the location */
+            quarantineLocationCode?: string;
+            /** @enum {string} */
+            status: "DRAFT" | "SUBMITTED" | "RECEIVED" | "INSPECTED" | "COMPLETED" | "CANCELLED";
+            /** Format: date */
+            expectedArrivalDate?: string;
+            shipTo: components["schemas"]["ShipTo"];
+            lines: components["schemas"]["StaffShipmentLine"][];
+            packages: components["schemas"]["ShipmentPackage"][];
+            /**
+             * Format: int32
+             * @description Set at receipt
+             */
+            packagesReceivedCount?: number;
+            /** @description Set at receipt: a received quantity differs from the expected one */
+            hasDiscrepancy?: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            submittedAt?: string;
+            /** Format: date-time */
+            receivedAt?: string;
+            /** Format: uuid */
+            receivedByUserId?: string;
+            /** Format: date-time */
+            inspectedAt?: string;
+            /** Format: uuid */
+            inspectedByUserId?: string;
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: uuid */
+            completedByUserId?: string;
+            /** Format: date-time */
+            cancelledAt?: string;
+            /** Format: uuid */
+            cancelledByUserId?: string;
+            /** @enum {string} */
+            cancelledFromStatus?: "DRAFT" | "SUBMITTED" | "RECEIVED" | "INSPECTED" | "COMPLETED" | "CANCELLED";
+            /** @description The seller's own text */
+            cancelReason?: string;
+            /** @description Set when staff cancelled: NOT_ARRIVED, SELLER_REQUEST, DAMAGED_IN_TRANSIT or OTHER */
+            cancelReasonCode?: string;
+            /** @description Staff only */
+            cancelNote?: string;
+            /** Format: int64 */
+            version: number;
+        };
         CreateShipmentRequest: {
             lines?: components["schemas"]["ShipmentLineRequest"][];
             packages?: components["schemas"]["ShipmentPackageRequest"][];
@@ -220,6 +368,32 @@ export interface components {
             totalElements: number;
             /** Format: int64 */
             totalPages: number;
+        };
+        PagedModelStaffShipmentSummaryResponse: {
+            content: components["schemas"]["StaffShipmentSummaryResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        StaffShipmentSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            shipmentNumber: string;
+            /** Format: uuid */
+            sellerId: string;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseCode?: string;
+            /** @enum {string} */
+            status: "DRAFT" | "SUBMITTED" | "RECEIVED" | "INSPECTED" | "COMPLETED" | "CANCELLED";
+            /** Format: date */
+            expectedArrivalDate?: string;
+            /** Format: int32 */
+            lineCount: number;
+            /** Format: int64 */
+            totalExpectedQuantity: number;
+            /** @description Set at receipt */
+            hasDiscrepancy?: boolean;
+            /** Format: int64 */
+            version: number;
         };
         PagedModelShipmentSummaryResponse: {
             content: components["schemas"]["ShipmentSummaryResponse"][];
@@ -385,6 +559,86 @@ export interface operations {
                 };
             };
             /** @description VALIDATION_FAILED, PRODUCT_NOT_FOUND, PRODUCT_INACTIVE, DUPLICATE_PRODUCT_LINE, TOO_MANY_UNITS */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    cancelInboundShipmentAsStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shipmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffCancelShipmentRequest"];
+            };
+        };
+        responses: {
+            /** @description The shipment, status CANCELLED */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffShipmentResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types or invalid ID (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a manager or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown, a draft, or in a warehouse outside the caller's scope (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not submitted (INVALID_STATE_TRANSITION), CONCURRENT_MODIFICATION */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -675,6 +929,122 @@ export interface operations {
             };
             /** @description VALIDATION_FAILED */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listStaffInboundShipments: {
+        parameters: {
+            query?: {
+                status?: ("DRAFT" | "SUBMITTED" | "RECEIVED" | "INSPECTED" | "COMPLETED" | "CANCELLED")[];
+                warehouseId?: string;
+                sellerId?: string;
+                q?: string;
+                expectedArrivalFrom?: string;
+                expectedArrivalTo?: string;
+                page?: number;
+                size?: number;
+                /** @description createdAt, expectedArrivalDate or shipmentNumber with asc or desc; repeatable. Default expectedArrivalDate,asc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of shipments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelStaffShipmentSummaryResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not warehouse staff (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getStaffInboundShipment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shipmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shipment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffShipmentResponse"];
+                };
+            };
+            /** @description Invalid ID (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not warehouse staff (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown, a draft, or in a warehouse outside the caller's scope (RESOURCE_NOT_FOUND) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -15,4 +15,9 @@ interface InboundShipmentRepository extends JpaRepository<InboundShipment, UUID>
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM InboundShipment s WHERE s.id = :id AND s.sellerId = :sellerId")
     Optional<InboundShipment> findForUpdate(UUID id, UUID sellerId);
+
+    /** Like {@link #findForUpdate} for staff, who have no tenant; the caller checks the warehouse scope. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM InboundShipment s WHERE s.id = :id")
+    Optional<InboundShipment> findForStaffUpdate(UUID id);
 }

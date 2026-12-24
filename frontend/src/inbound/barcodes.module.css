@@ -9,12 +9,32 @@
     padding: 0;
   }
 
+  /* black on white also when the screen is in dark mode */
+  :global(body):has(.page) {
+    background: #fff;
+  }
+
+  .page,
+  .page :global(*) {
+    color: #000 !important;
+  }
+
   .screenOnly {
     display: none;
   }
 
   .row {
     break-inside: avoid;
+  }
+
+  /* a scrolling box is not split over pages: rows past the first ones would be cut off */
+  .scroll {
+    overflow: visible;
+  }
+
+  /* a long serial number must not push the last column off the paper */
+  .serial {
+    overflow-wrap: anywhere;
   }
 }
 

@@ -1,0 +1,35 @@
+/* Black on white whatever the colour scheme is: scanners need the contrast. */
+.label {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  background: #fff;
+  color: #000;
+  break-inside: avoid;
+  print-color-adjust: exact;
+}
+
+/*
+ * A module (narrowest bar) is a whole number of device pixels and the symbol is never scaled to fit
+ * a narrow cell, so that no edge blurs. On paper it is 1/75 inch = 0.339 mm: 4 dots at 300 dpi and
+ * 8 at 600 dpi.
+ */
+.symbol {
+  display: block;
+  flex-shrink: 0;
+  width: calc(var(--modules) * 2px);
+  max-width: none;
+  height: 15mm;
+}
+
+@media print {
+  .symbol {
+    width: calc(var(--modules) * 1in / 75);
+  }
+}
+
+.text {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 700;
+}

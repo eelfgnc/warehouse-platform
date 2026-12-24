@@ -20,7 +20,7 @@ Consumption of `fulfillment.FulfillmentOrderCancelled.v1`.
 ## Main flow
 
 1. Inbox insert (duplicate → skip).
-2. Load the reservation of the order. If none exists (the order was never reserved, A1) or it is already `RELEASED` (late duplicate, A3), log at `INFO` and stop (no-op, documented late case per TL-9). If it is `CONSUMED`, see E1.
+2. Take the order lock (shared with UC-INVENTORY-014) and load the reservation of the order. If none exists (the order was never reserved, A1), record the cancellation in `order_cancellation`, log at `INFO` and stop. If it is already `RELEASED` (late duplicate, A3), log at `INFO` and stop (no-op, documented late case per TL-9). If it is `CONSUMED`, see E1.
 3. Lock the product stock rows (ascending product ID), stock items and units of the allocations.
 4. For each allocation: `stock_item.reserved −= quantity`, product total `reserved −= quantity`; SERIALIZED units `RESERVED → AVAILABLE` (reservation reference cleared), history (`RELEASED`); ledger movement `RELEASE`.
 5. Reservation `status = RELEASED`, `releasedAt`, `releaseReason = ORDER_CANCELLED`.
@@ -33,18 +33,20 @@ sequenceDiagram
     participant INV as inventory-service
     participant DB as inventory DB
     K--)INV: FulfillmentOrderCancelled
-    INV->>DB: processed_event; reservation ACTIVE?
+    INV->>DB: processed_event; order lock; reservation ACTIVE?
     alt active
         INV->>DB: lock; reserved -= per allocation; units AVAILABLE; RELEASED
         INV->>DB: low-stock check; outbox: InventoryReservationReleased + audit
-    else none / not active
+    else none
+        INV->>DB: order_cancellation (never reserve this order)
+    else not active
         INV->>INV: log, no-op
     end
 ```
 
 ## Alternative flows
 
-- **A1 — Order cancelled while `ON_HOLD` (never reserved):** no reservation exists → no-op.
+- **A1 — Order cancelled before any reservation** (`ON_HOLD`, or still awaiting reservation): nothing to release; the cancellation is recorded, so that UC-INVENTORY-014 never reserves the order (A4 there).
 - **A2 — Allocated location deactivated meanwhile:** the release still restores the counters at that location (stock there is simply not reservable again until reactivated; it can be moved out with UC-INVENTORY-021).
 - **A3 — Reservation already `RELEASED`** (redelivery after the inbox row was purged): documented late/superseded case; acknowledged and ignored, not dead-lettered (TL-9).
 
@@ -63,11 +65,11 @@ sequenceDiagram
 
 | Field / operation | Rule | Error result |
 |---|---|---|
-| Reservation status | `ACTIVE` | None or `RELEASED`: no-op; `CONSUMED`: no retry, DLT + `ERROR` log (TL-9) |
+| Reservation status | `ACTIVE` | None: record the cancellation; `RELEASED`: no-op; `CONSUMED`: no retry, DLT + `ERROR` log (TL-9) |
 
 ## Data created or changed
 
-- `reservation`, `stock_item`, `product_stock`, `inventory_unit` (+ history), `stock_movement`, `low_stock_threshold`, `outbox_event`, `processed_event`.
+- `order_cancellation` (only without a reservation), `reservation`, `stock_item`, `product_stock`, `inventory_unit` (+ history), `stock_movement`, `low_stock_threshold`, `outbox_event`, `processed_event`.
 
 ## Events published / consumed
 
@@ -91,7 +93,7 @@ sequenceDiagram
 
 - [ ] Cancelling an order with an active reservation of 5 units returns `reserved −5`, `available +5` on stock items and product total; the reservation is `RELEASED`.
 - [ ] SERIALIZED units of the reservation return to `AVAILABLE`.
-- [ ] A cancellation for an order without reservation writes nothing but the inbox row.
+- [ ] A cancellation for an order without reservation writes nothing but the inbox row and the `order_cancellation` row.
 - [ ] Duplicate delivery releases only once; a redelivered cancel for a `RELEASED` reservation writes nothing but the inbox row.
 - [ ] A cancel for a `CONSUMED` reservation goes to the DLT on the first attempt (no retries), is logged at `ERROR`, and changes no counters.
 - [ ] A product in state `LOW` that is back at its threshold produces `LowStockResolved`.

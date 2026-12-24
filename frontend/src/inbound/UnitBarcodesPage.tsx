@@ -1,6 +1,7 @@
 import { Button, Group, Stack, Table, Title } from '@mantine/core';
 import { Link, useParams } from 'react-router-dom';
 import { errorMessage } from '../api/problemMessages';
+import { Code128Barcode } from '../components/Code128Barcode';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
@@ -56,7 +57,7 @@ export function UnitBarcodesPage() {
         return (
           <Stack key={line.id} gap="xs">
             <Title order={3}>{title}</Title>
-            <Table.ScrollContainer minWidth={640}>
+            <Table.ScrollContainer minWidth={640} type="native" className={classes.scroll}>
               <Table withTableBorder aria-label={title}>
                 <Table.Thead>
                   <Table.Tr>
@@ -73,11 +74,13 @@ export function UnitBarcodesPage() {
                     .map((unit) => (
                       <Table.Tr key={unit.unitId} className={classes.row}>
                         <Table.Td>{unit.index + 1}</Table.Td>
-                        <Table.Td ff="monospace" fz="lg" fw={700}>
-                          {unit.barcode}
+                        <Table.Td>
+                          <Code128Barcode value={unit.barcode} />
                         </Table.Td>
                         <Table.Td>{OUTCOME_LABELS[unit.outcome]}</Table.Td>
-                        <Table.Td>{unit.manufacturerSerial ?? '-'}</Table.Td>
+                        <Table.Td className={classes.serial}>
+                          {unit.manufacturerSerial ?? '-'}
+                        </Table.Td>
                         <Table.Td>
                           {unit.reasonCode ? REJECTION_REASON_LABELS[unit.reasonCode] : '-'}
                         </Table.Td>

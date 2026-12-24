@@ -38,13 +38,17 @@ class ReleaseServiceTest {
     private final Reservation reservation = new Reservation(UUID.randomUUID(), order.sellerId(), UUID.randomUUID());
     private final UUID product = UUID.randomUUID();
 
-    /** A1. */
+    /** A1: the cancellation is remembered, under the order lock. */
     @Test
-    void anOrderWithoutReservationChangesNothing() {
+    void anOrderWithoutReservationIsRememberedAsCancelled() {
         when(repository.reservationOfOrder(order.orderId())).thenReturn(Optional.empty());
 
         service.release(order);
 
+        var sequence = inOrder(repository);
+        sequence.verify(repository).lockOrder(order.orderId());
+        sequence.verify(repository).reservationOfOrder(order.orderId());
+        sequence.verify(repository).insertCancellation(order.orderId(), order.sellerId());
         verifyNoInteractions(stock, events);
     }
 
@@ -56,6 +60,7 @@ class ReleaseServiceTest {
         service.release(order);
 
         verify(repository, never()).lockAllocatedItems(any());
+        verify(repository, never()).insertCancellation(any(), any());
         verifyNoInteractions(events);
     }
 

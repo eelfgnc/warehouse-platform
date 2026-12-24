@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -44,6 +45,7 @@ public class WarehouseService {
     private final CallerWarehouseScope callerScope;
     private final OutboxPublisher outbox;
     private final AuditEventPublisher audit;
+    private final ApplicationEventPublisher applicationEvents;
     private final Clock clock;
 
     /** UC-WAREHOUSE-001. The first warehouse becomes the default for inbound. */
@@ -132,7 +134,7 @@ public class WarehouseService {
         return WarehouseResponse.from(warehouse);
     }
 
-    /** UC-WAREHOUSE-004. Retrying the unassigned tasks (step 3) comes with the task queue. */
+    /** UC-WAREHOUSE-004. The unassigned tasks are retried after the commit (step 3). */
     @Transactional
     public WarehouseResponse reactivate(CurrentUser user, UUID id, Long expectedVersion) {
         Warehouse warehouse = lock(id, expectedVersion);
@@ -144,6 +146,7 @@ public class WarehouseService {
         warehouses.saveAndFlush(warehouse);
         publish("warehouse.WarehouseUpdated.v1", warehouse, now);
         record("WAREHOUSE_REACTIVATED", warehouse, codeAndName(warehouse));
+        applicationEvents.publishEvent(new WarehouseReactivated(id));
         return WarehouseResponse.from(warehouse);
     }
 
@@ -194,6 +197,18 @@ public class WarehouseService {
         if (!warehouse.isActive()) {
             throw ApiException.unprocessable("WAREHOUSE_INACTIVE", "The warehouse is inactive.");
         }
+    }
+
+    /**
+     * For events about a warehouse, which are handled for inactive ones too: it cannot be deactivated or
+     * reactivated until the end of the caller's transaction.
+     *
+     * @throws java.util.NoSuchElementException if there is no such warehouse
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public TaskWarehouse lockForTasks(UUID id) {
+        Warehouse warehouse = warehouses.findForShare(id).orElseThrow();
+        return new TaskWarehouse(warehouse.isActive(), warehouse.getTimeZone());
     }
 
     /** Loads the warehouse with a row lock and compares the version first (TL-6: a mismatch is always this error). */

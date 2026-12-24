@@ -75,7 +75,12 @@ export function OrderListPage({ basePath }: { basePath: string }) {
 
   return (
     <Stack>
-      <Title order={2}>Orders</Title>
+      <Group justify="space-between">
+        <Title order={2}>Orders</Title>
+        <Button component={Link} to={`${basePath}/new`}>
+          New order
+        </Button>
+      </Group>
       <Group align="flex-start">
         <SearchInput
           label="Search"

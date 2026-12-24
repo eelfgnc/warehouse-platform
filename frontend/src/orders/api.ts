@@ -4,7 +4,7 @@ import { useAuth } from 'react-oidc-context';
 import { createApiClient } from '../api/client';
 import type { paths } from '../api/generated/fulfillment-service';
 import { unwrap } from '../api/problem';
-import type { CancelOrderInput, Order, OrderListQuery } from './types';
+import type { CancelOrderInput, CreateOrderInput, Order, OrderListQuery } from './types';
 
 const keys = {
   lists: ['fulfillment-orders', 'list'] as const,
@@ -76,6 +76,25 @@ function useCommandKey() {
     keysByContent.current.set(content, key);
     return key;
   };
+}
+
+/** UC-FULFILLMENT-001 */
+export function useCreateOrder() {
+  const api = useFulfillmentApi();
+  const keyFor = useCommandKey();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CreateOrderInput) =>
+      unwrap(
+        await api.POST('/api/v1/fulfillment-orders', {
+          params: { header: { 'Idempotency-Key': keyFor(body) } },
+          body,
+        }),
+      ),
+    onSuccess: useStoreOrder(),
+    // after a lost answer the order may exist all the same
+    onError: () => void client.invalidateQueries({ queryKey: keys.lists }),
+  });
 }
 
 /** UC-FULFILLMENT-003, seller path. */

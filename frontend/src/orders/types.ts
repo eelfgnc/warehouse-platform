@@ -7,6 +7,7 @@ export type OrderStatus = Order['status'];
 export type OrderType = Order['type'];
 export type OrderLine = components['schemas']['OrderLine'];
 export type HoldShortage = components['schemas']['HoldShortage'];
+export type CreateOrderInput = components['schemas']['CreateOrderRequest'];
 export type CancelOrderInput = components['schemas']['CancelFulfillmentOrderRequest'];
 export type OrderListQuery = NonNullable<
   operations['listFulfillmentOrders']['parameters']['query']

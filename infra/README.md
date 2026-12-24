@@ -33,6 +33,7 @@ Profile `warehouse` (also `apps`): `docker compose -f infra/docker-compose.yml -
 Profile `fulfillment` (also `apps`): `docker compose -f infra/docker-compose.yml --profile fulfillment up -d --build --wait` builds `services/fulfillment-service` and serves it on `FULFILLMENT_HOST_PORT` (8086, limit 384 MB). It works like the `catalog` profile above; if you change `FULFILLMENT_HOST_PORT`, set `FULFILLMENT_SERVICE_URL=http://fulfillment:8086` in `.env`. See `services/fulfillment-service/README.md`.
 Profile `activity` (also `apps`): `docker compose -f infra/docker-compose.yml --profile activity up -d --build --wait` builds `services/activity-service` and serves it on `ACTIVITY_HOST_PORT` (8088, limit 384 MB). It works like the `catalog` profile above; if you change `ACTIVITY_HOST_PORT`, set `ACTIVITY_SERVICE_URL=http://activity:8088` in `.env`. See `services/activity-service/README.md`.
 Profile `inventory` (also `apps`): `docker compose -f infra/docker-compose.yml --profile inventory up -d --build --wait` builds `services/inventory-service` and serves it on `INVENTORY_HOST_PORT` (8085, limit 384 MB). It works like the `catalog` profile above; if you change `INVENTORY_HOST_PORT`, set `INVENTORY_SERVICE_URL=http://inventory:8085` in `.env`. See `services/inventory-service/README.md`.
+Profile `attachment` (also `apps`): `docker compose -f infra/docker-compose.yml --profile attachment up -d --build --wait` builds `services/attachment-service` and serves it on `ATTACHMENT_HOST_PORT` (8087, limit 384 MB). It works like the `catalog` profile above; if you change `ATTACHMENT_HOST_PORT`, set `ATTACHMENT_SERVICE_URL=http://attachment:8087` in `.env`. See `services/attachment-service/README.md`.
 
 ## Containers, ports and memory (`mem_limit`, ADR-0014)
 
@@ -51,6 +52,7 @@ Profile `inventory` (also `apps`): `docker compose -f infra/docker-compose.yml -
 | inventory (`inventory`, `apps`) | built from `services/inventory-service` | 8085 | 384 MB |
 | activity (`activity`, `apps`) | built from `services/activity-service` | 8088 | 384 MB |
 | fulfillment (`fulfillment`, `apps`) | built from `services/fulfillment-service` | 8086 | 384 MB |
+| attachment (`attachment`, `apps`) | built from `services/attachment-service` | 8087 | 384 MB |
 
 Host ports can be changed in `.env` (`*_HOST_PORT`; defaults as shown). Containers use `restart: "no"`, so nothing starts again with Docker Desktop.
 Infrastructure budget: about 2 GB limits. Ports 8080 (gateway) and 8081-8088 (services) are reserved for the applications, in or outside Docker.

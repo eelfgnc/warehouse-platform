@@ -18,7 +18,7 @@ import { AddressFields } from '../address/AddressFields';
 import { ApiError } from '../api/problem';
 import { applyProblemToForm } from '../api/problemForm';
 import { codeOf, isUnconfirmed } from '../api/outcome';
-import { UnsavedChangesGuard } from '../inbound/UnsavedChangesGuard';
+import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard';
 import { useCreateOrder } from './api';
 import { emptyValues, FIELDS, toInput, validation, type OrderValues } from './formValues';
 import { shortageReasonLabel } from './labels';

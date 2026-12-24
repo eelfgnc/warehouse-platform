@@ -29,7 +29,7 @@ import {
 } from './receiptValues';
 import { useReceiveShipment } from './staffApi';
 import type { PackageFlag, StaffShipment } from './types';
-import { UnsavedChangesGuard } from './UnsavedChangesGuard';
+import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard';
 
 const FLAGS: PackageFlag[] = ['NOT_ARRIVED', 'DAMAGED_PACKAGING'];
 const FIELDS = ['packagesReceivedCount', 'lines.*.receivedQuantity'];

@@ -24,7 +24,7 @@ import {
 import classes from './staff.module.css';
 import { usePutAway } from './staffApi';
 import type { StaffShipment } from './types';
-import { UnsavedChangesGuard } from './UnsavedChangesGuard';
+import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard';
 
 type Attempt = PutAwayRequest & { key: string };
 

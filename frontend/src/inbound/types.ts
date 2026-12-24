@@ -6,3 +6,11 @@ export type ShipmentStatus = Shipment['status'];
 export type ShipmentLine = components['schemas']['ShipmentLine'];
 export type ShipmentPackage = components['schemas']['ShipmentPackage'];
 export type ShipmentInput = components['schemas']['CreateShipmentRequest'];
+
+/** The staff view (`/api/v1/ops/...`): the seller view plus warehouse, location and staff data. */
+export type StaffShipment = components['schemas']['StaffShipmentResponse'];
+export type StaffShipmentSummary = components['schemas']['StaffShipmentSummaryResponse'];
+export type ReceiptInput = components['schemas']['ReceiveShipmentRequest'];
+export type PackageFlag = components['schemas']['ReceivedPackageFlags']['flags'][number];
+export type StaffCancelInput = components['schemas']['StaffCancelShipmentRequest'];
+export type CancelReasonCode = StaffCancelInput['reasonCode'];

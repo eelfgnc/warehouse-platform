@@ -1,6 +1,10 @@
 import { Route, Routes } from 'react-router-dom';
 import { RequireRole } from '../auth/RequireRole';
 import { useCurrentUser } from '../auth/useCurrentUser';
+import { RECEIVERS } from '../inbound/access';
+import { ReceiveShipmentPage } from '../inbound/ReceiveShipmentPage';
+import { StaffShipmentDetailPage } from '../inbound/StaffShipmentDetailPage';
+import { StaffShipmentListPage } from '../inbound/StaffShipmentListPage';
 import { LocationDetailPage } from '../locations/LocationDetailPage';
 import { LocationCreatePage, LocationEditPage } from '../locations/LocationFormPages';
 import { LocationListPage } from '../locations/LocationListPage';
@@ -20,6 +24,11 @@ export default function WarehouseArea() {
   return (
     <Routes>
       <Route index element={<AreaPage title="Warehouse worker area" areaId="warehouse" />} />
+      <Route path="inbound-shipments" element={<StaffShipmentListPage />} />
+      <Route path="inbound-shipments/:shipmentId" element={<StaffShipmentDetailPage />} />
+      <Route element={<RequireRole roles={RECEIVERS} />}>
+        <Route path="inbound-shipments/:shipmentId/receive" element={<ReceiveShipmentPage />} />
+      </Route>
       <Route path="sellers" element={<SellerListPage basePath={STAFF_SELLERS_PATH} />} />
       <Route
         path="sellers/:sellerId"

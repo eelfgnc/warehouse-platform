@@ -1,6 +1,6 @@
 # activity-service
 
-Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). It records the audit log (UC-ACTIVITY-001, package `audit`); there is no business endpoint and no notification yet.
+Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). It records the audit log (UC-ACTIVITY-001, package `audit`); staff query it (UC-ACTIVITY-003). There is no seller view and no notification yet.
 
 | Item | Value |
 |---|---|
@@ -13,6 +13,8 @@ Records the platform-wide audit log and delivers in-app notifications (see `arch
 ## Audit log
 
 `audit.AuditRecordedListener` consumes `audit.events` and writes one `audit_entry` row per event. The table is append-only: the application role has `SELECT` and `INSERT` only, and triggers reject `UPDATE`, `DELETE` and `TRUNCATE` for every role. A duplicate is stopped by the inbox and, after its 30-day purge, by the unique `event_id`. An event that can never be stored (missing or malformed field, a value longer than its column, U+0000) goes to `audit.events.dlt` without retries; database errors are retried first. `details` over 16 KB are replaced by `{"truncated": true}`; absent `details` are stored as `{}`. Other event types on the topic are ignored.
+
+Staff read it with `GET /api/v1/ops/audit-entries` and `/{entryId}` (UC-ACTIVITY-003). Admins see everything; managers the entries of their warehouses and those without a warehouse, nothing with an empty `warehouse_ids` claim. Totals are exact (BR-5), so the count of a broad list grows with the table; the page itself is read through the indexes of `architecture/database/activity-service.md`. `resourceId` without `resourceType` and `action` alone have no index of their own.
 
 ## Run locally
 

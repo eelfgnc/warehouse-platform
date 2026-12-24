@@ -11,6 +11,10 @@ spring:
     url: ${ACTIVITY_DB_URL:jdbc:postgresql://localhost:5432/activity_db}
     username: ${ACTIVITY_DB_APP_USER:activity_app}
     password: ${ACTIVITY_DB_APP_PASSWORD:}
+    hikari:
+      # The audit filters are very uneven (a busy and an idle warehouse or actor). After 5 executions PostgreSQL may
+      # switch a prepared statement to one generic plan for every value: always plan with the actual values.
+      connection-init-sql: SET plan_cache_mode = force_custom_plan
   flyway:
     # Flyway runs as the owner role; the application runs as the app role (ADR-0018 decision 7).
     user: ${ACTIVITY_DB_OWNER_USER:activity_owner}

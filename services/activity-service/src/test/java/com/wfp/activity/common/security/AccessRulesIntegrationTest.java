@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.ResultActions;
 /**
  * The default rules of the filter chain (activity-service.md, REST API): the staff audit view is for managers and
  * admins, the seller audit view for sellers, notifications for every user role, and the technical role has no
- * access anywhere. The controllers come with the feature issues, so an authorized request ends in "not found".
+ * access anywhere. Only paths without an endpoint are used, so an authorized request ends in "not found".
  */
 class AccessRulesIntegrationTest extends IntegrationTestBase {
 
@@ -37,8 +37,9 @@ class AccessRulesIntegrationTest extends IntegrationTestBase {
         List<String> auditStaff = List.of(Roles.WAREHOUSE_MANAGER, Roles.ADMIN);
         List<String> seller = List.of(Roles.SELLER);
         return Stream.of(
-                arguments("/api/v1/ops/audit-entries", auditStaff),
-                arguments("/api/v1/ops/audit-entries/0198c3a0-0000-7000-8000-0000000000c1", auditStaff),
+                // the staff audit endpoints exist (OpsAuditEntryIntegrationTest); here only the rule of the prefix
+                arguments("/api/v1/ops/no-such-resource", auditStaff),
+                arguments("/api/v1/ops/audit-entries/0198c3a0-0000-7000-8000-0000000000c1/none", auditStaff),
                 arguments("/api/v1/audit-entries", seller),
                 arguments("/api/v1/notifications", USER_ROLES),
                 arguments("/api/v1/notifications/unread-count", USER_ROLES),

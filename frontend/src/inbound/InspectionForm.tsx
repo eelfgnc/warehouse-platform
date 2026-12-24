@@ -1,9 +1,10 @@
 import { Alert, Button, Fieldset, Group, Stack, Text } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useReloadLocations } from '../locations/api';
+import { keepEnter, linesToCheck, useIsMounted } from './formHelpers';
 import { InspectionLine } from './InspectionLine';
 import {
   emptyInspection,
@@ -28,20 +29,6 @@ interface InspectionFormProps {
   onReload: () => void;
 }
 
-/** The lines that have a message, for a summary next to the button: the form can be long. */
-function linesToCheck(errors: Record<string, unknown>, shipment: StaffShipment): string {
-  const indexes = new Set(
-    Object.keys(errors)
-      .filter((key) => errors[key])
-      .map((key) => /^lines\.(\d+)\./.exec(key)?.[1])
-      .filter((index) => index !== undefined),
-  );
-  return shipment.lines
-    .filter((_, index) => indexes.has(String(index)))
-    .map((line) => `line ${line.lineNo} (${line.sku})`)
-    .join(', ');
-}
-
 export function InspectionForm({ shipment, current, detailPath, onReload }: InspectionFormProps) {
   const navigate = useNavigate();
   const reloadLocations = useReloadLocations();
@@ -58,13 +45,7 @@ export function InspectionForm({ shipment, current, detailPath, onReload }: Insp
   const inFlight = useRef(false);
   const saved = useRef(false);
   const [saving, setSaving] = useState(false);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useIsMounted();
 
   const inspectable = current.status === 'RECEIVED';
   const stale = inspectable && current.version !== shipment.version;
@@ -75,7 +56,7 @@ export function InspectionForm({ shipment, current, detailPath, onReload }: Insp
     [inspectable, getValues, initial],
   );
   const values = form.getValues();
-  const toCheck = linesToCheck(form.errors, shipment);
+  const toCheck = linesToCheck(form.errors, shipment.lines);
 
   const save = async (entered: InspectionValues) => {
     if (inFlight.current || saved.current) return;
@@ -119,11 +100,6 @@ export function InspectionForm({ shipment, current, detailPath, onReload }: Insp
     }
   };
 
-  // Enter (also sent by barcode scanners) must not record the inspection: it can be done only once.
-  const keepEnter = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
-  };
-
   return (
     <form
       noValidate
@@ -131,6 +107,7 @@ export function InspectionForm({ shipment, current, detailPath, onReload }: Insp
         setMessages(undefined);
         form.onSubmit(save)(event);
       }}
+      // Enter must not record the inspection: it can be done only once
       onKeyDown={keepEnter}
     >
       <UnsavedChangesGuard hasChanges={hasChanges} saving={saving} />

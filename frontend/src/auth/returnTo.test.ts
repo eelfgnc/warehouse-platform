@@ -10,6 +10,11 @@ describe('safeReturnTo', () => {
     ['https://evil.example'],
     ['/\\evil.example'],
     ['seller'],
+    ['/\t/evil.example'],
+    ['/\n/evil.example'],
+    ['/\r/evil.example'],
+    ['/seller\u0000'],
+    ['/seller\u007f'],
     [undefined],
     [42],
   ])('rejects %j', (value) => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { hasAuthParams, useAuth } from 'react-oidc-context';
-import { buildReturnTo } from './returnTo';
+import { buildReturnTo, isSignInResponse, returnToFromError } from './returnTo';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { Welcome } from '../pages/Welcome';
@@ -22,8 +22,14 @@ export function RequireAuth() {
   const welcome = needsLogin && location.pathname === '/' && !hasAuthParams();
   const redirecting = useRef(false);
 
-  const signIn = () =>
-    auth.signinRedirect({ state: { returnTo: buildReturnTo(location.pathname, location.search) } });
+  const signIn = () => {
+    // After a failed attempt the address is still the sign-in response (`/?error=...`), so the
+    // requested page is only known from the error.
+    const returnTo = isSignInResponse(location)
+      ? returnToFromError(auth.error)
+      : buildReturnTo(location.pathname, location.search);
+    return auth.signinRedirect({ state: { returnTo } });
+  };
 
   useEffect(() => {
     if (redirecting.current) return;

@@ -11,9 +11,8 @@ import { theme } from './theme';
 
 const queryClient = createQueryClient();
 const router = createBrowserRouter([{ path: '*', element: <AppRoutes /> }]);
-const oidcConfig = buildOidcConfig(
-  readConfig(),
-  (path) => void router.navigate(path, { replace: true }),
+const oidcConfig = buildOidcConfig(readConfig(), (path) =>
+  router.navigate(path, { replace: true }),
 );
 
 export function App() {

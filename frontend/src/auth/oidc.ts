@@ -10,7 +10,7 @@ import { returnToFromState } from './returnTo';
  */
 export function buildOidcConfig(
   config: AppConfig,
-  navigate: (path: string) => void,
+  navigate: (path: string) => Promise<void> | void,
 ): AuthProviderProps {
   return {
     authority: config.oidcAuthority,
@@ -24,7 +24,9 @@ export function buildOidcConfig(
     automaticSilentRenew: true,
     // Drops ?code=&state= from the URL and returns to the originally requested page.
     onSigninCallback: (user) => {
-      navigate(returnToFromState(user?.state));
+      // Not awaited: the callback is done once the user is known. If the browser rejects the target,
+      // the start page is opened instead; staying on the sign-in response would load forever.
+      void Promise.resolve(navigate(returnToFromState(user?.state))).catch(() => navigate('/'));
     },
   };
 }

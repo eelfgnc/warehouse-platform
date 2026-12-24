@@ -91,10 +91,10 @@ class KeycloakSellerAccess implements SellerAccessGranter {
     private String token() {
         var form = new LinkedMultiValueMap<String, String>();
         form.add("grant_type", "client_credentials");
-        form.add("client_id", properties.clientId());
-        form.add("client_secret", properties.clientSecret());
         Map<String, Object> answer = http.post()
                 .uri("/realms/{realm}/protocol/openid-connect/token", properties.realm())
+                // in the header, not in the body: the HTTP client writes bodies to its debug log
+                .headers(headers -> headers.setBasicAuth(properties.clientId(), properties.clientSecret()))
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form).retrieve().body(JSON_OBJECT);
         return answer == null ? null : (String) answer.get("access_token");
     }

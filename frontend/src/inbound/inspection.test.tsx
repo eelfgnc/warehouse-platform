@@ -368,7 +368,8 @@ describe('record an inspection (UC-INBOUND-009)', () => {
     await userEvent.click(within(line).getByRole('checkbox', { name: 'Unit 1 is rejected' }));
     await confirm();
     const note = within(line).getByRole('textbox', { name: /Note on damaged/ });
-    await waitFor(() => expect(note).toHaveAccessibleDescription('Note wanted.'));
+    await waitFor(() => expect(note).toHaveAccessibleDescription(/Note wanted\./));
+    expect(note).toHaveAccessibleDescription(/The seller sees this note/);
     expect(within(line).getByText('Serial refused.')).toBeInTheDocument();
   });
 

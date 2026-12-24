@@ -92,6 +92,7 @@ export function InspectionLine({
                 <Textarea
                   key={code}
                   label={`Note on ${REJECTION_REASON_LABELS[code].toLowerCase()}`}
+                  description="The seller sees this note."
                   withAsterisk={code === 'OTHER'}
                   maxLength={1000}
                   autosize

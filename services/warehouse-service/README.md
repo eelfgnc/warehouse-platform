@@ -49,13 +49,13 @@ The technical code is a copy of the reference implementation; the rules for secu
 
 ## Staff accounts in Keycloak
 
-`POST /api/v1/staff-members` uses the client `warehouse-provisioning` (ADR-0017 B1): `KEYCLOAK_ADMIN_API_URL` (default `http://localhost:8180`) and `WAREHOUSE_PROVISIONING_CLIENT_SECRET`. Without them the service runs, but creating staff answers `503` and the record stays `PROVISIONING`. The temporary password is in the first answer only; it is not stored, logged or replayed.
+`POST /api/v1/staff-members` uses the client `warehouse-provisioning` (ADR-0017 B1): `KEYCLOAK_ADMIN_API_URL` (default `http://localhost:8180`) and `WAREHOUSE_PROVISIONING_CLIENT_SECRET`. Without them the service runs, but creating staff answers `503` and the record stays `PROVISIONING`. The temporary password is in the first answer only; it is not stored, logged or replayed. In the realm export the client may map only `WAREHOUSE_WORKER` and `WAREHOUSE_MANAGER` and has no `realm-management` role; what it can still do with a leaked secret is described in [`infra/README.md`](../../infra/README.md#keycloak-adr-0008-adr-0017).
 
 `POST /api/v1/staff-members/{id}/reset-password` sets a new temporary password for the linked user and ends its sessions. `POST .../retry-provisioning` creates the account of a `PROVISIONING` member with the current data (new password; a user left over from a failed attempt under a former username is deleted, found by its `staff_record_id` marker) and, for a linked member, queues the sync again without a password. While a retry talks to Keycloak it holds the lease of the sync job: another retry, a change of the username and a deactivation get `409 CONCURRENT_MODIFICATION`.
 
 Later changes (names, e-mail, role, warehouses, deactivation, reactivation) are committed with a job in `keycloak_sync_job` and pushed by a worker on every instance (`warehouse.provisioning.sync.*`): it leases one job at a time, calls Keycloak without a database transaction and records the result against the revision it read, so a change made during a push is pushed next. After 10 failed attempts (backoff 10 s doubling, at most 15 min) the job is `FAILED` and `STAFF_KEYCLOAK_SYNC_FAILED` is audited; a new change starts it again. The e-mail address is written last, so a clash with another account does not stop a deactivation. Tests switch the schedule off (`IntegrationTestBase`) and run the worker themselves.
 
-`KeycloakStaffIntegrationTest` needs the image `quay.io/keycloak/keycloak:26.4.0` and reads `infra/keycloak/warehouse-realm.json`.
+`KeycloakStaffIntegrationTest` (staff flows and the permissions of the client) needs the image `quay.io/keycloak/keycloak:26.4.0` and reads `infra/keycloak/warehouse-realm.json`.
 
 ## Compose profile `warehouse`
 

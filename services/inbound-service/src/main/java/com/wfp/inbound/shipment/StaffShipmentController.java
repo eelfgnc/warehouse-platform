@@ -8,6 +8,7 @@ import com.wfp.inbound.common.security.CurrentUser;
 import com.wfp.inbound.common.security.CurrentUserProvider;
 import com.wfp.inbound.common.validation.NoNul;
 import com.wfp.inbound.shipment.dto.InspectShipmentRequest;
+import com.wfp.inbound.shipment.dto.PutAwayRequest;
 import com.wfp.inbound.shipment.dto.ReceiveShipmentRequest;
 import com.wfp.inbound.shipment.dto.StaffCancelShipmentRequest;
 import com.wfp.inbound.shipment.dto.StaffShipmentResponse;
@@ -181,5 +182,34 @@ class StaffShipmentController {
         String hash = hasher.hash("inspectInboundShipment", http.getRequestURI(), json.writeValueAsString(request));
         return idempotency.execute(user.userId(), idempotencyKey, "inspectInboundShipment", hash,
                 () -> ResponseEntity.ok(service.inspect(user, shipmentId, request)));
+    }
+
+    @PostMapping(value = "/{shipmentId}/put-aways", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(RECEIVER)
+    @Operation(operationId = "recordInboundPutAway",
+            summary = "Record that accepted items were placed in storage (worker, manager)",
+            description = "May be partial and repeated. A QUANTITY line is placed by quantity, a SERIALIZED line by unit "
+                    + "barcodes. No version is needed. Status COMPLETED once everything accepted is placed.")
+    @Parameter(name = IdempotencyService.HEADER, in = ParameterIn.HEADER, required = true,
+            description = "UUID of this request; a repeated request returns the first answer",
+            schema = @Schema(type = "string", maxLength = 64))
+    @ApiResponse(responseCode = "200", description = "The shipment, status INSPECTED or COMPLETED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = StaffShipmentResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types, invalid ID, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not a worker or manager (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown, a draft, or in a warehouse outside the caller's scope (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Not inspected (INVALID_STATE_TRANSITION), CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, INVALID_LOCATION, UNKNOWN_UNIT_BARCODE, PUT_AWAY_EXCEEDS_ACCEPTED, IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> putAway(@PathVariable UUID shipmentId,
+            @Parameter(hidden = true) @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody PutAwayRequest request, HttpServletRequest http) {
+        CurrentUser user = currentUser.require();
+        if (idempotencyKey == null) {
+            throw ApiException.invalidParameter(IdempotencyService.HEADER, "REQUIRED", "is required");
+        }
+        String hash = hasher.hash("recordInboundPutAway", http.getRequestURI(), json.writeValueAsString(request));
+        return idempotency.execute(user.userId(), idempotencyKey, "recordInboundPutAway", hash,
+                () -> ResponseEntity.ok(service.putAway(user, shipmentId, request)));
     }
 }

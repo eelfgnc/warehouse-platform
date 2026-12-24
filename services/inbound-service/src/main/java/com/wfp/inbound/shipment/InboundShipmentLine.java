@@ -135,6 +135,11 @@ public class InboundShipmentLine {
         updatedAt = now;
     }
 
+    void place(int quantity, Instant now) {
+        putAwayQuantity += quantity;
+        updatedAt = now;
+    }
+
     public List<InboundLineRejection> getRejections() {
         return Collections.unmodifiableList(rejections);
     }

@@ -22,6 +22,7 @@ class ShipmentEvents {
     static final String CANCELLED = "inbound.InboundShipmentCancelled.v1";
     static final String RECEIVED = "inbound.InboundShipmentReceived.v1";
     static final String INSPECTED = "inbound.InboundShipmentInspected.v1";
+    static final String PUT_AWAY = "inbound.InboundPutAwayRecorded.v1";
     static final String COMPLETED = "inbound.InboundShipmentCompleted.v1";
 
     private final OutboxPublisher outbox;
@@ -81,6 +82,35 @@ class ShipmentEvents {
         details.put("shipmentNumber", s.getShipmentNumber());
         details.put("lines", s.getLines().stream().map(ShipmentEvents::inspectionSummary).toList());
         record("INSPECTION_COMPLETED", s, details);
+    }
+
+    /** One event per put away, with exactly what it placed. */
+    void putAwayRecorded(InboundShipment s, InboundPutAway putAway, List<PutAwayPlacement> placements) {
+        Map<String, Object> data = commonFields(s);
+        data.put("putAwayId", putAway.getId().toString());
+        data.put("items", placements.stream().map(ShipmentEvents::putAwayItem).toList());
+        data.put("recordedByUserId", putAway.getRecordedByUserId().toString());
+        data.put("recordedAt", Timestamps.format(putAway.getRecordedAt()));
+        publish(PUT_AWAY, s, data);
+
+        // per product and without locations: the seller can see this entry
+        Map<String, Integer> quantities = new LinkedHashMap<>();
+        placements.forEach(p -> quantities.merge(p.line().getSku(), p.quantity(), Integer::sum));
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("shipmentNumber", s.getShipmentNumber());
+        details.put("putAwayId", putAway.getId().toString());
+        details.put("items", quantities.entrySet().stream()
+                .map(e -> Map.of("sku", e.getKey(), "quantity", e.getValue())).toList());
+        record("PUT_AWAY_RECORDED", s, details);
+    }
+
+    /** The last put away completed the shipment. */
+    void completedByPutAway(InboundShipment s) {
+        Map<String, Object> data = commonFields(s);
+        data.put("lines", s.getLines().stream().map(ShipmentEvents::completedLine).toList());
+        data.put("completedByUserId", s.getCompletedByUserId().toString());
+        data.put("completedAt", Timestamps.format(s.getCompletedAt()));
+        publish(COMPLETED, s, data);
     }
 
     /** Nothing was accepted, so nobody put anything away: no {@code completedByUserId} (TL-8). */
@@ -181,14 +211,17 @@ class ShipmentEvents {
     }
 
     private static List<Map<String, Object>> units(InboundShipmentLine l, UnitOutcome outcome) {
-        return l.getUnits().stream().filter(u -> u.getOutcome() == outcome).map(u -> {
-            Map<String, Object> unit = new LinkedHashMap<>();
-            unit.put("unitId", u.getId().toString());
-            unit.put("barcode", u.getBarcode());
-            putIfPresent(unit, "manufacturerSerial", u.getManufacturerSerial());
-            putIfPresent(unit, "reasonCode", u.getReasonCode() == null ? null : u.getReasonCode().name());
-            return unit;
-        }).toList();
+        return l.getUnits().stream().filter(u -> u.getOutcome() == outcome).map(ShipmentEvents::unit).toList();
+    }
+
+    /** The {@code Unit} of events.md; only a rejected unit has a reason code. */
+    private static Map<String, Object> unit(InboundUnit u) {
+        Map<String, Object> unit = new LinkedHashMap<>();
+        unit.put("unitId", u.getId().toString());
+        unit.put("barcode", u.getBarcode());
+        putIfPresent(unit, "manufacturerSerial", u.getManufacturerSerial());
+        putIfPresent(unit, "reasonCode", u.getReasonCode() == null ? null : u.getReasonCode().name());
+        return unit;
     }
 
     private static Map<String, Object> reasonAndQuantity(InboundLineRejection r) {
@@ -205,6 +238,16 @@ class ShipmentEvents {
         line.put("rejectedQuantity", l.getRejectedQuantity());
         line.put("rejections", l.getRejections().stream().map(ShipmentEvents::reasonAndQuantity).toList());
         return line;
+    }
+
+    private static Map<String, Object> putAwayItem(PutAwayPlacement p) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("productId", p.line().getProductId().toString());
+        item.put("trackingMode", p.line().getTrackingMode().name());
+        item.put("locationId", p.locationId().toString());
+        item.put("quantity", p.quantity());
+        item.put("units", p.units().stream().map(ShipmentEvents::unit).toList());
+        return item;
     }
 
     private static Map<String, Object> completedLine(InboundShipmentLine l) {

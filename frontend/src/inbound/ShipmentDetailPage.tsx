@@ -7,6 +7,7 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { formatDateTime } from '../products/labels';
 import { useShipment } from './api';
+import { InspectionResult } from './InspectionResult';
 import { cancelReasonLabel, formatDate } from './labels';
 import { ShipmentActions } from './ShipmentActions';
 import { ShipmentLines } from './ShipmentLines';
@@ -111,6 +112,7 @@ function ShipmentDetail({ basePath, shipmentId }: { basePath: string; shipmentId
       </Table>
       <Title order={3}>Products</Title>
       <ShipmentLines lines={shipment.lines} />
+      <InspectionResult lines={shipment.lines} />
       <Title order={3}>Packages</Title>
       <ShipmentPackages
         packages={shipment.packages}

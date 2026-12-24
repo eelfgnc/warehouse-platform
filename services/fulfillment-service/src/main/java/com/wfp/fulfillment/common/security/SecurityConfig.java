@@ -42,6 +42,9 @@ public class SecurityConfig {
                         .hasRole(Roles.SELLER)
                         .requestMatchers(HttpMethod.POST, "/api/v1/ops/fulfillment-orders/*/cancel")
                         .hasAnyRole(Roles.WAREHOUSE_MANAGER, Roles.ADMIN)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ops/fulfillment-orders",
+                                "/api/v1/ops/fulfillment-orders/*")
+                        .hasAnyRole(Roles.WAREHOUSE_WORKER, Roles.WAREHOUSE_MANAGER, Roles.ADMIN)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(new JwtAuthConverter()))

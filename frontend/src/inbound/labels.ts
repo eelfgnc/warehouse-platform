@@ -1,4 +1,4 @@
-import type { CancelReasonCode, RejectionReason, ShipmentStatus } from './types';
+import type { CancelReasonCode, RejectionReason, ShipmentStatus, UnitOutcome } from './types';
 
 export const STATUS_LABELS: Record<ShipmentStatus, string> = {
   DRAFT: 'Draft',
@@ -41,6 +41,11 @@ export const REJECTION_REASON_LABELS: Record<RejectionReason, string> = {
   MISSING_PARTS: 'Missing parts',
   NOT_LABELED: 'Not labeled',
   OTHER: 'Other',
+};
+
+export const OUTCOME_LABELS: Record<UnitOutcome, string> = {
+  ACCEPTED: 'Accepted',
+  REJECTED: 'Rejected',
 };
 
 export const REJECTION_REASONS = Object.keys(REJECTION_REASON_LABELS) as RejectionReason[];

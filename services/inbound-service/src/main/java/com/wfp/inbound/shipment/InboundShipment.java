@@ -130,6 +130,10 @@ public class InboundShipment {
     @OrderBy("packageNo")
     private List<InboundPackage> packages = new ArrayList<>();
 
+    @OneToMany(mappedBy = "shipment", cascade = CascadeType.PERSIST)
+    @OrderBy("recordedAt, id")
+    private List<InboundPutAway> putAways = new ArrayList<>();
+
     InboundShipment(String shipmentNumber, UUID sellerId, ReadModels.Warehouse warehouse, LocalDate expectedArrivalDate,
                     UUID userId, Instant now) {
         this.id = Ids.newId();
@@ -222,6 +226,29 @@ public class InboundShipment {
         updatedByUserId = userId;
     }
 
+    /**
+     * UC-INBOUND-010. The caller has checked the placements. Once everything accepted is placed, the shipment is
+     * completed by this caller (BR-6).
+     */
+    InboundPutAway putAway(List<PutAwayPlacement> placements, UUID userId, Instant now) {
+        var putAway = new InboundPutAway(this, userId, now);
+        for (PutAwayPlacement placement : placements) {
+            InboundPutAwayItem item = putAway.add(placement.line(), placement.locationId(), placement.quantity());
+            placement.line().place(placement.quantity(), now);
+            placement.units().forEach(u -> u.place(item.getId(), now));
+        }
+        putAways.add(putAway);
+        if (lines.stream().allMatch(l -> l.getPutAwayQuantity() == l.getAcceptedQuantity())) {
+            status = ShipmentStatus.COMPLETED;
+            completedAt = now;
+            completedByUserId = userId;
+        }
+        // always a new value: the version must rise, also when only child rows change
+        updatedAt = now.isAfter(updatedAt) ? now : updatedAt.plusMillis(1);
+        updatedByUserId = userId;
+        return putAway;
+    }
+
     void cancelBySeller(String reason, UUID userId, Instant now) {
         cancel(userId, now);
         cancelReason = reason;
@@ -255,6 +282,10 @@ public class InboundShipment {
 
     public List<InboundShipmentLine> getLines() {
         return Collections.unmodifiableList(lines);
+    }
+
+    public List<InboundPutAway> getPutAways() {
+        return Collections.unmodifiableList(putAways);
     }
 
     public List<InboundPackage> getPackages() {

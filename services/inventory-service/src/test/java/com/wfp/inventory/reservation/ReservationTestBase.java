@@ -1,14 +1,20 @@
 package com.wfp.inventory.reservation;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
 import com.wfp.inventory.support.IntegrationTestBase;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.kafka.core.KafkaTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -18,8 +24,12 @@ abstract class ReservationTestBase extends IntegrationTestBase {
     static final String CREATED = "fulfillment.FulfillmentOrderCreated.v1";
     static final String RETRIED = "fulfillment.FulfillmentOrderReservationRetried.v1";
 
+    static final String CANCELLED = "fulfillment.FulfillmentOrderCancelled.v1";
+    static final String TOPIC = "fulfillment.fulfillment-order.events";
+
     @Autowired JdbcClient jdbc;
     @Autowired JsonMapper json;
+    @Autowired KafkaTemplate<Object, Object> kafka;
 
     final UUID seller = UUID.randomUUID();
 
@@ -112,6 +122,43 @@ abstract class ReservationTestBase extends IntegrationTestBase {
                 + ",\"retriedByUserId\":\"" + UUID.randomUUID() + "\",\"retriedAt\":\"2026-12-24T11:00:00.000Z\"}";
     }
 
+    /** A seller's cancellation exactly as fulfillment-service builds it ({@code OrderEvents.cancelled}). */
+    String cancelData(UUID orderId, String previousStatus) {
+        return """
+                {"orderId":"%s","orderNumber":"FO-00000001","sellerId":"%s","orderType":"STANDARD",
+                 "previousStatus":"%s","reason":"Buyer changed their mind","cancelledByUserId":"%s",
+                 "cancelledAt":"2026-12-24T12:00:00.000Z"}""".formatted(orderId, seller, previousStatus,
+                UUID.randomUUID());
+    }
+
+    UUID send(String type, UUID orderId, String data) {
+        return send(UUID.randomUUID(), type, orderId, data);
+    }
+
+    UUID send(UUID eventId, String type, UUID orderId, String data) {
+        kafka.send(TOPIC, orderId.toString(), envelope(eventId, type, orderId, data)).join();
+        return eventId;
+    }
+
+    void processed(UUID eventId) {
+        await().atMost(Duration.ofSeconds(30)).until(() -> inbox(eventId) == 1);
+    }
+
+    int inbox(UUID eventId) {
+        return jdbc.sql("SELECT count(*) FROM processed_event WHERE event_id = ?").param(eventId)
+                .query(Integer.class).single();
+    }
+
+    static void awaitDeadLettered(KafkaConsumer<String, String> consumer, UUID... eventIds) {
+        var values = new ArrayList<String>();
+        await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
+            consumer.poll(Duration.ofMillis(200)).forEach(r -> values.add(r.value()));
+            for (UUID eventId : eventIds) {
+                assertThat(values).anyMatch(value -> value.contains(eventId.toString()));
+            }
+        });
+    }
+
     String envelope(UUID eventId, String type, UUID orderId, String data) {
         return """
                 {"specversion":"1.0","id":"%s","source":"/fulfillment-service","type":"%s","subject":"%s",
@@ -151,7 +198,7 @@ abstract class ReservationTestBase extends IntegrationTestBase {
 
     /** Totals equal the sum of the items, and reserved equals the allocations of active reservations. */
     void assertConsistent(UUID productId) {
-        org.assertj.core.api.Assertions.assertThat(jdbc.sql("""
+        assertThat(jdbc.sql("""
                         SELECT count(*) FROM product_stock p WHERE p.product_id = :id AND (
                             p.on_hand <> (SELECT coalesce(sum(on_hand), 0) FROM stock_item WHERE product_id = :id)
                             OR p.reserved <> (SELECT coalesce(sum(reserved), 0) FROM stock_item WHERE product_id = :id)

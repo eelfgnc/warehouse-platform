@@ -22,7 +22,8 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
                 """).query(String.class).list();
 
         assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record",
-                "inbound_line_attachment", "inbound_line_rejection", "inbound_package", "inbound_shipment",
+                "inbound_line_attachment", "inbound_line_rejection", "inbound_package", "inbound_put_away",
+                "inbound_put_away_item", "inbound_shipment",
                 "inbound_shipment_line", "inbound_unit", "location_summary", "outbox_event", "processed_event",
                 "product_summary", "warehouse_summary");
     }
@@ -64,5 +65,16 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
         assertThat(jdbc.sql("SELECT count(*) FROM outbox_event").query(Long.class).single()).isNotNull();
         assertThatThrownBy(() -> jdbc.sql("CREATE TABLE should_fail (id int)").update())
                 .rootCause().hasMessageContaining("permission denied");
+    }
+
+    // UC-INBOUND-010 BR-7: put-away records are append-only
+    @Test
+    void uc010_br7_theApplicationRoleCannotChangePutAwayHistory() {
+        for (String table : List.of("inbound_put_away", "inbound_put_away_item")) {
+            for (String sql : List.of("UPDATE " + table + " SET shipment_id = shipment_id", "DELETE FROM " + table,
+                    "TRUNCATE " + table)) {
+                assertThatThrownBy(() -> jdbc.sql(sql).update()).rootCause().hasMessageContaining("permission denied");
+            }
+        }
     }
 }

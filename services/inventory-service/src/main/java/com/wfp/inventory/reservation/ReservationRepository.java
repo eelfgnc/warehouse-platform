@@ -8,15 +8,16 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * The reservation tables and the counter changes of a reservation. The caller holds the product locks (data model 3.3).
- * A guarded update that changes nothing cannot happen under those locks; it aborts the transaction and dead-letters the
- * event (UC-INVENTORY-014 E3).
+ * The reservation tables and the counter changes of a reservation and its release. The caller holds the product locks
+ * (data model 3.3). A guarded update that changes nothing cannot happen under those locks; it aborts the transaction and
+ * dead-letters the event (UC-INVENTORY-014 E3).
  */
 @Repository
 @RequiredArgsConstructor
@@ -29,6 +30,23 @@ class ReservationRepository {
     }
 
     record ProductBin(UUID productId, Bin bin) {
+    }
+
+    enum ReservationStatus {
+        ACTIVE,
+        CONSUMED,
+        RELEASED
+    }
+
+    /** The parts of a reservation that never change. */
+    record Reservation(UUID id, UUID sellerId, UUID warehouseId) {
+    }
+
+    record AllocatedItem(UUID allocationId, UUID productId, UUID stockItemId, UUID locationId, int quantity,
+                         boolean serialized) {
+    }
+
+    record AllocatedUnit(UUID allocationId, UUID unitId) {
     }
 
     private final JdbcClient jdbc;
@@ -183,9 +201,119 @@ class ReservationRepository {
                 .update();
     }
 
+    Optional<Reservation> reservationOfOrder(UUID orderId) {
+        return jdbc.sql("SELECT id, seller_id, warehouse_id FROM reservation WHERE fulfillment_order_id = ?")
+                .param(orderId)
+                .query((row, n) -> new Reservation(row.getObject("id", UUID.class),
+                        row.getObject("seller_id", UUID.class), row.getObject("warehouse_id", UUID.class)))
+                .optional();
+    }
+
+    List<UUID> allocatedProducts(UUID reservationId) {
+        return jdbc.sql("SELECT DISTINCT product_id FROM reservation_allocation WHERE reservation_id = ?")
+                .param(reservationId).query(UUID.class).list();
+    }
+
+    ReservationStatus status(UUID reservationId) {
+        return ReservationStatus.valueOf(jdbc.sql("SELECT status FROM reservation WHERE id = ?")
+                .param(reservationId).query(String.class).single());
+    }
+
+    /**
+     * The allocations with their stock items locked in ascending ID order. The location is not filtered: stock of a
+     * deactivated location is given back too (UC-INVENTORY-015 A2).
+     */
+    List<AllocatedItem> lockAllocatedItems(UUID reservationId) {
+        return jdbc.sql("""
+                        SELECT a.id, a.product_id, a.stock_item_id, a.location_id, a.quantity, s.tracking_mode
+                        FROM reservation_allocation a
+                        JOIN stock_item s ON s.id = a.stock_item_id
+                        WHERE a.reservation_id = ?
+                        ORDER BY s.id
+                        FOR UPDATE OF s""")
+                .param(reservationId)
+                .query((row, n) -> new AllocatedItem(row.getObject("id", UUID.class),
+                        row.getObject("product_id", UUID.class), row.getObject("stock_item_id", UUID.class),
+                        row.getObject("location_id", UUID.class), row.getInt("quantity"),
+                        "SERIALIZED".equals(row.getString("tracking_mode"))))
+                .list();
+    }
+
+    /** The allocated units, locked in ascending ID order. */
+    List<AllocatedUnit> lockAllocatedUnits(UUID reservationId) {
+        return jdbc.sql("""
+                        SELECT u.allocation_id, i.id
+                        FROM reservation_allocation a
+                        JOIN reservation_allocation_unit u ON u.allocation_id = a.id
+                        JOIN inventory_unit i ON i.id = u.unit_id
+                        WHERE a.reservation_id = ?
+                        ORDER BY i.id
+                        FOR UPDATE OF i""")
+                .param(reservationId)
+                .query((row, n) -> new AllocatedUnit(row.getObject("allocation_id", UUID.class),
+                        row.getObject("id", UUID.class)))
+                .list();
+    }
+
+    /** Lowers {@code reserved} of the item and writes the ledger entry. */
+    void releaseStockItem(Reservation reservation, AllocatedItem item, Instant at) {
+        released(jdbc.sql("""
+                        UPDATE stock_item SET reserved = reserved - :q, last_movement_at = now(), updated_at = now(),
+                            updated_by = NULL, version = version + 1
+                        WHERE id = :id AND reserved >= :q""")
+                .param("q", item.quantity()).param("id", item.stockItemId()).update(),
+                "stock item " + item.stockItemId());
+        jdbc.sql("""
+                        INSERT INTO stock_movement (id, seller_id, product_id, warehouse_id, location_id,
+                                                    stock_item_id, movement_type, reserved_delta, source_type,
+                                                    source_id, occurred_at)
+                        VALUES (?, ?, ?, ?, ?, ?, 'RELEASE', ?, 'RESERVATION', ?, ?)""")
+                .params(Ids.newId(), reservation.sellerId(), item.productId(), reservation.warehouseId(),
+                        item.locationId(), item.stockItemId(), -item.quantity(), reservation.id(), Timestamp.from(at))
+                .update();
+    }
+
+    /** Sets a locked unit back to {@code AVAILABLE} and writes its history entry. */
+    void releaseUnit(UUID unitId, Reservation reservation, UUID locationId, Instant at) {
+        released(jdbc.sql("""
+                        UPDATE inventory_unit SET status = 'AVAILABLE', current_reservation_id = NULL,
+                            updated_at = now(), updated_by = NULL, version = version + 1
+                        WHERE id = ? AND status = 'RESERVED' AND current_reservation_id = ?""")
+                .params(unitId, reservation.id()).update(), "unit " + unitId);
+        jdbc.sql("""
+                        INSERT INTO inventory_unit_history (id, unit_id, seller_id, from_status, to_status,
+                                                            warehouse_id, location_id, cause, cause_id, occurred_at)
+                        VALUES (?, ?, ?, 'RESERVED', 'AVAILABLE', ?, ?, 'RELEASED', ?, ?)""")
+                .params(Ids.newId(), unitId, reservation.sellerId(), reservation.warehouseId(), locationId,
+                        reservation.id(), Timestamp.from(at))
+                .update();
+    }
+
+    void releaseProductStock(UUID productId, int quantity) {
+        released(jdbc.sql("""
+                        UPDATE product_stock SET reserved = reserved - :q, updated_at = now(), updated_by = NULL,
+                            version = version + 1
+                        WHERE product_id = :id AND reserved >= :q""")
+                .param("q", quantity).param("id", productId).update(), "totals of product " + productId);
+    }
+
+    void markReleased(UUID reservationId, Instant at) {
+        released(jdbc.sql("""
+                        UPDATE reservation SET status = 'RELEASED', released_at = ?, release_reason = 'ORDER_CANCELLED',
+                            updated_at = now(), updated_by = NULL, version = version + 1
+                        WHERE id = ? AND status = 'ACTIVE'""")
+                .params(Timestamp.from(at), reservationId).update(), "reservation " + reservationId);
+    }
+
     private static void guarded(int rows, String what) {
         if (rows != 1) {
             throw new NonRetryableEventException("Not enough available stock in " + what + " under the product lock");
+        }
+    }
+
+    private static void released(int rows, String what) {
+        if (rows != 1) {
+            throw new NonRetryableEventException("Nothing to release in " + what + " under the product lock");
         }
     }
 }

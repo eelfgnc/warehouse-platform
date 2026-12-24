@@ -3,7 +3,8 @@
 Runs outbound orders: standard fulfillment orders and return-to-seller orders, with picking, packing and shipping (see
 `architecture/services/fulfillment-service.md` and `architecture/database/fulfillment-service.md`). So far sellers
 can create standard orders, see their orders and retry an on-hold order, and the reservation results of
-inventory-service are applied; a standard order can be cancelled; the warehouse steps follow.
+inventory-service are applied; a standard order can be cancelled; staff see the orders of their warehouses, and a
+started picking task moves an order to `PICKING`; picking, packing and shipping follow.
 
 | Item | Value |
 |---|---|
@@ -79,6 +80,17 @@ seller, until picking has started. `POST /api/v1/ops/fulfillment-orders/{orderId
 picked. Return-to-seller orders are never cancelled. `FulfillmentOrderCancelled` releases the stock in
 inventory-service; the staff-only `note` is not part of it and is kept in the order, the staff view and the audit
 details only. `Idempotency-Key` is optional.
+
+## Staff view and start of picking (UC-FULFILLMENT-008, 009)
+
+`GET /api/v1/ops/fulfillment-orders` and `/{orderId}` are for workers and managers (orders of the warehouses in their
+token) and admins (all, also orders without a warehouse). The list reads of the recipient only the country; the detail
+has the whole recipient, the pick list and, once packed, the parcel. Staff are user IDs only; names are not looked up.
+
+The service consumes `warehouse.TaskStarted.v1` from `warehouse.task.events`. A `PICKING` task of a fulfillment order
+moves it from `READY_FOR_PICKING` to `PICKING`, without an event or audit entry. Other tasks, and orders in another
+status, are recorded in the inbox and ignored. An unknown order, another seller or warehouse than the order's, or an
+unusable payload goes to `warehouse.task.events.dlt` without retries. warehouse-service does not publish the event yet.
 
 ## Product read model and backfill (UC-FULFILLMENT-013)
 

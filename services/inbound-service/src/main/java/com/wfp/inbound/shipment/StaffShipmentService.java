@@ -8,6 +8,7 @@ import com.wfp.inbound.common.security.WarehouseScope;
 import com.wfp.inbound.readmodel.ReadModels;
 import com.wfp.inbound.readmodel.TrackingMode;
 import com.wfp.inbound.shipment.dto.InspectShipmentRequest;
+import com.wfp.inbound.shipment.dto.PutAwayRequest;
 import com.wfp.inbound.shipment.dto.ReceiveShipmentRequest;
 import com.wfp.inbound.shipment.dto.StaffCancelShipmentRequest;
 import com.wfp.inbound.shipment.dto.StaffShipmentResponse;
@@ -34,7 +35,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * What warehouse staff do with submitted shipments (UC-INBOUND-005 and 007 to 009). Everything is limited to the
+ * What warehouse staff do with submitted shipments (UC-INBOUND-005 and 007 to 010). Everything is limited to the
  * warehouses of the caller (ADR-0017); a draft, or a shipment of another warehouse, does not exist for them.
  */
 @Service
@@ -118,6 +119,27 @@ public class StaffShipmentService {
         return view(shipment);
     }
 
+    /**
+     * UC-INBOUND-010. The endpoint allows workers and managers only. The row lock makes parallel put aways wait for
+     * each other, so the version is optional (BR-5).
+     */
+    @Transactional
+    public StaffShipmentResponse putAway(CurrentUser user, UUID shipmentId, PutAwayRequest request) {
+        InboundShipment shipment = lock(user, shipmentId, request.version(), ShipmentStatus.INSPECTED,
+                "Only an inspected shipment can be put away.");
+        Set<UUID> storage = readModels.storageLocations(
+                request.items().stream().map(PutAwayRequest.Item::locationId).collect(Collectors.toSet()),
+                shipment.getWarehouseId());
+        List<PutAwayPlacement> placements = PutAwayRules.check(shipment, request.items(), storage);
+        InboundPutAway putAway = shipment.putAway(placements, user.userId(), now());
+        shipments.flush();
+        events.putAwayRecorded(shipment, putAway, placements);
+        if (shipment.getStatus() == ShipmentStatus.COMPLETED) {
+            events.completedByPutAway(shipment);
+        }
+        return view(shipment);
+    }
+
     /** BR-3. A location is ignored if nothing is rejected (A1). */
     private UUID checkQuarantine(InboundShipment shipment, InspectShipmentRequest request) {
         if (request.lines().stream().allMatch(l -> l.rejectedQuantity() == 0)) {
@@ -161,15 +183,19 @@ public class StaffShipmentService {
                 .param(count).query(Long.class).list().stream().sorted().map("IU%010d"::formatted).toList();
     }
 
-    /** Parallel changes wait for the row lock here and then fail on the status or the version. */
-    private InboundShipment lock(CurrentUser user, UUID shipmentId, long version, ShipmentStatus required,
+    /**
+     * Parallel changes wait for the row lock here and then fail on the status or the version.
+     *
+     * @param version the version the caller has seen; null if the command does not need one
+     */
+    private InboundShipment lock(CurrentUser user, UUID shipmentId, Long version, ShipmentStatus required,
                                  String otherwise) {
         InboundShipment shipment = shipments.findForStaffUpdate(shipmentId).filter(s -> visible(user, s))
                 .orElseThrow(StaffShipmentService::notFound);
         if (shipment.getStatus() != required) {
             throw ApiException.conflict("INVALID_STATE_TRANSITION", otherwise);
         }
-        if (shipment.getVersion() != version) {
+        if (version != null && !version.equals(shipment.getVersion())) {
             throw ApiException.conflict("CONCURRENT_MODIFICATION",
                     "The shipment was changed in the meantime. Reload it and try again.");
         }
@@ -252,10 +278,14 @@ public class StaffShipmentService {
     }
 
     private StaffShipmentResponse view(InboundShipment shipment) {
-        UUID quarantine = shipment.getQuarantineLocationId();
+        Set<UUID> locations = shipment.getPutAways().stream().flatMap(p -> p.getItems().stream())
+                .map(InboundPutAwayItem::getLocationId).collect(Collectors.toCollection(HashSet::new));
+        if (shipment.getQuarantineLocationId() != null) {
+            locations.add(shipment.getQuarantineLocationId());
+        }
         return StaffShipmentResponse.from(shipment,
                 readModels.warehouseLabel(shipment.getWarehouseId()).orElse(null),
-                quarantine == null ? null : readModels.locationCode(quarantine).orElse(null));
+                readModels.locationCodes(locations));
     }
 
     private static void checkStorable(String parameter, LocalDate date) {

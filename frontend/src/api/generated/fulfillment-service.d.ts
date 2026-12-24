@@ -72,6 +72,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/fulfillment-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List orders (staff view)
+         * @description Workers and managers see the orders of their warehouses; a warehouseId outside them gives an empty page. Admins see all, also orders without a warehouse. q is a whole order number or external order reference.
+         */
+        get: operations["listFulfillmentOrdersAsStaff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/fulfillment-orders/{orderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One order with pick list and parcel (staff view) */
+        get: operations["getFulfillmentOrderAsStaff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fulfillment-orders/{orderId}": {
         parameters: {
             query?: never;
@@ -153,6 +190,18 @@ export interface components {
             email: string;
             address: components["schemas"]["OrderAddress"];
         };
+        Parcel: {
+            /** Format: int32 */
+            weightGrams: number;
+            /** Format: int32 */
+            lengthMm: number;
+            /** Format: int32 */
+            widthMm: number;
+            /** Format: int32 */
+            heightMm: number;
+            /** @description Packing photos in their order */
+            attachmentIds: string[];
+        };
         PickAllocation: {
             /** Format: uuid */
             allocationId: string;
@@ -181,6 +230,8 @@ export interface components {
             type: "STANDARD" | "RETURN_TO_SELLER";
             /** @enum {string} */
             status: "AWAITING_RESERVATION" | "ON_HOLD" | "READY_FOR_PICKING" | "PICKING" | "PICKED" | "PACKED" | "SHIPPED" | "CANCELLED";
+            /** Format: uuid */
+            sellerId: string;
             externalOrderReference?: string;
             salesChannel?: string;
             recipient: components["schemas"]["OrderRecipient"];
@@ -228,8 +279,15 @@ export interface components {
              * @description Absent until the stock is reserved
              */
             reservationId?: string;
+            /**
+             * Format: uuid
+             * @description Return-to-seller orders only
+             */
+            quarantineLotId?: string;
             /** @description Empty until the stock is reserved */
             pickList: components["schemas"]["PickAllocation"][];
+            /** @description Absent until packed */
+            parcel?: components["schemas"]["Parcel"];
             /** Format: uuid */
             pickingTaskId?: string;
             /**
@@ -237,6 +295,21 @@ export interface components {
              * @description Staff user ID
              */
             pickingStartedBy?: string;
+            /**
+             * Format: uuid
+             * @description Staff user ID
+             */
+            pickedBy?: string;
+            /**
+             * Format: uuid
+             * @description Staff user ID
+             */
+            packedBy?: string;
+            /**
+             * Format: uuid
+             * @description Staff user ID
+             */
+            shippedBy?: string;
             /**
              * Format: uuid
              * @description User ID of the canceller, seller or staff
@@ -359,6 +432,53 @@ export interface components {
             version: number;
             reason?: string;
         };
+        PageMetadata: {
+            /** Format: int64 */
+            size: number;
+            /** Format: int64 */
+            number: number;
+            /** Format: int64 */
+            totalElements: number;
+            /** Format: int64 */
+            totalPages: number;
+        };
+        PagedModelStaffFulfillmentOrderSummaryResponse: {
+            content: components["schemas"]["StaffFulfillmentOrderSummaryResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        StaffFulfillmentOrderSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            orderNumber: string;
+            /** @enum {string} */
+            type: "STANDARD" | "RETURN_TO_SELLER";
+            /** @enum {string} */
+            status: "AWAITING_RESERVATION" | "ON_HOLD" | "READY_FOR_PICKING" | "PICKING" | "PICKED" | "PACKED" | "SHIPPED" | "CANCELLED";
+            /** Format: uuid */
+            sellerId: string;
+            /**
+             * Format: uuid
+             * @description Absent until the stock is reserved
+             */
+            warehouseId?: string;
+            externalOrderReference?: string;
+            /** Format: int32 */
+            lineCount: number;
+            /** Format: int32 */
+            totalQuantity: number;
+            recipient: components["schemas"]["StaffOrderSummaryRecipient"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            readyForPickingAt?: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        StaffOrderSummaryRecipient: {
+            country: string;
+        };
         FulfillmentOrderSummaryResponse: {
             /** Format: uuid */
             id: string;
@@ -382,16 +502,6 @@ export interface components {
         OrderSummaryRecipient: {
             name: string;
             country: string;
-        };
-        PageMetadata: {
-            /** Format: int64 */
-            size: number;
-            /** Format: int64 */
-            number: number;
-            /** Format: int64 */
-            totalElements: number;
-            /** Format: int64 */
-            totalPages: number;
         };
         PagedModelFulfillmentOrderSummaryResponse: {
             content: components["schemas"]["FulfillmentOrderSummaryResponse"][];
@@ -794,6 +904,121 @@ export interface operations {
             };
             /** @description VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listFulfillmentOrdersAsStaff: {
+        parameters: {
+            query?: {
+                status?: ("AWAITING_RESERVATION" | "ON_HOLD" | "READY_FOR_PICKING" | "PICKING" | "PICKED" | "PACKED" | "SHIPPED" | "CANCELLED")[];
+                type?: "STANDARD" | "RETURN_TO_SELLER";
+                warehouseId?: string;
+                sellerId?: string;
+                q?: string;
+                page?: number;
+                size?: number;
+                /** @description createdAt,asc or createdAt,desc. Default createdAt,desc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of orders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelStaffFulfillmentOrderSummaryResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not warehouse staff or an admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getFulfillmentOrderAsStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffFulfillmentOrderResponse"];
+                };
+            };
+            /** @description Invalid ID (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not warehouse staff or an admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown, or (not for admins) without a warehouse or in one outside the caller's scope (RESOURCE_NOT_FOUND) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

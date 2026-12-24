@@ -7,6 +7,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -42,9 +45,14 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/ops/**").hasAnyRole(Roles.WAREHOUSE_MANAGER, Roles.ADMIN)
                         // Seller view of the audit log: sellers only, staff use the ops view.
                         .requestMatchers("/api/v1/audit-entries/**").hasRole(Roles.SELLER)
+                        // Notifications: every user, also one without a role (TL-10, UC-ACTIVITY-007). Only the technical
+                        // role is not a user. The audience is filtered in the feature code.
+                        .requestMatchers("/api/v1/notifications/**").access(AuthorizationManagers.allOf(
+                                AuthenticatedAuthorizationManager.authenticated(),
+                                AuthorizationManagers.not(AuthorityAuthorizationManager.hasRole(Roles.SERVICE))))
                         // No endpoint for other services exists. The first one opens its path for SERVICE here.
                         .requestMatchers("/internal/**").denyAll()
-                        // Everything else (the notification endpoints are for all four) needs a user role of the platform.
+                        // Everything else needs a user role of the platform.
                         .anyRequest().hasAnyRole(Roles.SELLER, Roles.WAREHOUSE_WORKER, Roles.WAREHOUSE_MANAGER,
                                 Roles.ADMIN))
                 .oauth2ResourceServer(oauth -> oauth

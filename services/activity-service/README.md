@@ -1,6 +1,6 @@
 # activity-service
 
-Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). It records the audit log (UC-ACTIVITY-001, package `audit`); staff query it (UC-ACTIVITY-003). There is no seller view and no notification yet.
+Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). It records the audit log (UC-ACTIVITY-001, package `audit`), which staff query (UC-ACTIVITY-003), and stores and serves notifications (UC-ACTIVITY-007, package `notification`). There is no seller view of the audit log yet, and no event creates a notification yet.
 
 | Item | Value |
 |---|---|
@@ -15,6 +15,10 @@ Records the platform-wide audit log and delivers in-app notifications (see `arch
 `audit.AuditRecordedListener` consumes `audit.events` and writes one `audit_entry` row per event. The table is append-only: the application role has `SELECT` and `INSERT` only, and triggers reject `UPDATE`, `DELETE` and `TRUNCATE` for every role. A duplicate is stopped by the inbox and, after its 30-day purge, by the unique `event_id`. An event that can never be stored (missing or malformed field, a value longer than its column, U+0000) goes to `audit.events.dlt` without retries; database errors are retried first. `details` over 16 KB are replaced by `{"truncated": true}`; absent `details` are stored as `{}`. Other event types on the topic are ignored.
 
 Staff read it with `GET /api/v1/ops/audit-entries` and `/{entryId}` (UC-ACTIVITY-003). Admins see everything; managers the entries of their warehouses and those without a warehouse, nothing with an empty `warehouse_ids` claim. Totals are exact (BR-5), so the count of a broad list grows with the table; the page itself is read through the indexes of `architecture/database/activity-service.md`. `resourceId` without `resourceType` and `action` alone have no index of their own.
+
+## Notifications
+
+`GET /api/v1/notifications` (filter `read`, newest first), `GET .../unread-count`, `POST .../{id}/mark-read`, `POST .../mark-all-read`. A notification is stored once per audience (a user, a seller, a role, or a role in a warehouse); `notification.AudienceKeys` derives the caller's keys from the token at read time, so `ADMIN` is not unrestricted here. Read state is a row per user in `notification_read`. A notification outside the caller's audience is `404`. The list reads one ordered index range per audience key: a single `IN (...)` makes PostgreSQL walk the creation time index and read the whole table for a caller with few notifications. Creating notifications and purging them after 90 days come with later issues.
 
 ## Run locally
 
@@ -47,7 +51,7 @@ The technical code is a copy of the reference implementation; the rules for secu
 | Topic | In this service |
 |---|---|
 | No outbox, idempotency or audit publisher | The service publishes no events, emits no audit events of its own and its only write APIs (mark read) are naturally idempotent (`architecture/database/activity-service.md`). The only technical table is `processed_event`; the retention job purges it after 30 days. Kafka producer settings remain for the dead-letter topics of consumers. |
-| Authorization | Default rules of the filter chain: `/api/v1/ops/**` requires `WAREHOUSE_MANAGER` or `ADMIN` (workers have no audit access); `/api/v1/audit-entries/**` requires `SELLER`; `/internal/**` is closed for everybody because the service has no endpoint for other services; every other request, including the notification endpoints, requires one of `SELLER`, `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER` or `ADMIN`. The technical role `SERVICE` gets `403`, as do tokens without a platform role. Endpoints still declare their own `@PreAuthorize` and filter by seller, audience and `CurrentUser.warehouseScope()`. A future staff endpoint under `/api/v1/ops/**` for workers must widen the rule here. |
+| Authorization | Default rules of the filter chain: `/api/v1/ops/**` requires `WAREHOUSE_MANAGER` or `ADMIN` (workers have no audit access); `/api/v1/audit-entries/**` requires `SELLER`; `/internal/**` is closed for everybody because the service has no endpoint for other services; `/api/v1/notifications/**` is open to every authenticated user, also without a role (TL-10); every other request requires one of `SELLER`, `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER` or `ADMIN`. The technical role `SERVICE` gets `403`; tokens without a platform role get `403` everywhere except the notification endpoints. Endpoints still declare their own `@PreAuthorize` and filter by seller, audience and `CurrentUser.warehouseScope()`. A future staff endpoint under `/api/v1/ops/**` for workers must widen the rule here. |
 
 ## Compose profile `activity`
 

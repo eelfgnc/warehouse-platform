@@ -10,6 +10,7 @@ import com.wfp.activity.support.IntegrationTestBase;
 import com.wfp.activity.support.TestTokens;
 import java.util.List;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -41,9 +42,6 @@ class AccessRulesIntegrationTest extends IntegrationTestBase {
                 arguments("/api/v1/ops/no-such-resource", auditStaff),
                 arguments("/api/v1/ops/audit-entries/0198c3a0-0000-7000-8000-0000000000c1/none", auditStaff),
                 arguments("/api/v1/audit-entries", seller),
-                arguments("/api/v1/notifications", USER_ROLES),
-                arguments("/api/v1/notifications/unread-count", USER_ROLES),
-                arguments("/api/v1/notifications/mark-all-read", USER_ROLES),
                 arguments("/no/such/path", USER_ROLES),
                 arguments("/internal/v1/anything", List.of()));
     }
@@ -80,6 +78,21 @@ class AccessRulesIntegrationTest extends IntegrationTestBase {
         for (String token : nonUserTokens()) {
             expectForbidden(perform("GET", path, token));
             expectForbidden(perform("POST", path, token));
+        }
+    }
+
+    /** Unlike the other rules, the notification prefix also lets users without a role in (TL-10). */
+    @Test
+    void notifications_areOpenToEveryUser_alsoWithoutARole_butNotToServices() throws Exception {
+        String path = "/api/v1/notifications/no-such/resource";
+        List<String> users = new java.util.ArrayList<>(USER_ROLES.stream().map(TestTokens::bearer).toList());
+        users.addAll(nonUserTokens().subList(1, nonUserTokens().size()));
+        for (String method : List.of("GET", "POST")) {
+            for (String token : users) {
+                perform(method, path, token).andExpect(status().isNotFound());
+            }
+            expectForbidden(perform(method, path, TestTokens.bearer(Roles.SERVICE)));
+            perform(method, path, null).andExpect(status().isUnauthorized());
         }
     }
 

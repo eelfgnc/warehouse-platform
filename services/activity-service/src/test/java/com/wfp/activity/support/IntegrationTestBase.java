@@ -66,6 +66,11 @@ public abstract class IntegrationTestBase {
         }
     }
 
+    /** For a second connection that a test controls itself (concurrency). */
+    protected static String postgresUrl() {
+        return POSTGRES.getJdbcUrl();
+    }
+
     protected static String kafkaBootstrapServers() {
         return KAFKA.getBootstrapServers();
     }

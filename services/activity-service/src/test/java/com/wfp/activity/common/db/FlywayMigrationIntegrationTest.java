@@ -20,7 +20,8 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
                 SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name
                 """).query(String.class).list();
 
-        assertThat(tables).containsExactly("audit_entry", "flyway_schema_history", "processed_event");
+        assertThat(tables).containsExactly("audit_entry", "flyway_schema_history", "notification",
+                "notification_read", "processed_event");
     }
 
     @Test
@@ -42,6 +43,17 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
         assertThat(indexes).containsExactlyInAnyOrder("pk_audit_entry", "uq_audit_entry_event_id",
                 "ix_audit_entry_occurred_at", "ix_audit_entry_seller", "ix_audit_entry_warehouse",
                 "ix_audit_entry_resource", "ix_audit_entry_actor");
+    }
+
+    @Test
+    void notificationTablesHaveTheIndexesOfTheDataModel() {
+        List<String> indexes = jdbc.sql("""
+                SELECT indexname FROM pg_indexes WHERE tablename IN ('notification', 'notification_read')
+                """).query(String.class).list();
+
+        assertThat(indexes).containsExactlyInAnyOrder("pk_notification", "uq_notification_dedup_key",
+                "ix_notification_audience", "ix_notification_created_at", "pk_notification_read",
+                "ix_notification_read_notification");
     }
 
     @Test

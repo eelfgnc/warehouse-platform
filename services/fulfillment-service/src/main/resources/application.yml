@@ -11,6 +11,10 @@ spring:
     url: ${FULFILLMENT_DB_URL:jdbc:postgresql://localhost:5432/fulfillment_db}
     username: ${FULFILLMENT_DB_APP_USER:fulfillment_app}
     password: ${FULFILLMENT_DB_APP_PASSWORD:}
+    hikari:
+      data-source-properties:
+        # a constraint violation must not put the failing row, with buyer data, into a log
+        logServerErrorDetail: false
   flyway:
     # Flyway runs as the owner role; the application runs as the app role (ADR-0018 decision 7).
     user: ${FULFILLMENT_DB_OWNER_USER:fulfillment_owner}
@@ -74,6 +78,11 @@ springdoc:
     enabled: false
 
 fulfillment:
+  # availability pre-check with the caller's token (UC-INVENTORY-011)
+  inventory:
+    url: ${INVENTORY_SERVICE_URL:http://localhost:8085}
+    connect-timeout: 2s
+    read-timeout: 5s
   # fills an empty product read model on start (UC-FULFILLMENT-013); READ_MODEL_BACKFILL=force reads everything again
   backfill:
     mode: ${READ_MODEL_BACKFILL:}

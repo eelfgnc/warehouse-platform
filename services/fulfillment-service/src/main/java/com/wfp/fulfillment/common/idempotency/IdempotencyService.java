@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import org.springframework.http.HttpStatusCode;
@@ -75,6 +76,22 @@ public class IdempotencyService {
         if (key == null) {
             return business.execute(status -> operationBody.get());
         }
+        return claimed(callerId, key, operation, requestHash, () -> null, nothing -> operationBody.get(), storedBody);
+    }
+
+    /**
+     * For an operation that calls another service first: {@code check} runs after the key is claimed but outside any
+     * transaction (ADR-0018 6.3), then {@code operationBody} gets its result and runs as in
+     * {@link #execute(UUID, String, String, String, Supplier)}. The key is required, and released if either fails.
+     */
+    public <T> ResponseEntity<?> executeAfter(UUID callerId, String key, String operation, String requestHash,
+                                         Supplier<T> check, Function<T, ResponseEntity<?>> operationBody) {
+        return claimed(callerId, key, operation, requestHash, check, operationBody, UnaryOperator.identity());
+    }
+
+    private <T> ResponseEntity<?> claimed(UUID callerId, String key, String operation, String requestHash,
+                                          Supplier<T> check, Function<T, ResponseEntity<?>> operationBody,
+                                          UnaryOperator<Object> storedBody) {
         switch (begin(callerId, key, operation, requestHash)) {
             case IdempotencyDecision.Replay replay -> {
                 return replay(replay);
@@ -85,8 +102,9 @@ public class IdempotencyService {
         }
         boolean stored = false;
         try {
+            T checked = check.get();
             ResponseEntity<?> response = business.execute(status -> {
-                ResponseEntity<?> result = operationBody.get();
+                ResponseEntity<?> result = operationBody.apply(checked);
                 if (!result.getStatusCode().is2xxSuccessful()) {
                     status.setRollbackOnly(); // a returned 4xx/5xx must not commit the writes made before it
                 }

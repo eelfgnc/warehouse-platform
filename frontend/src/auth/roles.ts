@@ -50,6 +50,7 @@ export const AREAS: readonly Area[] = [
     screens: [
       { label: 'Products', path: '/seller/products' },
       { label: 'Inbound shipments', path: '/seller/inbound-shipments' },
+      { label: 'Company profile', path: '/seller/profile' },
     ],
   },
 ];

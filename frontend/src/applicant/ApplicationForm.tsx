@@ -10,6 +10,7 @@ import {
   toAddressValues,
 } from '../address/address';
 import { AddressFields } from '../address/AddressFields';
+import { compactPhone, phoneValidation } from '../address/phone';
 import { applyProblemToForm } from '../api/problemForm';
 import type { ApplicationInput, OwnApplication } from './api';
 
@@ -36,10 +37,7 @@ export function ApplicationForm({ previous, onSubmit, onCancel }: ApplicationFor
     validate: {
       companyName: required('the company name', 200),
       contactName: required('a contact person', 200),
-      phone: (v) =>
-        /^\+[1-9][0-9]{1,14}$/.test(compactPhone(v))
-          ? null
-          : 'Enter the number with + and the country code, e.g. +905551234567',
+      phone: phoneValidation,
       taxNumber: optional(50),
       address: addressValidation,
     },
@@ -96,9 +94,4 @@ export function ApplicationForm({ previous, onSubmit, onCancel }: ApplicationFor
       </Stack>
     </form>
   );
-}
-
-/** People write phone numbers with spaces, brackets and dashes; the server wants digits only. */
-function compactPhone(value: string): string {
-  return value.replace(/[\s()/.-]/g, '');
 }

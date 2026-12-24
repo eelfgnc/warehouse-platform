@@ -5,6 +5,7 @@ import { ShipmentListPage } from '../inbound/ShipmentListPage';
 import { ProductDetailPage } from '../products/ProductDetailPage';
 import { ProductCreatePage, ProductEditPage } from '../products/ProductFormPages';
 import { ProductListPage } from '../products/ProductListPage';
+import { ProfilePage } from '../profile/ProfilePage';
 import { AreaPage } from './AreaPage';
 import { NotFound } from './NotFound';
 
@@ -32,6 +33,7 @@ export default function SellerArea() {
         path="inbound-shipments/:shipmentId"
         element={<ShipmentDetailPage basePath={SHIPMENTS} />}
       />
+      <Route path="profile" element={<ProfilePage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

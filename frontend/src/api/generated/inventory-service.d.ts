@@ -20,6 +20,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List stock totals per product
+         * @description A seller sees own products only (a sellerId parameter is ignored); an admin sees all and may filter by sellerId. Products without stock and inactive products are listed. q searches SKU and name.
+         */
+        get: operations["listStockSummaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-summaries/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stock totals of one product */
+        get: operations["getStockSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory-units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List serialized units (seller view)
+         * @description A seller sees own units only (a sellerId parameter is ignored); an admin sees all and may filter by sellerId. barcode is a whole barcode, case-sensitive.
+         */
+        get: operations["listInventoryUnits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory-units/{unitId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A serialized unit with its status history */
+        get: operations["getInventoryUnit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -78,6 +152,101 @@ export interface components {
             availableTotal: number;
             /** @enum {string} */
             reason: "PRODUCT_INACTIVE" | "INSUFFICIENT_STOCK" | "NOT_IN_SINGLE_WAREHOUSE";
+        };
+        PageMetadata: {
+            /** Format: int64 */
+            size: number;
+            /** Format: int64 */
+            number: number;
+            /** Format: int64 */
+            totalElements: number;
+            /** Format: int64 */
+            totalPages: number;
+        };
+        PagedModelStockSummaryResponse: {
+            content: components["schemas"]["StockSummaryResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        StockSummaryResponse: {
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            name: string;
+            /** @enum {string} */
+            trackingMode: "QUANTITY" | "SERIALIZED";
+            active: boolean;
+            /**
+             * Format: int32
+             * @description Sellable stock; without quarantined and picked goods
+             */
+            onHand: number;
+            /**
+             * Format: int32
+             * @description onHand minus reserved
+             */
+            available: number;
+            /**
+             * Format: int32
+             * @description Held for active reservations
+             */
+            reserved: number;
+            /**
+             * Format: int32
+             * @description In quarantine; not part of onHand or available
+             */
+            quarantined: number;
+            /**
+             * Format: int32
+             * @description Low-stock threshold, if one is set
+             */
+            threshold?: number;
+            lowStock: boolean;
+        };
+        PagedModelUnitResponse: {
+            content: components["schemas"]["UnitResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        UnitResponse: {
+            /** Format: uuid */
+            unitId: string;
+            barcode: string;
+            manufacturerSerial?: string;
+            /** Format: uuid */
+            productId: string;
+            /** @description Missing while the product's details are unknown to inventory */
+            sku?: string;
+            /** @enum {string} */
+            status: "AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST";
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        UnitDetailResponse: {
+            /** Format: uuid */
+            unitId: string;
+            barcode: string;
+            manufacturerSerial?: string;
+            /** Format: uuid */
+            productId: string;
+            /** @description Missing while the product's details are unknown to inventory */
+            sku?: string;
+            /** @enum {string} */
+            status: "AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST";
+            /** Format: date-time */
+            updatedAt: string;
+            history: components["schemas"]["UnitHistoryEntry"][];
+        };
+        UnitHistoryEntry: {
+            /**
+             * @description Missing for the first entry
+             * @enum {string}
+             */
+            fromStatus?: "AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST";
+            /** @enum {string} */
+            toStatus: "AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST";
+            /** @enum {string} */
+            cause: "PUT_AWAY" | "INSPECTION_REJECTED" | "RESERVED" | "RELEASED" | "PICKED" | "PACKED" | "SHIPPED" | "ADJUSTMENT" | "DISPOSAL" | "RETURN_SHIPPED";
+            /** Format: date-time */
+            occurredAt: string;
         };
     };
     responses: never;
@@ -139,6 +308,234 @@ export interface operations {
             };
             /** @description VALIDATION_FAILED */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listStockSummaries: {
+        parameters: {
+            query?: {
+                productId?: string;
+                lowStock?: boolean;
+                q?: string;
+                sellerId?: string;
+                page?: number;
+                size?: number;
+                /** @description createdAt, sku, name or available with asc or desc; repeatable. Default createdAt,desc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of stock totals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelStockSummaryResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a seller or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getStockSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The totals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockSummaryResponse"];
+                };
+            };
+            /** @description productId is not a UUID (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a seller or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown or another seller's product (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listInventoryUnits: {
+        parameters: {
+            query?: {
+                productId?: string;
+                status?: ("AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST")[];
+                barcode?: string;
+                sellerId?: string;
+                page?: number;
+                size?: number;
+                /** @description createdAt, updatedAt or barcode with asc or desc; repeatable. Default createdAt,desc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of units */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelUnitResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a seller or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getInventoryUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The unit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitDetailResponse"];
+                };
+            };
+            /** @description unitId is not a UUID (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a seller or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown or another seller's unit (RESOURCE_NOT_FOUND) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

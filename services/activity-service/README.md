@@ -1,6 +1,6 @@
 # activity-service
 
-Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). It records the audit log (UC-ACTIVITY-001, package `audit`), which staff query (UC-ACTIVITY-003), and stores and serves notifications (UC-ACTIVITY-007, package `notification`). There is no seller view of the audit log yet, and no event creates a notification yet.
+Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). It records the audit log (UC-ACTIVITY-001, package `audit`), which staff query (UC-ACTIVITY-003), and stores and serves notifications (UC-ACTIVITY-007, package `notification`). It creates notifications from business events (UC-ACTIVITY-004). There is no seller view of the audit log yet.
 
 | Item | Value |
 |---|---|
@@ -18,7 +18,17 @@ Staff read it with `GET /api/v1/ops/audit-entries` and `/{entryId}` (UC-ACTIVITY
 
 ## Notifications
 
-`GET /api/v1/notifications` (filter `read`, newest first), `GET .../unread-count`, `POST .../{id}/mark-read`, `POST .../mark-all-read`. A notification is stored once per audience (a user, a seller, a role, or a role in a warehouse); `notification.AudienceKeys` derives the caller's keys from the token at read time, so `ADMIN` is not unrestricted here. Read state is a row per user in `notification_read`. A notification outside the caller's audience is `404`. The list reads one ordered index range per audience key: a single `IN (...)` makes PostgreSQL walk the creation time index and read the whole table for a caller with few notifications. Creating notifications and purging them after 90 days come with later issues.
+`GET /api/v1/notifications` (filter `read`, newest first), `GET .../unread-count`, `POST .../{id}/mark-read`, `POST .../mark-all-read`. A notification is stored once per audience (a user, a seller, a role, or a role in a warehouse); `notification.AudienceKeys` derives the caller's keys from the token at read time, so `ADMIN` is not unrestricted here. Read state is a row per user in `notification_read`. A notification outside the caller's audience is `404`. The list reads one ordered index range per audience key: a single `IN (...)` makes PostgreSQL walk the creation time index and read the whole table for a caller with few notifications. Purging them after 90 days comes with a later issue.
+
+Creating them (UC-ACTIVITY-004): one `*NotificationListener` per consumed topic turns an event into a `NotificationDraft`; `EventNotifications` does inbox, text and insert (`dedup_key` = `<eventId>:<type>`). Events that notify nobody leave no inbox row. The texts are in `src/main/resources/notification-messages.properties`; a longer text is cut with an ellipsis. A missing or unusable field sends the event to `<topic>.dlt` without retries. Task notifications and the 14-day quarantine reminder come with later issues.
+
+| Topic | Events that notify |
+|---|---|
+| `seller.seller-application.events` | application submitted (all Admins), approved and rejected (the applicant) |
+| `inbound.inbound-shipment.events` | received with a discrepancy, completed (the seller, like all below) |
+| `inventory.stock.events` | stock adjusted, low stock |
+| `inventory.quarantine-lot.events` | lot created, lot disposed |
+| `fulfillment.fulfillment-order.events` | order put on hold, shipped |
 
 ## Run locally
 

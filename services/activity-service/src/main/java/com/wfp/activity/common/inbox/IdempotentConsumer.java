@@ -1,9 +1,11 @@
 package com.wfp.activity.common.inbox;
 
 import com.wfp.activity.common.web.CorrelationContext;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -132,6 +134,22 @@ public class IdempotentConsumer {
             return false;
         }
         return process(topic, event, e -> handler.accept(e, data(e, dataType)));
+    }
+
+    /**
+     * For a consumer of several event types that must leave no inbox row for the events it has nothing to do with
+     * (another type, or a condition on the payload that is not met). {@code prepare} runs before the inbox insert and
+     * must not write anything; an empty result acknowledges the event and ignores it.
+     *
+     * @return true if the handler ran, false if the event was ignored or a duplicate
+     */
+    @Transactional
+    public <P> boolean handlePrepared(String topic, String cloudEventJson,
+                                      Function<IncomingEvent, Optional<P>> prepare,
+                                      BiConsumer<IncomingEvent, P> handler) {
+        IncomingEvent event = parse(cloudEventJson);
+        Optional<P> prepared = prepare.apply(event);
+        return prepared.isPresent() && process(topic, event, e -> handler.accept(e, prepared.get()));
     }
 
     /**

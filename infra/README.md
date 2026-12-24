@@ -99,9 +99,21 @@ Realm `warehouse` is imported from `keycloak/warehouse-realm.json` (issuer
   `registrationEmailAsUsername` must stay `false`: Keycloak would also apply it to users created through the Admin API and
   replace the usernames of staff members (UC-WAREHOUSE-010) by their e-mail addresses. An existing local realm keeps its old
   setting until the volumes are recreated or "Email as username" is switched off in the admin console (Realm settings, Login).
-- **Known gap (ADR-0017 B1):** `seller-provisioning` and `warehouse-provisioning` are **not yet narrowed**. With
-  `manage-users` they can currently map any realm role, including `ADMIN`. Narrowing (Fine-Grained Admin
-  Permissions `map-role`) and its integration test belong to the seller and warehouse service issues.
+- **Fine-Grained Admin Permissions (FGAP v2)** are on for the whole realm (`adminPermissionsEnabled`). The permissions
+  live in the `authorizationSettings` of the client `admin-permissions` in the realm export.
+- **`seller-provisioning` (ADR-0017 B1)** has no `realm-management` role. A client policy grants it `view`, `manage` and
+  `map-roles` on all users and `map-role` on the realm role `SELLER` only, so it cannot map any other role or change
+  realm, client or role configuration. The permission on `SELLER` refers to the role by its fixed ID, so keep the `id`
+  of that role in the export. An integration test in seller-service runs against this file.
+- **Remaining risk: the secret of `seller-provisioning` still gives `ADMIN` access.** `manage` covers all users, so
+  whoever holds the secret can reset the password of an Admin and sign in as that Admin. They can also create and delete
+  accounts (including an Admin's), and create an account with `SELLER` and any `seller_id`, which opens that seller's
+  data. seller-service itself only touches the users it has linked, which does not help against a leaked secret.
+  Whether Admin accounts get extra protection in Keycloak is open (#229).
+- Keycloak cannot restrict the client to the attribute `seller_id`; seller-service writes only that one.
+- **Known gap (ADR-0017 B1):** `warehouse-provisioning` is **not yet narrowed** (#84). With `manage-users` it can
+  currently map any realm role, including `ADMIN`.
+- An existing local realm keeps its old permissions until the volumes are recreated.
 
 ```
 curl -s -X POST http://localhost:8180/realms/warehouse/protocol/openid-connect/token \

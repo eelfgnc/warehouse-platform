@@ -9,9 +9,14 @@
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "accessTokenLifespan": 300,
+  "adminPermissionsEnabled": true,
+  "adminPermissionsClient": {
+    "clientId": "admin-permissions"
+  },
   "roles": {
     "realm": [
       {
+        "id": "00000000-0000-7000-8000-000000000401",
         "name": "SELLER",
         "description": "Platform role SELLER"
       },
@@ -186,6 +191,134 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "admin-permissions",
+      "enabled": true,
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "serviceAccountsEnabled": true,
+      "authorizationServicesEnabled": true,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "realm_client": "false"
+      },
+      "authorizationSettings": {
+        "allowRemoteResourceManagement": true,
+        "policyEnforcementMode": "ENFORCING",
+        "decisionStrategy": "UNANIMOUS",
+        "resources": [
+          {
+            "name": "Users",
+            "type": "Users",
+            "ownerManagedAccess": false,
+            "scopes": [
+              { "name": "view" },
+              { "name": "manage" },
+              { "name": "map-roles" },
+              { "name": "impersonate" },
+              { "name": "manage-group-membership" },
+              { "name": "reset-password" }
+            ]
+          },
+          {
+            "name": "Roles",
+            "type": "Roles",
+            "ownerManagedAccess": false,
+            "scopes": [
+              { "name": "map-role" },
+              { "name": "map-role-composite" },
+              { "name": "map-role-client-scope" }
+            ]
+          },
+          {
+            "name": "Clients",
+            "type": "Clients",
+            "ownerManagedAccess": false,
+            "scopes": [
+              { "name": "view" },
+              { "name": "manage" },
+              { "name": "map-roles" },
+              { "name": "map-roles-composite" },
+              { "name": "map-roles-client-scope" }
+            ]
+          },
+          {
+            "name": "Groups",
+            "type": "Groups",
+            "ownerManagedAccess": false,
+            "scopes": [
+              { "name": "view" },
+              { "name": "manage" },
+              { "name": "view-members" },
+              { "name": "manage-members" },
+              { "name": "manage-membership" },
+              { "name": "impersonate-members" }
+            ]
+          },
+          {
+            "name": "00000000-0000-7000-8000-000000000401",
+            "ownerManagedAccess": false,
+            "scopes": [
+              { "name": "map-role" },
+              { "name": "map-role-composite" },
+              { "name": "map-role-client-scope" }
+            ]
+          }
+        ],
+        "policies": [
+          {
+            "name": "seller-provisioning client",
+            "type": "client",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "config": {
+              "clients": "[\"seller-provisioning\"]"
+            }
+          },
+          {
+            "name": "seller-provisioning users",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "config": {
+              "defaultResourceType": "Users",
+              "resources": "[\"Users\"]",
+              "scopes": "[\"view\",\"manage\",\"map-roles\"]",
+              "applyPolicies": "[\"seller-provisioning client\"]"
+            }
+          },
+          {
+            "name": "seller-provisioning maps SELLER",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "config": {
+              "defaultResourceType": "Roles",
+              "resources": "[\"00000000-0000-7000-8000-000000000401\"]",
+              "scopes": "[\"map-role\"]",
+              "applyPolicies": "[\"seller-provisioning client\"]"
+            }
+          }
+        ],
+        "scopes": [
+          { "name": "view" },
+          { "name": "manage" },
+          { "name": "map-roles" },
+          { "name": "impersonate" },
+          { "name": "manage-group-membership" },
+          { "name": "reset-password" },
+          { "name": "map-role" },
+          { "name": "map-role-composite" },
+          { "name": "map-role-client-scope" },
+          { "name": "map-roles-composite" },
+          { "name": "map-roles-client-scope" },
+          { "name": "view-members" },
+          { "name": "manage-members" },
+          { "name": "manage-membership" },
+          { "name": "impersonate-members" }
+        ]
+      }
     },
     {
       "clientId": "seller-provisioning",
@@ -559,15 +692,7 @@
     {
       "username": "service-account-seller-provisioning",
       "enabled": true,
-      "serviceAccountClientId": "seller-provisioning",
-      "clientRoles": {
-        "realm-management": [
-          "manage-users",
-          "view-users",
-          "query-users",
-          "view-realm"
-        ]
-      }
+      "serviceAccountClientId": "seller-provisioning"
     },
     {
       "username": "service-account-warehouse-provisioning",

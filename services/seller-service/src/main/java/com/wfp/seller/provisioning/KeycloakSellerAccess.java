@@ -26,6 +26,8 @@ class KeycloakSellerAccess implements SellerAccessGranter {
 
     private static final ParameterizedTypeReference<Map<String, Object>> JSON_OBJECT = new ParameterizedTypeReference<>() {
     };
+    private static final ParameterizedTypeReference<List<Map<String, Object>>> JSON_OBJECTS = new ParameterizedTypeReference<>() {
+    };
     private static final String SELLER_ID = "seller_id";
 
     private final RestClient http;
@@ -57,13 +59,33 @@ class KeycloakSellerAccess implements SellerAccessGranter {
                 .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON).body(user)
                 .retrieve().toBodilessEntity());
 
-        Map<String, Object> role = call("read the role", () -> http.get()
-                .uri("/admin/realms/{realm}/roles/{role}", realm, Roles.SELLER)
-                .header(HttpHeaders.AUTHORIZATION, token).retrieve().body(JSON_OBJECT));
-        call("map the role", () -> http.post()
-                .uri("/admin/realms/{realm}/users/{id}/role-mappings/realm", realm, keycloakUserId)
-                .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON).body(List.of(role))
-                .retrieve().toBodilessEntity());
+        mapSellerRole(token, realm, keycloakUserId);
+    }
+
+    /**
+     * The client may not read the realm's roles, so the role representation comes from the roles it can still map to
+     * this user, which by its permissions is at most {@code SELLER}. A role that is not offered must already be mapped.
+     */
+    private void mapSellerRole(String token, String realm, UUID keycloakUserId) {
+        String mappings = "/admin/realms/{realm}/users/{id}/role-mappings/realm";
+        var available = call("read the role", () -> http.get().uri(mappings + "/available", realm, keycloakUserId)
+                .header(HttpHeaders.AUTHORIZATION, token).retrieve().body(JSON_OBJECTS));
+        var role = available.stream().filter(KeycloakSellerAccess::isSeller).findFirst();
+        if (role.isPresent()) {
+            call("map the role", () -> http.post().uri(mappings, realm, keycloakUserId)
+                    .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON)
+                    .body(List.of(role.get())).retrieve().toBodilessEntity());
+            return;
+        }
+        var mapped = call("read the mapped roles", () -> http.get().uri(mappings, realm, keycloakUserId)
+                .header(HttpHeaders.AUTHORIZATION, token).retrieve().body(JSON_OBJECTS));
+        if (mapped.stream().noneMatch(KeycloakSellerAccess::isSeller)) {
+            throw new ProvisioningException("Keycloak does not offer the role (read the role)");
+        }
+    }
+
+    private static boolean isSeller(Map<String, Object> role) {
+        return Roles.SELLER.equals(role.get("name"));
     }
 
     private String token() {

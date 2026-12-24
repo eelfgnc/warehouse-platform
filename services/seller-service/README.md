@@ -58,7 +58,7 @@ It builds this folder, starts PostgreSQL, Kafka and Keycloak first (healthy), an
 
 ## Keycloak provisioning
 
-`KeycloakSyncWorker` gives the login account of an approved seller the attribute `seller_id` and the realm role `SELLER`. It uses the Keycloak Admin API with the client `seller-provisioning`; the settings are under `seller.provisioning` in `application.yml`.
+`KeycloakSyncWorker` gives the login account of an approved seller the attribute `seller_id` and the realm role `SELLER`. It uses the Keycloak Admin API with the client `seller-provisioning`; the settings are under `seller.provisioning` in `application.yml`. The client has no `realm-management` role and may map only `SELLER` (`infra/README.md`, ADR-0017 B1), so a local realm imported before that change must be recreated.
 
 | Variable | Meaning |
 |---|---|

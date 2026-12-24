@@ -22,7 +22,8 @@ class StorageConfig {
                 .forcePathStyle(true)
                 .credentialsProvider(StaticCredentialsProvider.create(
                         AwsBasicCredentials.create(storage.accessKey(), storage.secretKey())))
-                .httpClientBuilder(UrlConnectionHttpClient.builder())
+                .httpClientBuilder(UrlConnectionHttpClient.builder().socketTimeout(storage.callTimeout()))
+                .overrideConfiguration(c -> c.apiCallTimeout(storage.callTimeout()))
                 .build();
     }
 }

@@ -1,12 +1,12 @@
 # attachment-service
 
 Stores and serves photos and PDFs for any workflow and owns their metadata (ADR-0011; see
-`architecture/services/attachment-service.md` and `architecture/database/attachment-service.md`). Currently the
-**technical skeleton** only: no business endpoints, tables, events or consumers yet.
+`architecture/services/attachment-service.md` and `architecture/database/attachment-service.md`). So far it offers
+the **upload** (UC-ATTACHMENT-001); reading, deleting, validation, linking and cleanup are separate issues.
 
 | Item | Value |
 |---|---|
-| Package | `com.wfp.attachment` (technical code in `com.wfp.attachment.common`, S3 client in `.storage`) |
+| Package | `com.wfp.attachment` (feature in `com.wfp.attachment.attachment`, technical code in `.common`, object storage in `.storage`) |
 | Stack | Java 25, Spring Boot, Maven (`mvnw`), PostgreSQL 18 + Flyway, Kafka, Keycloak JWT, MinIO through the AWS SDK |
 | Port | 8087 |
 | Local defaults | database `attachment_db`, Kafka `localhost:9094`, MinIO `localhost:9000`, realm `warehouse` (`infra/`) |
@@ -35,6 +35,19 @@ OpenAPI: `/v3/api-docs`. Metrics: `/actuator/prometheus`.
 One bucket per environment (`warehouse-attachments`, created by `infra/`, not by the service), path-style access,
 S3 API only (ADR-0011).
 
+## Upload
+
+`POST /api/v1/attachments`, `multipart/form-data` with the part `file` and, for staff, the field `sellerId`.
+
+- JPEG, PNG, WebP or PDF, 1 byte to 10485760 bytes. The type is taken from the leading bytes and must equal the
+  declared one. Only the signature is checked: whoever serves the file must send that type with `nosniff`.
+- The file name is sanitised and only stored; the object key is `<sellerId>/<attachmentId>`.
+- Parts are buffered on disk. The limits are `spring.servlet.multipart.*`; the request limit (11 MB) matches the
+  gateway's `GATEWAY_MAX_REQUEST_SIZE`.
+- The row is committed as `UPLOADING` before the object is written. A failed write gives `503` and
+  `DELETED`/`UPLOAD_FAILED` (the object, if the store kept one, waits for the purge of deleted rows). After a crash
+  or a database failure the row stays `UPLOADING`, which the API never shows, until the cleanup removes it.
+
 ## Build and test
 
 ```
@@ -46,8 +59,7 @@ Runs unit tests and Testcontainers integration tests (Docker must be running; im
 
 - Kafka topics used by the tests are created up front (`IntegrationTestBase`); a test with its own topic calls
   `createTopics` before publishing.
-- Until the first business endpoint exists, security and error handling are exercised through the test-only
-  `support/TestController`.
+- Cross-cutting security and error handling are exercised through the test-only `support/TestController`.
 - After an intended API change: `./mvnw test -Dtest=OpenApiDriftTest -Dopenapi.update=true`, commit the diff and
   regenerate the frontend types (`npm run generate:api` in `frontend/`).
 
@@ -56,7 +68,7 @@ Docker image: `docker build -t attachment-service .`
 ## Database
 
 `V1__technical_tables.sql` creates the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
-`idempotency_record`); no extensions. The app role gets DML on all tables, including later ones.
+`idempotency_record`), `V2__attachment.sql` the `attachment` table; no extensions. The app role gets DML on all tables, including later ones.
 
 ## Compose profile `attachment`
 

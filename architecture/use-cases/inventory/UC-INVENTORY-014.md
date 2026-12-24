@@ -20,7 +20,7 @@ Consumption of `FulfillmentOrderCreated` (type `STANDARD`) or `FulfillmentOrderR
 ## Main flow
 
 1. Inbox insert (duplicate → skip). If the event is `FulfillmentOrderCreated` with `orderType = RETURN_TO_SELLER`, stop here (no reservation; goods are already in the lot).
-2. If a reservation already exists for the order ID, stop (an order is reserved at most once).
+2. Take the order lock (shared with UC-INVENTORY-015). If the order was cancelled without a reservation (`order_cancellation`, A4) or a reservation already exists for the order ID, stop (an order is reserved at most once).
 3. Check every line's product in the product read model: if any product is inactive → failure `PRODUCT_INACTIVE` (step 8).
 4. Lock the product stock rows of all ordered products in ascending product ID.
 5. Compute candidates under the lock: warehouses that are active and whose active `STORAGE` locations hold enough `available` stock for **every** line.
@@ -38,7 +38,7 @@ sequenceDiagram
     participant INV as inventory-service
     participant DB as inventory DB
     K--)INV: FulfillmentOrderCreated (STANDARD) / ReservationRetried
-    INV->>DB: processed_event; existing reservation? -> skip
+    INV->>DB: processed_event; order lock; cancelled or already reserved? -> skip
     INV->>DB: product_summary active?
     INV->>DB: lock product_stock rows (asc product_id)
     INV->>DB: candidate warehouses (active STORAGE, whole order)
@@ -56,6 +56,7 @@ sequenceDiagram
 - **A1 — Retry after failure:** `FulfillmentOrderReservationRetried` runs the same algorithm as a new attempt with `attempt_no` = the event's `attempt`.
 - **A2 — Lines split across locations:** a line may take stock from several locations of the chosen warehouse.
 - **A3 — Low stock:** reserving reduces `available`; crossing below the threshold writes `LowStockDetected`.
+- **A4 — Order cancelled before its reservation** (for example a dead-lettered event replayed after the cancellation): acknowledged and ignored (TL-9), before the product check: no reservation, no attempt, no event.
 
 ## Error flows
 
@@ -74,7 +75,7 @@ sequenceDiagram
 - **BR-6:** Reservation is idempotent per fulfillment order ID; a retry after failure is a new attempt; every attempt is recorded.
 - **BR-7:** `InventoryReservationFailed` contains no warehouse data (seller-safe); shortages are product-level only, with totals across all warehouses (TL-32).
 - **BR-8:** `RETURN_TO_SELLER` orders are never reserved.
-- **BR-9:** Lock order: product stock rows ascending product ID → stock items ascending ID → units ascending ID → threshold rows.
+- **BR-9:** Lock order: order → product stock rows ascending product ID → stock items ascending ID → units ascending ID → threshold rows.
 
 ## Validations
 
@@ -85,6 +86,7 @@ sequenceDiagram
 
 ## Data created or changed
 
+- Read: `order_cancellation`.
 - `reservation`, `reservation_line`, `reservation_allocation`, `reservation_allocation_unit`, `reservation_attempt`, `stock_item.reserved`, `product_stock.reserved`, `inventory_unit` (+ history), `stock_movement`, `low_stock_threshold`, `outbox_event`, `processed_event`.
 
 ## Events published / consumed
@@ -117,6 +119,7 @@ sequenceDiagram
 - [ ] SERIALIZED: exactly the allocated units become `RESERVED` and are listed in the event.
 - [ ] Two concurrent orders for the last 5 units: exactly one is reserved, the other fails; `reserved` never exceeds `onHand`.
 - [ ] Reprocessing the same event or receiving a retry after success creates no second reservation.
+- [ ] A created or retry event of an order that was cancelled before its reservation, also when both are processed at the same time, leaves no reservation and no reserved stock.
 - [ ] An order with an inactive product fails with top-level `PRODUCT_INACTIVE` and a `PRODUCT_INACTIVE` shortage entry for that product.
 - [ ] A `RETURN_TO_SELLER` `FulfillmentOrderCreated` creates no reservation and no event.
 - [ ] Event, attempt, counters and audit are written in one transaction.

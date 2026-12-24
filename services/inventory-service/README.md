@@ -95,17 +95,18 @@ low-stock detection (#136) are not there yet.
 
 `fulfillment.FulfillmentOrderCancelled.v1` releases the `ACTIVE` reservation of the order: counters and units go back to
 available, the reservation is `RELEASED`, and `inventory.InventoryReservationReleased.v1` and the audit entry are
-written in the same transaction, with the same lock order. An order without a reservation, or with a released one, is a
-no-op; a `CONSUMED` reservation dead-letters the event. A cancellation of a not yet reserved order leaves no trace
-besides the inbox row, so before replaying a dead-lettered created or retry event, check that the order is not
-cancelled: it would be reserved and never released.
+written in the same transaction, with the same lock order. A released reservation is a no-op; a `CONSUMED` reservation
+dead-letters the event. An order without a reservation is remembered in `order_cancellation`, and the reservation skips
+it, so a late or replayed created or retry event never reserves it. Both sides first take an advisory lock on the order
+ID, so they cannot miss each other. The rows are never deleted.
 
 ## Database
 
 `V1__technical_tables.sql` creates `pg_trgm` and the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
 `idempotency_record`), `V2__read_models.sql` the three read models and `product_stock`,
 `V3__stock.sql` `stock_item`, `inventory_unit`, `inventory_unit_history` and `stock_movement`, `V4__reservations.sql`
-`reservation`, its lines, allocations and allocated units, and `reservation_attempt`. The app role gets DML on
+`reservation`, its lines, allocations and allocated units, and `reservation_attempt`, `V5__order_cancellations.sql`
+`order_cancellation`. The app role gets DML on
 all tables, including later ones: a migration that adds an
 append-only table (data model, section 1) must revoke `UPDATE`, `DELETE` and `TRUNCATE` on it.
 

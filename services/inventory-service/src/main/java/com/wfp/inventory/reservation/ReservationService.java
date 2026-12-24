@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,11 +35,13 @@ import tools.jackson.databind.json.JsonMapper;
  * UC-INVENTORY-014: reserves a whole order in one warehouse, or records why that is not possible. No low-stock
  * evaluation yet (issue #136).
  *
- * <p>Lock order (BR-9): product totals by product ID, then stock items by ID, then units by ID. Everything that decides
- * about stock is read after the product locks, so two orders for the same product never see the same free stock.
+ * <p>Lock order (BR-9): the order, then product totals by product ID, then stock items by ID, then units by ID.
+ * Everything that decides about stock is read after the product locks, so two orders for the same product never see
+ * the same free stock. The order lock is shared with the release, so a cancellation cannot be missed.
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 class ReservationService {
 
     private final StockRepository stock;
@@ -53,6 +56,11 @@ class ReservationService {
     public void reserve(OrderToReserve order, int attemptNo, UUID eventId) {
         if (order.orderType() == OrderToReserve.OrderType.RETURN_TO_SELLER) {
             return; // the goods are in the quarantine lot already (BR-8)
+        }
+        repository.lockOrder(order.orderId());
+        if (repository.cancelled(order.orderId())) { // before E1: a cancelled order needs no product
+            log.info("Order {} is cancelled, nothing to reserve", order.orderId()); // A4
+            return;
         }
         List<UUID> productIds = order.lines().stream().map(Line::productId).toList();
         Map<UUID, Boolean> active = activeProducts(order, productIds);

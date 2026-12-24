@@ -23,8 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * UC-INVENTORY-015: gives back the stock of a cancelled order. No low-stock evaluation yet (issue #136).
  *
- * <p>Same lock order as the reservation: product totals by product ID, then stock items by ID, then units by ID. The
- * status of the reservation is read after the product locks, so it is released only once.
+ * <p>Same lock order as the reservation: the order, then product totals by product ID, then stock items by ID, then
+ * units by ID. The status of the reservation is read after the product locks, so it is released only once. An order
+ * without a reservation is remembered as cancelled, so a late or replayed event never reserves it.
  */
 @Service
 @RequiredArgsConstructor
@@ -39,8 +40,10 @@ class ReleaseService {
     /** Runs in the transaction of the consumer, so a failure also rolls back the inbox row. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void release(CancelledOrder order) {
+        repository.lockOrder(order.orderId());
         Reservation reservation = repository.reservationOfOrder(order.orderId()).orElse(null);
         if (reservation == null) {
+            repository.insertCancellation(order.orderId(), order.sellerId());
             log.info("Order {} has no reservation, nothing to release", order.orderId()); // A1
             return;
         }

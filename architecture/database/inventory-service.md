@@ -24,7 +24,7 @@ This is the single source of truth for stock. The most important invariant is **
 | Field lengths | ADR-0018 decision 9: SKU 64, names 200, notes 1000, carrier 100, e-mail 254, phone 16. |
 | Audit columns, mutable tables | `created_at`, `created_by`, `updated_at`, `updated_by`, `version bigint NOT NULL DEFAULT 0` (JPA `@Version`, exposed as API `version`). |
 | Audit columns, append-only tables | `created_at`, `created_by` only. Marked **append-only** below: the app role `inventory_app` has `UPDATE, DELETE, TRUNCATE` revoked on them (ADR-0018 decision 7). |
-| Append-only tables | `inventory_unit_history`, `reservation_line`, `reservation_allocation`, `reservation_allocation_unit`, `reservation_attempt`, `quarantine_lot_reason`, `quarantine_lot_attachment`, `stock_adjustment`, `stock_adjustment_unit`, `stock_move`, `stock_move_unit`, `stock_movement`. |
+| Append-only tables | `inventory_unit_history`, `reservation_line`, `reservation_allocation`, `reservation_allocation_unit`, `reservation_attempt`, `order_cancellation`, `quarantine_lot_reason`, `quarantine_lot_attachment`, `stock_adjustment`, `stock_adjustment_unit`, `stock_move`, `stock_move_unit`, `stock_movement`. |
 | Tenancy | Every seller-owned table has `seller_id uuid NOT NULL` (ADR-0007). Seller queries always filter by `seller_id` from the token. |
 | Warehouse scope | Every warehouse-bound table has `warehouse_id uuid NOT NULL` (denormalised from the location) so staff queries can filter by the token's `warehouse_ids` without joins (ADR-0017 A4). |
 | Seller views | Seller endpoints never select `warehouse_id`, `location_id`, location codes or actor IDs of staff (ADR-0017 C). This is a rule of the query/DTO layer; the tables hold the data once. |
@@ -126,6 +126,10 @@ erDiagram
     reservation_allocation_unit {
         uuid allocation_id PK
         uuid unit_id PK
+    }
+    order_cancellation {
+        uuid fulfillment_order_id PK
+        uuid seller_id
     }
     reservation_attempt {
         uuid id PK
@@ -275,7 +279,8 @@ Three layers, from primary to backstop:
 
 1. **Per-product pessimistic lock (primary mechanism).** Every transaction that changes stock of a product first locks that product's `product_stock` row with `SELECT ... FOR UPDATE` (the row is created with `INSERT ... ON CONFLICT DO NOTHING` if missing). This applies to reservation, release, pick, put away, inspection quarantine, adjustments, disposal and return. Consequences:
    - All writers of one product are serialized, across all warehouses and locations. Inside the lock, the per-warehouse availability that the reservation reads is exact: the warehouse choice and the allocation are made on stable numbers, so the "check then act" race cannot occur.
-   - **Lock order** (prevents deadlocks): `product_stock` rows in ascending `product_id`, then `stock_item` rows in ascending `id`, then `inventory_unit` rows in ascending `id`, then the lot / threshold rows. A multi-line order locks all its products up front in that order.
+   - **Order lock:** reservation and release first take `pg_advisory_xact_lock` on the fulfillment order ID (hashed). An order without a reservation has no row to lock, and without it a cancellation and a reservation of the same order could miss each other.
+   - **Lock order** (prevents deadlocks): the order lock, then `product_stock` rows in ascending `product_id`, then `stock_item` rows in ascending `id`, then `inventory_unit` rows in ascending `id`, then the lot / threshold rows. A multi-line order locks all its products up front in that order.
    - Contention is per product (one seller's SKU), which is acceptable at this scale. Reads (summaries, pre-check, staff lists) take no locks (MVCC).
    - Optimistic locking alone was rejected for stock counters: under contention it turns into retry storms in Kafka consumers, and a failed version check would need replanning of the whole multi-line allocation.
 2. **Guarded updates.** Counter changes are written as conditional updates, e.g. reserve: `reserved = reserved + :q WHERE id = :id AND on_hand - reserved >= :q`; a zero row count aborts the transaction with the domain error. Units are moved with `WHERE status = :expectedStatus`.
@@ -292,9 +297,10 @@ Kafka consumers: one transaction per event = business changes + `processed_event
 - `reservation_allocation`: product + `stock_item` (location) + quantity. A line can be split across several locations of the chosen warehouse.
 - `reservation_allocation_unit`: for SERIALIZED, the **exact** units of an allocation (immutable record); `inventory_unit.current_reservation_id` points to the active reservation while the unit is `RESERVED` or until picked.
 - `reservation_attempt`: append-only log of every attempt (created or retried), success or failure, with reason and product-level shortages. `UNIQUE (fulfillment_order_id, attempt_no)` makes re-processing harmless even beyond the inbox.
+- `order_cancellation`: one row per order that was cancelled while it had no reservation. Such an order is never reserved, so a late or replayed created or retry event is skipped (TL-9).
 
 **Reservation algorithm** (one transaction, on `FulfillmentOrderCreated` type `STANDARD` or `FulfillmentOrderReservationRetried`):
-1. Inbox check; if a `reservation` already exists for the order, record nothing new and skip (idempotent).
+1. Inbox check; take the order lock (3.3); if the order is in `order_cancellation` or a `reservation` already exists for it, record nothing new and skip (idempotent).
 2. Product check against `product_summary` (`active`); inactive -> fail with `PRODUCT_INACTIVE`. A product missing from `product_summary` (its catalog event not yet consumed) throws a retryable error: the whole transaction rolls back, the consumer retries with backoff, then the event goes to the dead-letter topic (ADR-0006, ADR-0018 decision 11).
 3. Lock `product_stock` rows of all ordered products (ascending `product_id`).
 4. Candidate query (3.5) under the lock; pick the warehouse: recipient country first, then highest sum of available over the ordered products, then lowest warehouse `code`.
@@ -545,6 +551,18 @@ Allocations are immutable once written; release and consumption change the `rese
 - **Unique:** `(fulfillment_order_id, attempt_no)`.
 - **Checks:** `outcome IN ('SUCCEEDED','FAILED')`; `(outcome = 'SUCCEEDED') = (reservation_id IS NOT NULL)`; `(outcome = 'FAILED') = (failure_reason IS NOT NULL)`; `failure_reason IN ('INSUFFICIENT_STOCK','PRODUCT_INACTIVE')`; `attempt_no >= 1`.
 - Index: the unique index serves "attempts of an order".
+
+### 4.9a `order_cancellation`: cancelled orders without a reservation (owned, append-only)
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `fulfillment_order_id` | `uuid` | NOT NULL | | PK. fulfillment order ID. |
+| `seller_id` | `uuid` | NOT NULL | | Owning seller. |
+| `created_at` | `timestamptz` | NOT NULL | `now()` | When the cancellation was consumed. |
+| `created_by` | `uuid` | NULL | | `NULL` (system action). |
+
+- **PK** `fulfillment_order_id`; a repeated cancellation inserts nothing (`ON CONFLICT DO NOTHING`).
+- Rows are never deleted: a dead-lettered event of the order can be replayed at any later time.
 
 ### 4.10 `quarantine_lot` (owned)
 
@@ -891,7 +909,7 @@ stateDiagram-v2
     RELEASED --> [*]
 ```
 
-Failed attempts create no `reservation` row (only `reservation_attempt` with `FAILED`). A cancel for an order without a reservation, or with a `RELEASED` one, is a no-op (logged; documented late case). A cancel for a `CONSUMED` reservation is an impossible state: dead-letter topic, `ERROR` log (phase-4 decision TL-9, UC-INVENTORY-015).
+Failed attempts create no `reservation` row (only `reservation_attempt` with `FAILED`). A cancel for an order without a reservation is recorded in `order_cancellation`, and that order is never reserved afterwards. A cancel for a `RELEASED` one is a no-op (logged; documented late case). A cancel for a `CONSUMED` reservation is an impossible state: dead-letter topic, `ERROR` log (phase-4 decision TL-9, UC-INVENTORY-015).
 
 ### 5.2 Inventory unit
 
@@ -954,8 +972,8 @@ stateDiagram-v2
 | `Warehouse*` / `Location*` | Upsert `warehouse_summary` / `location_summary` by `source_version`. |
 | `InboundShipmentInspected` | Per line with rejections: `quarantine_lot` (new `lot_number`, + reasons, attachments), SERIALIZED: `inventory_unit` rows `QUARANTINED` (with optional `quarantine_reason_code`) + history; `product_stock.quarantined +=`; `stock_movement` `QUARANTINE_IN`; outbox `QuarantineLotCreated` + audit `QUARANTINE_LOT_CREATED`. Idempotent by `uq_lot_source_line`. |
 | `InboundPutAwayRecorded` | Per item: upsert/lock `stock_item`, `on_hand +=`; SERIALIZED: insert `inventory_unit` `AVAILABLE` + history; `product_stock.on_hand +=`; `stock_movement` `PUT_AWAY`; low-stock evaluation. (No audit: inbound audits `PUT_AWAY_RECORDED`.) |
-| `FulfillmentOrderCreated` (STANDARD) / `FulfillmentOrderReservationRetried` | Algorithm 3.4. `RETURN_TO_SELLER` type is ignored (inbox only). |
-| `FulfillmentOrderCancelled` | `ACTIVE` reservation -> `RELEASED`; `stock_item.reserved -=` per allocation, units `RESERVED -> AVAILABLE` (`current_reservation_id = NULL`); `product_stock.reserved -=`; movements `RELEASE`; low-stock evaluation; outbox `InventoryReservationReleased` + audit `RESERVATION_RELEASED`. |
+| `FulfillmentOrderCreated` (STANDARD) / `FulfillmentOrderReservationRetried` | Algorithm 3.4. `RETURN_TO_SELLER` type is ignored (inbox only). An order in `order_cancellation` is skipped (inbox only). |
+| `FulfillmentOrderCancelled` | `ACTIVE` reservation -> `RELEASED`; `stock_item.reserved -=` per allocation, units `RESERVED -> AVAILABLE` (`current_reservation_id = NULL`); `product_stock.reserved -=`; movements `RELEASE`; low-stock evaluation; outbox `InventoryReservationReleased` + audit `RESERVATION_RELEASED`. Without a reservation: insert `order_cancellation` only. |
 | `FulfillmentOrderPicked` (STANDARD) | Reservation -> `CONSUMED`; per allocation `on_hand -= q`, `reserved -= q` (`stock_item`, `product_stock`); units -> `PICKED`, `outbound_order_id`; movements `PICK`. The event's `picked[]` must equal the allocations (fulfillment validated it); a mismatch is a non-retryable error (DLT). Available does not change, so no low-stock evaluation. |
 | `FulfillmentOrderPicked` (RETURN_TO_SELLER) | Lot by `quarantineLotId`: set `return_order_id`, `return_picked_at`; units `QUARANTINED -> PICKED`. |
 | `FulfillmentOrderPacked` | Units in `unitIds[]` `PICKED -> PACKED`. |

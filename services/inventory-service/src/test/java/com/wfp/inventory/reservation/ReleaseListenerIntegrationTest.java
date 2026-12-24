@@ -127,9 +127,12 @@ class ReleaseListenerIntegrationTest extends ReservationTestBase {
         assertConsistent(product);
     }
 
-    /** UC-015 criterion 3 and A1: no reservation (never seen, or on hold after a failure): only the inbox row. */
+    /**
+     * UC-015 criterion 3 and A1: no reservation (never seen, or on hold after a failure): only the inbox row and the
+     * remembered cancellation.
+     */
     @Test
-    void aCancellationWithoutAReservationWritesOnlyTheInboxRow() {
+    void aCancellationWithoutAReservationIsOnlyRemembered() {
         UUID product = product();
         UUID item = stock(product, location(warehouse("WH-A", "DE"), "A-01"), 1);
         UUID onHold = reserve(line(product, 2));
@@ -143,6 +146,72 @@ class ReleaseListenerIntegrationTest extends ReservationTestBase {
         assertThat(reservations(onHold)).isEmpty();
         assertThat(item(item)).containsEntry("reserved", 0);
         assertThat(total(product)).containsEntry("reserved", 0);
+        assertThat(cancellations(onHold)).isEqualTo(1);
+        assertThat(cancellations(unknown)).isEqualTo(1);
+    }
+
+    /** UC-014 A4 and UC-015 A1: cancel first, then the created or a replayed retry event, all repeated. */
+    @Test
+    void anOrderCancelledBeforeItsReservationIsNeverReserved() {
+        UUID product = product(UUID.randomUUID(), "SERIALIZED");
+        UUID item = stock(product, location(warehouse("WH-A", "DE"), "A-01"), 5);
+        UUID order = UUID.randomUUID();
+        String data = orderData(order, "DE", line(product, 3));
+        String cancellation = cancelData(order, "AWAITING_RESERVATION");
+        UUID cancel = send(CANCELLED, order, cancellation);
+        send(cancel, CANCELLED, order, cancellation);
+        processed(send(CANCELLED, order, cancellation));
+
+        UUID created = send(CREATED, order, data);
+        send(created, CREATED, order, data);
+        processed(send(CREATED, order, data));
+        UUID retried = send(RETRIED, order, retryData(data, 2));
+        processed(send(RETRIED, order, retryData(data, 2)));
+
+        assertThat(inbox(created)).isEqualTo(1);
+        assertThat(inbox(retried)).isEqualTo(1);
+        assertThat(reservations(order)).isEmpty();
+        assertThat(attempts(order)).isEmpty();
+        assertThat(results(order)).isEmpty();
+        assertThat(published("audit.events", order)).isEmpty();
+        assertThat(item(item)).containsEntry("on_hand", 5).containsEntry("reserved", 0);
+        assertThat(total(product)).containsEntry("reserved", 0).containsEntry("available", 5);
+        assertThat(cancellations(order)).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT count(*) FROM inventory_unit WHERE product_id = ? AND status = 'AVAILABLE'")
+                .param(product).query(Integer.class).single()).isEqualTo(5);
+        assertThat(reservations(reserve(line(product, 5)))).hasSize(1); // other orders are not affected
+    }
+
+    /** UC-014 A4: an order on hold, retried and cancelled: a replayed retry does not reserve the new stock. */
+    @Test
+    void anOnHoldOrderThatWasRetriedAndCancelledStaysUnreserved() {
+        UUID product = product();
+        UUID location = location(warehouse("WH-A", "DE"), "A-01");
+        UUID order = UUID.randomUUID();
+        String data = orderData(order, "DE", line(product, 2));
+        processed(send(CREATED, order, data));
+        processed(send(RETRIED, order, retryData(data, 2)));
+        processed(send(CANCELLED, order, cancelData(order, "ON_HOLD")));
+        stock(product, location, 5);
+
+        processed(send(RETRIED, order, retryData(data, 2)));
+        processed(send(RETRIED, order, retryData(data, 3)));
+
+        assertThat(reservations(order)).isEmpty();
+        assertThat(attempts(order)).extracting(a -> a.get("outcome")).containsExactly("FAILED", "FAILED");
+        assertThat(results(order)).hasSize(2);
+        assertThat(total(product)).containsEntry("reserved", 0).containsEntry("available", 5);
+    }
+
+    /** UC-014 A4: the replayed event of a cancelled order is acknowledged even if its product is still unknown (E1). */
+    @Test
+    void aCancelledOrderWithAnUnknownProductIsAcknowledged() {
+        UUID order = UUID.randomUUID();
+        processed(send(CANCELLED, order, cancelData(order, "AWAITING_RESERVATION")));
+
+        processed(send(CREATED, order, orderData(order, "DE", line(UUID.randomUUID(), 1))));
+
+        assertThat(results(order)).isEmpty();
     }
 
     /** UC-015 criterion 4, BR-2 and A3: redelivery and a second cancel event release only once. */
@@ -286,6 +355,11 @@ class ReleaseListenerIntegrationTest extends ReservationTestBase {
         assertThat(inbox(eventId)).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM inventory_unit WHERE product_id = ? AND status = 'RESERVED'")
                 .param(product).query(Integer.class).single()).isEqualTo(5);
+    }
+
+    private int cancellations(UUID order) {
+        return jdbc.sql("SELECT count(*) FROM order_cancellation WHERE fulfillment_order_id = ? AND seller_id = ?")
+                .params(order, seller).query(Integer.class).single();
     }
 
     private UUID reserve(Line... lines) {

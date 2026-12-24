@@ -256,6 +256,91 @@ class ReservationConcurrencyIntegrationTest extends ReservationTestBase {
         }
     }
 
+    /**
+     * The reservation is first: it holds the order while it waits for the product, so the cancellation of the same
+     * order waits for it and releases what it reserved.
+     */
+    @Test
+    void aCancelArrivingWhileTheOrderIsBeingReservedReleasesIt() throws Exception {
+        UUID product = product(UUID.randomUUID(), "SERIALIZED");
+        UUID item = stock(product, location(warehouse("WH-A", "DE"), "A-01"), 5);
+        UUID order = UUID.randomUUID();
+
+        List<Future<?>> racers = new ArrayList<>();
+        try (var holder = lockProductRow(product)) {
+            racers.add(submit(order, line(product, 3)));
+            awaitBlocked(1);
+            racers.add(threads.submit(cancel(order)));
+            awaitBlocked(2);
+            holder.commit();
+        }
+        awaitAll(racers);
+
+        assertThat(reservations(order)).singleElement()
+                .satisfies(r -> assertThat(r).containsEntry("status", "RELEASED"));
+        assertThat(item(item)).containsEntry("reserved", 0);
+        assertThat(total(product)).containsEntry("reserved", 0).containsEntry("available", 5);
+        assertConsistent(product);
+    }
+
+    /**
+     * The cancellation is first and not committed yet: its insert waits for an uncommitted row of the same order, which
+     * is then rolled back. The reservation must wait for the cancellation, or it would not see it.
+     */
+    @Test
+    void anOrderArrivingWhileItsCancellationIsBeingRecordedIsNotReserved() throws Exception {
+        for (String type : List.of(CREATED, RETRIED)) {
+            UUID product = product();
+            UUID item = stock(product, location(warehouse("WH-A", "DE"), "A-01"), 5);
+            UUID order = UUID.randomUUID();
+            String data = orderData(order, "DE", line(product, 3));
+            String message = envelope(UUID.randomUUID(), type, order,
+                    type.equals(RETRIED) ? retryData(data, 2) : data);
+
+            List<Future<?>> racers = new ArrayList<>();
+            try (var holder = insertUncommittedCancellation(order)) {
+                racers.add(threads.submit(cancel(order)));
+                awaitBlocked(1);
+                racers.add(threads.submit(() -> listener.onOrderEvent(message)));
+                awaitBlocked(2);
+                holder.rollback();
+            }
+            awaitAll(racers);
+
+            assertThat(reservations(order)).isEmpty();
+            assertThat(results(order)).isEmpty();
+            assertThat(item(item)).containsEntry("reserved", 0);
+            assertThat(total(product)).containsEntry("reserved", 0);
+        }
+    }
+
+    /** Every order gets its created, retry and two cancel events at once: whatever comes first, no stock stays. */
+    @Test
+    void cancellationsAndReservationsOfTheSameOrdersAtOnceLeaveNothingReserved() throws Exception {
+        for (String mode : List.of("QUANTITY", "SERIALIZED")) {
+            UUID product = product(UUID.randomUUID(), mode);
+            UUID item = stock(product, location(warehouse("WH-A", "DE"), "A-01"), 20);
+            List<UUID> orders = IntStream.range(0, 20).mapToObj(i -> UUID.randomUUID()).toList();
+            List<Runnable> tasks = new ArrayList<>();
+            for (UUID order : orders) {
+                String data = orderData(order, "DE", line(product, 1));
+                String retry = envelope(UUID.randomUUID(), RETRIED, order, retryData(data, 2));
+                tasks.add(task(order, line(product, 1)));
+                tasks.add(cancel(order));
+                tasks.add(() -> listener.onOrderEvent(retry));
+                tasks.add(cancel(order));
+            }
+
+            awaitAll(submitTogether(tasks));
+
+            assertThat(orders).allSatisfy(order -> assertThat(reservations(order))
+                    .allSatisfy(r -> assertThat(r).containsEntry("status", "RELEASED")));
+            assertThat(item(item)).containsEntry("on_hand", 20).containsEntry("reserved", 0);
+            assertThat(total(product)).containsEntry("reserved", 0).containsEntry("available", 20);
+            assertConsistent(product);
+        }
+    }
+
     /** BR-9: releases and reservations of two products, named in opposite order, run together without deadlock. */
     @Test
     void releasesAndReservationsDoNotDeadlock() throws Exception {
@@ -339,6 +424,24 @@ class ReservationConcurrencyIntegrationTest extends ReservationTestBase {
                     "SELECT 1 FROM product_stock WHERE product_id = ? " + lock)) {
                 statement.setObject(1, productId);
                 statement.executeQuery().close();
+            }
+            return connection;
+        } catch (SQLException e) {
+            connection.close();
+            throw e;
+        }
+    }
+
+    /** A transaction of its own that holds the key of the order in {@code order_cancellation}. */
+    private Connection insertUncommittedCancellation(UUID orderId) throws SQLException {
+        Connection connection = dataSource.getConnection();
+        try {
+            connection.setAutoCommit(false);
+            try (var statement = connection.prepareStatement(
+                    "INSERT INTO order_cancellation (fulfillment_order_id, seller_id) VALUES (?, ?)")) {
+                statement.setObject(1, orderId);
+                statement.setObject(2, seller);
+                statement.executeUpdate();
             }
             return connection;
         } catch (SQLException e) {

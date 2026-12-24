@@ -49,7 +49,36 @@ class ReservationRepository {
     record AllocatedUnit(UUID allocationId, UUID unitId) {
     }
 
+    /** First key of the order locks. The two-key advisory locks never meet the one-key lock of the outbox relay. */
+    private static final int ORDER_LOCKS = 1;
+
     private final JdbcClient jdbc;
+
+    /**
+     * Holds the order until the transaction ends. The reservation and the cancellation take this lock before any
+     * other, because an order without a reservation has no row to lock. Two orders with the same hash only wait for
+     * each other.
+     */
+    void lockOrder(UUID orderId) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(?, hashtext(?))")
+                .params(ORDER_LOCKS, orderId.toString())
+                .query((row, n) -> orderId)
+                .single();
+    }
+
+    boolean cancelled(UUID orderId) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM order_cancellation WHERE fulfillment_order_id = ?)")
+                .param(orderId).query(Boolean.class).single();
+    }
+
+    /** Remembers the cancellation of an order without a reservation. A second cancellation changes nothing. */
+    void insertCancellation(UUID orderId, UUID sellerId) {
+        jdbc.sql("""
+                        INSERT INTO order_cancellation (fulfillment_order_id, seller_id) VALUES (?, ?)
+                        ON CONFLICT (fulfillment_order_id) DO NOTHING""")
+                .params(orderId, sellerId)
+                .update();
+    }
 
     List<Product> products(Collection<UUID> productIds) {
         return jdbc.sql("SELECT product_id, seller_id, active FROM product_summary WHERE product_id IN (:ids)")

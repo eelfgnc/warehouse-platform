@@ -8,8 +8,265 @@
     "url" : "http://localhost",
     "description" : "Generated server url"
   } ],
-  "paths" : { },
+  "paths" : {
+    "/api/v1/attachments" : {
+      "post" : {
+        "tags" : [ "attachments" ],
+        "summary" : "Upload a photo or PDF",
+        "operationId" : "uploadAttachment",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UploadAttachmentForm"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Stored",
+            "headers" : {
+              "Location" : {
+                "style" : "simple",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AttachmentResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "VALIDATION_FAILED (Idempotency-Key), MALFORMED_REQUEST",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "ACCESS_DENIED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "413" : {
+            "description" : "FILE_TOO_LARGE",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "415" : {
+            "description" : "UNSUPPORTED_MEDIA_TYPE",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, SELLER_ID_REQUIRED, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "SERVICE_UNAVAILABLE",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearer-jwt" : [ ]
+        } ]
+      }
+    }
+  },
   "components" : {
+    "schemas" : {
+      "UploadAttachmentForm" : {
+        "type" : "object",
+        "properties" : {
+          "file" : {
+            "type" : "string",
+            "format" : "binary",
+            "description" : "JPEG, PNG, WebP or PDF, 1 byte to 10485760 bytes"
+          },
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Owning seller. Required for staff and Admin; a seller may only send their own"
+          }
+        },
+        "required" : [ "file" ]
+      },
+      "AttachmentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "fileName" : {
+            "type" : "string"
+          },
+          "contentType" : {
+            "type" : "string",
+            "enum" : [ "image/jpeg", "image/png", "image/webp", "application/pdf" ]
+          },
+          "sizeBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "checksumSha256" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "uploadedByRole" : {
+            "type" : "string",
+            "enum" : [ "SELLER", "WAREHOUSE_WORKER", "WAREHOUSE_MANAGER", "ADMIN" ]
+          },
+          "uploadedBy" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "linked" : {
+            "type" : "boolean"
+          },
+          "linkedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "resourceType" : {
+            "type" : "string",
+            "enum" : [ "INBOUND_SHIPMENT", "FULFILLMENT_ORDER", "QUARANTINE_LOT" ]
+          },
+          "resourceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lastValidatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "checksumSha256", "contentType", "createdAt", "fileName", "id", "linked", "sizeBytes", "uploadedByRole", "version" ]
+      },
+      "FieldViolation" : {
+        "type" : "object",
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "field", "message" ]
+      },
+      "ProblemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "example" : "urn:wfp:problem:insufficient-stock"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string",
+            "example" : "INSUFFICIENT_STOCK"
+          },
+          "correlationId" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FieldViolation"
+            }
+          }
+        },
+        "required" : [ "code", "correlationId", "status", "title", "type" ]
+      }
+    },
     "securitySchemes" : {
       "bearer-jwt" : {
         "type" : "http",

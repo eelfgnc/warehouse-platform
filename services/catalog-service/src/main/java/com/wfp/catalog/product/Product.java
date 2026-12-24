@@ -9,10 +9,15 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /** The Product aggregate (architecture/database/catalog-service.md, 3.1). Columns for later issues are not mapped yet. */
 @Entity
 @Table(name = "product")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Product {
 
     @Id
@@ -80,9 +85,6 @@ public class Product {
     @Version
     private Long version;
 
-    protected Product() {
-    }
-
     /** A new, active, unlocked product (UC-CATALOG-001 BR-6). */
     public Product(UUID id, UUID sellerId, String sku, String name, String description, int weightGrams,
                    int lengthMm, int widthMm, int heightMm, TrackingMode trackingMode, String barcode,
@@ -149,22 +151,5 @@ public class Product {
         updatedBy = userId;
     }
 
-    public UUID getId() { return id; }
-    public UUID getSellerId() { return sellerId; }
-    public String getSku() { return sku; }
-    public String getName() { return name; }
-    public String getDescription() { return description; }
-    public int getWeightGrams() { return weightGrams; }
-    public int getLengthMm() { return lengthMm; }
-    public int getWidthMm() { return widthMm; }
-    public int getHeightMm() { return heightMm; }
-    public TrackingMode getTrackingMode() { return trackingMode; }
-    public boolean isTrackingModeLocked() { return trackingModeLocked; }
-    public String getBarcode() { return barcode; }
-    public boolean isActive() { return active; }
-    public Instant getCreatedAt() { return createdAt; }
-    public UUID getCreatedBy() { return createdBy; }
-    public Instant getUpdatedAt() { return updatedAt; }
-    public UUID getUpdatedBy() { return updatedBy; }
     public long getVersion() { return version == null ? 0L : version; }
 }

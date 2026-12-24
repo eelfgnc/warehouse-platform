@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -34,6 +35,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class ProductService {
 
     public static final String TOPIC = "catalog.product.events";
@@ -48,15 +50,6 @@ public class ProductService {
     private final OutboxPublisher outbox;
     private final AuditEventPublisher audit;
     private final Clock clock;
-
-    public ProductService(ProductRepository products, ProductQueryRepository queries, OutboxPublisher outbox,
-                          AuditEventPublisher audit, Clock clock) {
-        this.products = products;
-        this.queries = queries;
-        this.outbox = outbox;
-        this.audit = audit;
-        this.clock = clock;
-    }
 
     /**
      * UC-CATALOG-001. The product, its {@code ProductCreated} event and the audit entry are written in one

@@ -35,3 +35,4 @@ Additional documents (created in phase 1):
 | [0016](adr/0016-ui-component-library.md) | UI component library: Mantine 9 with mantine-datatable and @mantine/form | Accepted |
 | [0017](adr/0017-warehouse-scoped-staff-and-staff-management.md) | Warehouse-scoped staff, staff account management in the application, warehouses invisible to sellers | Accepted |
 | [0018](adr/0018-data-and-persistence-conventions.md) | Data and persistence conventions shared by all services | Accepted |
+| [0019](adr/0019-lombok-in-backend-services.md) | Lombok in the backend services, limited to an allowlist of annotations | Accepted |

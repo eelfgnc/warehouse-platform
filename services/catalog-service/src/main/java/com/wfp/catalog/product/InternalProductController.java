@@ -10,6 +10,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,15 +25,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/internal/v1/products")
 @Tag(name = "internal")
 @PreAuthorize("hasRole('SERVICE')")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class InternalProductController {
 
     private static final String PROBLEM = "application/problem+json";
 
     private final ProductService service;
-
-    InternalProductController(ProductService service) {
-        this.service = service;
-    }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "listProductSnapshots", summary = "Product snapshots for a read-model backfill (services only)",

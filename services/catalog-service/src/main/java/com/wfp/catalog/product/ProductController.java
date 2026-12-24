@@ -1,11 +1,11 @@
 package com.wfp.catalog.product;
 
 import com.wfp.catalog.common.error.dto.ProblemResponse;
-import com.wfp.catalog.common.validation.NoNul;
 import com.wfp.catalog.common.idempotency.IdempotencyService;
 import com.wfp.catalog.common.idempotency.RequestHasher;
 import com.wfp.catalog.common.security.CurrentUser;
 import com.wfp.catalog.common.security.CurrentUserProvider;
+import com.wfp.catalog.common.validation.NoNul;
 import com.wfp.catalog.product.dto.CreateProductRequest;
 import com.wfp.catalog.product.dto.ProductActionRequest;
 import com.wfp.catalog.product.dto.ProductResponse;
@@ -27,6 +27,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -45,6 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RestController
 @RequestMapping("/api/v1/products")
 @Tag(name = "products")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ProductController {
 
     /** Largest page index that cannot overflow {@code page * size} for size <= 100. */
@@ -57,15 +60,6 @@ class ProductController {
     private final IdempotencyService idempotency;
     private final RequestHasher hasher;
     private final JsonMapper json;
-
-    ProductController(ProductService service, CurrentUserProvider currentUser, IdempotencyService idempotency,
-                      RequestHasher hasher, JsonMapper json) {
-        this.service = service;
-        this.currentUser = currentUser;
-        this.idempotency = idempotency;
-        this.hasher = hasher;
-        this.json = json;
-    }
 
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('SELLER')")

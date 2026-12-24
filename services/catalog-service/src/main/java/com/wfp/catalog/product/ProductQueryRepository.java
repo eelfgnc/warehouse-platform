@@ -1,7 +1,6 @@
 package com.wfp.catalog.product;
 
 import jakarta.persistence.EntityManager;
-import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Expression;
@@ -11,6 +10,8 @@ import jakarta.persistence.criteria.Root;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -18,15 +19,12 @@ import org.springframework.stereotype.Repository;
 
 /** Filtered, sorted product pages (list queries of architecture/database/catalog-service.md). */
 @Repository
+@RequiredArgsConstructor
 public class ProductQueryRepository {
 
     private static final Pattern GTIN_SHAPE = Pattern.compile("[0-9]{8}|[0-9]{12,14}");
 
     private final EntityManager em;
-
-    public ProductQueryRepository(EntityManager em) {
-        this.em = em;
-    }
 
     public Page<Product> search(ProductFilter filter, ProductSort sort, int page, int size) {
         CriteriaBuilder cb = em.getCriteriaBuilder();

@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
  * context (trace, seller); the relay later publishes it unchanged.
  */
 @Component
+@RequiredArgsConstructor
 public class OutboxPublisher {
 
     private static final String SOURCE = "/catalog-service";
@@ -27,14 +29,6 @@ public class OutboxPublisher {
     private final CorrelationContext correlation;
     private final JsonMapper json;
     private final Clock clock;
-
-    public OutboxPublisher(OutboxEventRepository repository, CorrelationContext correlation,
-                           JsonMapper json, Clock clock) {
-        this.repository = repository;
-        this.correlation = correlation;
-        this.json = json;
-        this.clock = clock;
-    }
 
     /** @return the CloudEvents {@code id} of the stored event */
     @Transactional(propagation = Propagation.MANDATORY)

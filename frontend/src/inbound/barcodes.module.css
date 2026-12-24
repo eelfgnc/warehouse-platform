@@ -1,0 +1,24 @@
+/* On paper only the list: no header, navigation, messages or buttons. */
+@media print {
+  :global(body):has(.page)
+    :global(:is(.mantine-AppShell-header, .mantine-AppShell-navbar, .mantine-Notifications-root)) {
+    display: none;
+  }
+
+  :global(body):has(.page) :global(.mantine-AppShell-main) {
+    padding: 0;
+  }
+
+  .screenOnly {
+    display: none;
+  }
+
+  .row {
+    break-inside: avoid;
+  }
+}
+
+/* keeps the class in the module when nothing is printed */
+.page {
+  min-width: 0;
+}

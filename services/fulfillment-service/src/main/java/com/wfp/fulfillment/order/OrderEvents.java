@@ -28,6 +28,7 @@ class OrderEvents {
     static final String RETRIED = "fulfillment.FulfillmentOrderReservationRetried.v1";
     static final String PUT_ON_HOLD = "fulfillment.FulfillmentOrderPutOnHold.v1";
     static final String READY_FOR_PICKING = "fulfillment.FulfillmentOrderReadyForPicking.v1";
+    static final String CANCELLED = "fulfillment.FulfillmentOrderCancelled.v1";
     private static final String RESOURCE = "FULFILLMENT_ORDER";
 
     private final OutboxPublisher outbox;
@@ -70,6 +71,25 @@ class OrderEvents {
         data.put("pickList", pickList);
         data.put("readyAt", Timestamps.format(o.getReadyForPickingAt()));
         publish(o, READY_FOR_PICKING, data);
+    }
+
+    /** The staff-only note goes into the audit details, which sellers never see, and not into the event (TL-33). */
+    void cancelled(FulfillmentOrder o) {
+        Map<String, Object> data = common(o);
+        data.put("previousStatus", o.getCancelledFromStatus().name());
+        putIfPresent(data, "reason", o.getCancellationReason());
+        putIfPresent(data, "reasonCode", o.getCancellationReasonCode());
+        data.put("cancelledByUserId", o.getCancelledBy().toString());
+        data.put("cancelledAt", Timestamps.format(o.getCancelledAt()));
+        publish(o, CANCELLED, data);
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("orderNumber", o.getOrderNumber());
+        details.put("previousStatus", o.getCancelledFromStatus().name());
+        putIfPresent(details, "reason", o.getCancellationReason());
+        putIfPresent(details, "reasonCode", o.getCancellationReasonCode());
+        putIfPresent(details, "note", o.getCancellationNote());
+        audit.record("FULFILLMENT_ORDER_CANCELLED", RESOURCE, o.getId(), o.getSellerId(), o.getWarehouseId(), details);
     }
 
     private void publish(FulfillmentOrder o, String type, Map<String, Object> data) {

@@ -3,6 +3,7 @@ package com.wfp.fulfillment.order;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -28,6 +29,8 @@ import org.springframework.kafka.core.KafkaTemplate;
  * row, so that every competitor has read the old state and waits at its write before any of them can commit.
  */
 class ReservationConcurrencyIntegrationTest extends ReservationTestBase {
+
+    private static final String CANCELLED = "fulfillment.FulfillmentOrderCancelled.v1";
 
     @Autowired KafkaTemplate<Object, Object> kafka;
 
@@ -59,20 +62,45 @@ class ReservationConcurrencyIntegrationTest extends ReservationTestBase {
         assertThat(audited(order.id(), "RESERVATION_RETRIED")).hasSize(1);
     }
 
+    /** The lock queue decides the order: the cancellation writes first. */
     @Test
     void aCancellationThatCommitsFirstBeatsTheRetry() throws Exception {
         Placed order = onHold();
+        Future<Result> cancelled;
         Future<Result> retried;
-        try (Connection cancellation = cancel(order.id(), "ON_HOLD")) {
-            retried = threads.submit(() -> retry(seller, order.id(), 1));
+        try (Connection blocker = lock(order.id())) {
+            cancelled = threads.submit(() -> cancel(order.id(), 1));
             awaitBlocked(1);
-            cancellation.commit();
+            retried = threads.submit(() -> retry(seller, order.id(), 1));
+            awaitBlocked(2);
+            blocker.commit();
         }
 
+        assertThat(cancelled.get(30, TimeUnit.SECONDS).status()).isEqualTo(200);
         assertThat(retried.get(30, TimeUnit.SECONDS).status()).isEqualTo(409);
         assertThat(status(order.id())).isEqualTo("CANCELLED");
         assertThat(published(order.id(), RETRIED)).isEmpty();
         assertThat(audited(order.id(), "RESERVATION_RETRIED")).isEmpty();
+    }
+
+    /** UC-FULFILLMENT-003 E4: the cancellation is based on a version the retry has replaced. */
+    @Test
+    void aRetryThatCommitsFirstBeatsTheCancellation() throws Exception {
+        Placed order = onHold();
+        Future<Result> retried;
+        Future<Result> cancelled;
+        try (Connection blocker = lock(order.id())) {
+            retried = threads.submit(() -> retry(seller, order.id(), 1));
+            awaitBlocked(1);
+            cancelled = threads.submit(() -> cancel(order.id(), 1));
+            awaitBlocked(2);
+            blocker.commit();
+        }
+
+        assertThat(retried.get(30, TimeUnit.SECONDS).status()).isEqualTo(200);
+        assertRejected(cancelled.get(30, TimeUnit.SECONDS));
+        assertThat(status(order.id())).isEqualTo("AWAITING_RESERVATION");
+        assertNoCancellation(order.id());
     }
 
     /** UC-005 E3 and UC-006 E2: the handler loses against the command, is retried and then ignores the result. */
@@ -82,12 +110,16 @@ class ReservationConcurrencyIntegrationTest extends ReservationTestBase {
         Placed order = placed(2);
         UUID eventId = UUID.randomUUID();
         String data = type.equals(RESERVED) ? reserved(order) : failed(order);
-        try (Connection cancellation = cancel(order.id(), "AWAITING_RESERVATION")) {
+        Future<Result> cancelled;
+        try (Connection blocker = lock(order.id())) {
+            cancelled = threads.submit(() -> cancel(order.id(), 0));
+            awaitBlocked(1);
             kafka.send(ReservationListener.TOPIC, order.id().toString(), envelope(eventId, type, order.id(), data))
                     .join();
-            awaitBlocked(1);
-            cancellation.commit();
+            awaitBlocked(2);
+            blocker.commit();
         }
+        assertThat(cancelled.get(30, TimeUnit.SECONDS).status()).isEqualTo(200);
         await().atMost(Duration.ofSeconds(30)).until(() -> processed(eventId) == 1);
 
         assertThat(status(order.id())).isEqualTo("CANCELLED");
@@ -95,6 +127,45 @@ class ReservationConcurrencyIntegrationTest extends ReservationTestBase {
         assertThat(published(order.id(), READY)).isEmpty();
         assertThat(published(order.id(), PUT_ON_HOLD)).isEmpty();
         assertThat(audited(order.id(), "FULFILLMENT_ORDER_PUT_ON_HOLD")).isEmpty();
+    }
+
+    /** UC-FULFILLMENT-003 E4: a result that commits first makes the cancellation stale. */
+    @Test
+    void aResultThatCommitsFirstBeatsTheCancellation() throws Exception {
+        Placed order = placed(2);
+        String event = envelope(UUID.randomUUID(), RESERVED, order.id(), reserved(order));
+        Future<?> applied;
+        Future<Result> cancelled;
+        try (Connection blocker = lock(order.id())) {
+            applied = threads.submit(() -> listener.onReservationEvent(event));
+            awaitBlocked(1);
+            cancelled = threads.submit(() -> cancel(order.id(), 0));
+            awaitBlocked(2);
+            blocker.commit();
+        }
+        applied.get(30, TimeUnit.SECONDS);
+
+        assertRejected(cancelled.get(30, TimeUnit.SECONDS));
+        assertThat(status(order.id())).isEqualTo("READY_FOR_PICKING");
+        assertNoCancellation(order.id());
+    }
+
+    @Test
+    void ofTwoParallelCancellationsOneIsApplied() throws Exception {
+        Placed order = onHold();
+        Future<Result> first;
+        Future<Result> second;
+        try (Connection blocker = lock(order.id())) {
+            first = threads.submit(() -> cancel(order.id(), 1));
+            second = threads.submit(() -> cancel(order.id(), 1));
+            awaitBlocked(2);
+            blocker.commit();
+        }
+        List<Result> results = List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
+
+        assertThat(results).extracting(Result::status).containsExactlyInAnyOrder(200, 409);
+        assertThat(published(order.id(), CANCELLED)).hasSize(1);
+        assertThat(audited(order.id(), "FULFILLMENT_ORDER_CANCELLED")).hasSize(1);
     }
 
     /** A rebalance can hand the same record to two consumers: the second waits at the inbox row and is skipped. */
@@ -155,22 +226,20 @@ class ReservationConcurrencyIntegrationTest extends ReservationTestBase {
         return connection;
     }
 
-    /** The uncommitted change the cancellation of #102 will make. */
-    private Connection cancel(UUID orderId, String from) throws SQLException {
-        Connection connection = openConnection();
-        connection.setAutoCommit(false);
-        try (PreparedStatement statement = connection.prepareStatement("""
-                UPDATE fulfillment_order SET status = 'CANCELLED', cancelled_from_status = ?, cancelled_at = now(),
-                    cancelled_by = ?, cancelled_by_role = 'SELLER', hold_reason = NULL, hold_shortages = NULL,
-                    held_at = NULL, version = version + 1
-                WHERE id = ?
-                """)) {
-            statement.setString(1, from);
-            statement.setObject(2, userId);
-            statement.setObject(3, orderId);
-            statement.executeUpdate();
-        }
-        return connection;
+    private Result cancel(UUID orderId, long version) throws Exception {
+        var response = mvc.perform(post(ORDERS + "/" + orderId + "/cancel").header("Authorization", seller)
+                .contentType("application/json").content("{\"version\":" + version + "}")).andReturn().getResponse();
+        return new Result(response.getStatus(), json.readTree(response.getContentAsString()), null);
+    }
+
+    private static void assertRejected(Result result) {
+        assertThat(result.status()).isEqualTo(409);
+        assertThat(result.body().get("code").asString()).isEqualTo("CONCURRENT_MODIFICATION");
+    }
+
+    private void assertNoCancellation(UUID orderId) {
+        assertThat(published(orderId, CANCELLED)).isEmpty();
+        assertThat(audited(orderId, "FULFILLMENT_ORDER_CANCELLED")).isEmpty();
     }
 
     private void awaitBlocked(int sessions) {

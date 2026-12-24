@@ -156,7 +156,7 @@ public class FulfillmentOrderService {
         }
     }
 
-    private static void requireVersion(FulfillmentOrder order, long version) {
+    static void requireVersion(FulfillmentOrder order, long version) {
         if (order.getVersion() != version) {
             throw ApiException.conflict("CONCURRENT_MODIFICATION",
                     "The order was changed in the meantime. Reload it and try again.");

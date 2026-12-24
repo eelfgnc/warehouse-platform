@@ -21,10 +21,12 @@
         "description": "Platform role SELLER"
       },
       {
+        "id": "00000000-0000-7000-8000-000000000402",
         "name": "WAREHOUSE_WORKER",
         "description": "Platform role WAREHOUSE_WORKER"
       },
       {
+        "id": "00000000-0000-7000-8000-000000000403",
         "name": "WAREHOUSE_MANAGER",
         "description": "Platform role WAREHOUSE_MANAGER"
       },
@@ -264,6 +266,24 @@
               { "name": "map-role-composite" },
               { "name": "map-role-client-scope" }
             ]
+          },
+          {
+            "name": "00000000-0000-7000-8000-000000000402",
+            "ownerManagedAccess": false,
+            "scopes": [
+              { "name": "map-role" },
+              { "name": "map-role-composite" },
+              { "name": "map-role-client-scope" }
+            ]
+          },
+          {
+            "name": "00000000-0000-7000-8000-000000000403",
+            "ownerManagedAccess": false,
+            "scopes": [
+              { "name": "map-role" },
+              { "name": "map-role-composite" },
+              { "name": "map-role-client-scope" }
+            ]
           }
         ],
         "policies": [
@@ -277,7 +297,25 @@
             }
           },
           {
-            "name": "seller-provisioning users",
+            "name": "warehouse-provisioning client",
+            "type": "client",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "config": {
+              "clients": "[\"warehouse-provisioning\"]"
+            }
+          },
+          {
+            "name": "provisioning clients",
+            "type": "client",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "config": {
+              "clients": "[\"seller-provisioning\",\"warehouse-provisioning\"]"
+            }
+          },
+          {
+            "name": "provisioning clients manage users",
             "type": "scope",
             "logic": "POSITIVE",
             "decisionStrategy": "UNANIMOUS",
@@ -285,7 +323,7 @@
               "defaultResourceType": "Users",
               "resources": "[\"Users\"]",
               "scopes": "[\"view\",\"manage\",\"map-roles\"]",
-              "applyPolicies": "[\"seller-provisioning client\"]"
+              "applyPolicies": "[\"provisioning clients\"]"
             }
           },
           {
@@ -298,6 +336,18 @@
               "resources": "[\"00000000-0000-7000-8000-000000000401\"]",
               "scopes": "[\"map-role\"]",
               "applyPolicies": "[\"seller-provisioning client\"]"
+            }
+          },
+          {
+            "name": "warehouse-provisioning maps the staff roles",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "config": {
+              "defaultResourceType": "Roles",
+              "resources": "[\"00000000-0000-7000-8000-000000000402\",\"00000000-0000-7000-8000-000000000403\"]",
+              "scopes": "[\"map-role\"]",
+              "applyPolicies": "[\"warehouse-provisioning client\"]"
             }
           }
         ],
@@ -697,15 +747,7 @@
     {
       "username": "service-account-warehouse-provisioning",
       "enabled": true,
-      "serviceAccountClientId": "warehouse-provisioning",
-      "clientRoles": {
-        "realm-management": [
-          "manage-users",
-          "view-users",
-          "query-users",
-          "view-realm"
-        ]
-      }
+      "serviceAccountClientId": "warehouse-provisioning"
     },
     {
       "username": "service-account-seller-service",

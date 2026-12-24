@@ -318,7 +318,7 @@ class KeycloakProvisioningIntegrationTest extends ProvisioningTestBase {
         assertThat(adminGet("").path("displayName")).isEqualTo(realm.path("displayName"));
     }
 
-    /** Fine-grained permissions are switched on for the whole realm; staff provisioning (#84) must not notice. */
+    /** Both provisioning clients share the permission on all users (#84); staff provisioning must keep working. */
     @Test
     void adr0017b1_theStaffClientStillProvisionsStaff() {
         String client = asClient("warehouse-provisioning");
@@ -326,8 +326,12 @@ class KeycloakProvisioningIntegrationTest extends ProvisioningTestBase {
         assertThat(status(client, HttpMethod.POST, "/users", Map.of("username", username, "enabled", true,
                 "attributes", Map.of("staff_record_id", List.of(UUID.randomUUID().toString()))))).isEqualTo(201);
         String user = "/users/" + get(client, "/users?exact=true&username=" + username).get(0).path("id").asString();
-        for (String role : List.of("WAREHOUSE_WORKER", "WAREHOUSE_MANAGER")) {
-            var body = List.of(reference(get(client, "/roles/" + role)));
+        // the client cannot read the realm's roles: it takes them from the roles it may map to the user
+        JsonNode available = get(client, user + "/role-mappings/realm/available");
+        assertThat(names(available)).containsExactlyInAnyOrder("WAREHOUSE_WORKER", "WAREHOUSE_MANAGER");
+        for (JsonNode offered : available) {
+            String role = offered.path("name").asString();
+            var body = List.of(reference(offered));
             assertThat(status(client, HttpMethod.POST, user + "/role-mappings/realm", body)).as(role).isEqualTo(204);
             assertThat(status(client, HttpMethod.DELETE, user + "/role-mappings/realm", body)).as(role).isEqualTo(204);
         }

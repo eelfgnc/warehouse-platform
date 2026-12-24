@@ -35,17 +35,20 @@ class StaffCreationService {
     private final WarehouseService warehouses;
     private final StaffIdentityProvider identityProvider;
     private final TemporaryPasswords passwords;
+    private final StaffSyncProperties sync;
     private final AuditEventPublisher audit;
     private final Clock clock;
     private final TransactionTemplate transaction;
 
     StaffCreationService(StaffRepository staff, WarehouseService warehouses, StaffIdentityProvider identityProvider,
-                         TemporaryPasswords passwords, AuditEventPublisher audit, Clock clock,
+                         TemporaryPasswords passwords, StaffSyncProperties sync, AuditEventPublisher audit,
+                         Clock clock,
                          PlatformTransactionManager transactionManager) {
         this.staff = staff;
         this.warehouses = warehouses;
         this.identityProvider = identityProvider;
         this.passwords = passwords;
+        this.sync = sync;
         this.audit = audit;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -80,7 +83,8 @@ class StaffCreationService {
         if (staff.emailExists(request.email())) {
             throw ApiException.conflict("EMAIL_TAKEN", "The e-mail address is already in use.");
         }
-        staff.insert(id, request, user.userId(), now());
+        Instant now = now();
+        staff.insert(id, request, user.userId(), now, now.plus(sync.lease()));
     }
 
     private UUID provision(UUID id, CreateStaffMemberRequest request, String password) {
@@ -113,6 +117,7 @@ class StaffCreationService {
 
     private StaffMemberCreatedResponse activate(CurrentUser user, UUID id, UUID keycloakUserId,
                                                 Consumer<StaffMemberCreatedResponse> onActivated) {
+        staff.lock(id);
         staff.activate(id, keycloakUserId, user.userId(), now());
         StaffRecord record = staff.findById(id).orElseThrow();
         List<UUID> warehouseIds = record.warehouseIds();

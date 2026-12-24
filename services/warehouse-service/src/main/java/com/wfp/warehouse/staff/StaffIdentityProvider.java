@@ -19,6 +19,15 @@ interface StaffIdentityProvider {
      */
     UUID provision(Account account, String temporaryPassword);
 
+    /**
+     * Writes the whole desired state to the linked user: enabled, names, e-mail, exactly the one staff role,
+     * {@code warehouse_ids} and the marker. A disabled user also loses all its sessions (UC-WAREHOUSE-017). The
+     * username of the account is not written.
+     *
+     * @throws IdentityProviderException with a reason that holds no token or response body
+     */
+    void sync(UUID keycloakUserId, Account account, boolean enabled);
+
     class IdentityProviderException extends RuntimeException {
 
         static final String USERNAME_TAKEN = "USERNAME_TAKEN";

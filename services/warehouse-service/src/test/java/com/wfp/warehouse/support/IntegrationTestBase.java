@@ -5,6 +5,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -16,6 +17,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestSecurityConfig.class)
+// the sync worker of the staff is run by the tests themselves, so it never picks up their data in between
+@TestPropertySource(properties = "warehouse.provisioning.sync.poll-delay=1h")
 public abstract class IntegrationTestBase {
 
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18")

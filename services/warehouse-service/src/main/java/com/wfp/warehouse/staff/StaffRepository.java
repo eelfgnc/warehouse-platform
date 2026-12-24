@@ -5,6 +5,7 @@ import com.wfp.warehouse.staff.dto.OwnWarehouseResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -26,6 +27,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class StaffRepository {
+
+    /** The desired revision of a new record. */
+    static final long FIRST_REVISION = 1;
 
     private static final String SELECT = """
             SELECT s.*, j.status AS sync_status, j.last_synced_at, j.last_error_code, j.last_error_message, j.attempts
@@ -59,8 +63,11 @@ class StaffRepository {
                 .query(Boolean.class).single();
     }
 
-    /** The member in {@code PROVISIONING}, its memberships and its sync job in {@code CREATE_PENDING}. */
-    void insert(UUID id, CreateStaffMemberRequest request, UUID createdBy, Instant now) {
+    /**
+     * The member in {@code PROVISIONING}, its memberships and its sync job in {@code CREATE_PENDING} with desired
+     * revision {@link #FIRST_REVISION}. The job is leased until {@code leaseUntil}: the creation is running.
+     */
+    void insert(UUID id, CreateStaffMemberRequest request, UUID createdBy, Instant now, Instant leaseUntil) {
         jdbc.sql("""
                         INSERT INTO staff_member (id, username, first_name, last_name, email, role, status, created_at,
                             created_by, updated_at)
@@ -68,42 +75,202 @@ class StaffRepository {
                 .param("id", id).param("username", request.username()).param("firstName", request.firstName())
                 .param("lastName", request.lastName()).param("email", request.email())
                 .param("role", request.role().name()).param("now", Timestamp.from(now)).param("by", createdBy).update();
-        for (UUID warehouseId : request.warehouseIds()) {
+        addMemberships(id, request.warehouseIds(), createdBy, now);
+        jdbc.sql("INSERT INTO keycloak_sync_job (staff_member_id, lease_until, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?)")
+                .params(id, Timestamp.from(leaseUntil), Timestamp.from(now), Timestamp.from(now)).update();
+    }
+
+    void addMemberships(UUID id, Collection<UUID> warehouseIds, UUID createdBy, Instant now) {
+        for (UUID warehouseId : warehouseIds) {
             jdbc.sql("INSERT INTO staff_membership (staff_member_id, warehouse_id, created_at, created_by) "
                     + "VALUES (?, ?, ?, ?)").params(id, warehouseId, Timestamp.from(now), createdBy).update();
         }
-        jdbc.sql("INSERT INTO keycloak_sync_job (staff_member_id, created_at, updated_at) VALUES (?, ?, ?)")
-                .params(id, Timestamp.from(now), Timestamp.from(now)).update();
     }
 
-    /** {@code PROVISIONING} to {@code ACTIVE} with the Keycloak user, and the sync job to {@code SYNCED}. */
+    void removeMemberships(UUID id, Collection<UUID> warehouseIds) {
+        if (!warehouseIds.isEmpty()) {
+            jdbc.sql("DELETE FROM staff_membership WHERE staff_member_id = :id AND warehouse_id IN (:warehouses)")
+                    .param("id", id).param("warehouses", warehouseIds).update();
+        }
+    }
+
+    /**
+     * Links the Keycloak user that a creation has made. The caller holds the lock of the member. A member that is
+     * still {@code PROVISIONING} becomes {@code ACTIVE}. Whatever was changed while Keycloak was called, a
+     * deactivation included, is left to the sync worker: the job stays {@code PENDING} and due.
+     */
     void activate(UUID id, UUID keycloakUserId, UUID updatedBy, Instant now) {
-        int activated = jdbc.sql("""
-                        UPDATE staff_member SET keycloak_user_id = :user, status = 'ACTIVE', activated_at = :now,
-                            updated_at = :now, updated_by = :by, version = version + 1
-                        WHERE id = :id AND status = 'PROVISIONING'""")
+        int linked = jdbc.sql("""
+                        UPDATE staff_member SET keycloak_user_id = :user,
+                            status = CASE WHEN status = 'PROVISIONING' THEN 'ACTIVE' ELSE status END,
+                            activated_at = :now, updated_at = :now, updated_by = :by, version = version + 1
+                        WHERE id = :id AND keycloak_user_id IS NULL""")
                 .param("id", id).param("user", keycloakUserId).param("by", updatedBy)
                 .param("now", Timestamp.from(now)).update();
-        if (activated != 1) {
-            throw new IllegalStateException("Staff member " + id + " is no longer PROVISIONING");
+        if (linked != 1) {
+            throw new IllegalStateException("Staff member " + id + " is already linked");
         }
+        // the Keycloak user was created enabled and with the data of the first revision
         jdbc.sql("""
-                        UPDATE keycloak_sync_job SET status = 'SYNCED', synced_revision = desired_revision, attempts = 0,
-                            next_attempt_at = NULL, last_attempt_at = :now, last_error_code = NULL,
+                        UPDATE keycloak_sync_job j SET
+                            desired_revision = CASE WHEN s.status = 'INACTIVE' THEN j.desired_revision + 1
+                                                    ELSE j.desired_revision END,
+                            synced_revision = :first,
+                            status = CASE WHEN s.status = 'ACTIVE' AND j.desired_revision = :first THEN 'SYNCED'
+                                          ELSE 'PENDING' END,
+                            next_attempt_at = CASE WHEN s.status = 'ACTIVE' AND j.desired_revision = :first THEN NULL
+                                                   ELSE CAST(:now AS timestamptz) END,
+                            attempts = 0, lease_until = NULL, last_attempt_at = :now, last_error_code = NULL,
                             last_error_message = NULL, last_synced_at = :now, updated_at = :now
-                        WHERE staff_member_id = :id""")
-                .param("id", id).param("now", Timestamp.from(now)).update();
+                        FROM staff_member s
+                        WHERE s.id = j.staff_member_id AND j.staff_member_id = :id""")
+                .param("id", id).param("first", FIRST_REVISION).param("now", Timestamp.from(now)).update();
     }
 
-    /** {@code message} must be free of passwords and tokens. */
+    /** Ends a failed creation. {@code message} must be free of passwords and tokens. */
     void recordFailure(UUID id, String code, String message, Instant now) {
         jdbc.sql("""
                         UPDATE keycloak_sync_job SET attempts = attempts + 1, last_attempt_at = :now,
+                            last_error_code = :code, last_error_message = :message, lease_until = NULL,
+                            updated_at = :now
+                        WHERE staff_member_id = :id""")
+                .param("id", id).param("code", code).param("message", truncated(message))
+                .param("now", Timestamp.from(now)).update();
+    }
+
+    private static String truncated(String message) {
+        return message.length() > 1000 ? message.substring(0, 1000) : message;
+    }
+
+    /** Locks the member until the end of the transaction; every change of the member takes this lock first. */
+    boolean lock(UUID id) {
+        return !jdbc.sql("SELECT id FROM staff_member WHERE id = ? FOR UPDATE").param(id).query(UUID.class)
+                .list().isEmpty();
+    }
+
+    /** True while a creation of this member talks to Keycloak. */
+    boolean creationRunning(UUID id, Instant now) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM keycloak_sync_job WHERE staff_member_id = ? "
+                        + "AND status = 'CREATE_PENDING' AND lease_until > ?)")
+                .params(id, Timestamp.from(now)).query(Boolean.class).single();
+    }
+
+    void update(UUID id, String username, String firstName, String lastName, String email, StaffRole role,
+                UUID updatedBy, Instant now) {
+        jdbc.sql("""
+                        UPDATE staff_member SET username = :username, first_name = :firstName, last_name = :lastName,
+                            email = :email, role = :role, updated_at = :now, updated_by = :by, version = version + 1
+                        WHERE id = :id""")
+                .param("id", id).param("username", username).param("firstName", firstName)
+                .param("lastName", lastName).param("email", email).param("role", role.name())
+                .param("by", updatedBy).param("now", Timestamp.from(now)).update();
+    }
+
+    /** Marks a change of the aggregate that is not a column of the member (memberships). */
+    void touch(UUID id, UUID updatedBy, Instant now) {
+        jdbc.sql("UPDATE staff_member SET updated_at = ?, updated_by = ?, version = version + 1 WHERE id = ?")
+                .params(Timestamp.from(now), updatedBy, id).update();
+    }
+
+    void deactivate(UUID id, UUID by, Instant now) {
+        jdbc.sql("""
+                        UPDATE staff_member SET status = 'INACTIVE', deactivated_at = :now, deactivated_by = :by,
+                            updated_at = :now, updated_by = :by, version = version + 1
+                        WHERE id = :id""")
+                .param("id", id).param("by", by).param("now", Timestamp.from(now)).update();
+    }
+
+    void reactivate(UUID id, StaffStatus status, UUID by, Instant now) {
+        jdbc.sql("""
+                        UPDATE staff_member SET status = :status, deactivated_at = NULL, deactivated_by = NULL,
+                            updated_at = :now, updated_by = :by, version = version + 1
+                        WHERE id = :id""")
+                .param("id", id).param("status", status.name()).param("by", by)
+                .param("now", Timestamp.from(now)).update();
+    }
+
+    /**
+     * The desired state changed (same transaction as the change). A {@code SYNCED} or {@code FAILED} job becomes due
+     * with fresh attempts; a {@code CREATE_PENDING} one only counts the revision. A {@code PENDING} job keeps its
+     * backoff, unless {@code urgent} (access was taken away or given back). A running lease is never touched.
+     */
+    void queueSync(UUID id, boolean urgent, Instant now) {
+        jdbc.sql("""
+                        UPDATE keycloak_sync_job SET desired_revision = desired_revision + 1, updated_at = :now,
+                            status = CASE WHEN status IN ('SYNCED', 'FAILED') THEN 'PENDING' ELSE status END,
+                            attempts = CASE WHEN status IN ('SYNCED', 'FAILED') OR (status = 'PENDING' AND :urgent)
+                                            THEN 0 ELSE attempts END,
+                            next_attempt_at = CASE WHEN status IN ('SYNCED', 'FAILED')
+                                                        OR (status = 'PENDING' AND :urgent)
+                                                   THEN CAST(:now AS timestamptz) ELSE next_attempt_at END
+                        WHERE staff_member_id = :id""")
+                .param("id", id).param("urgent", urgent).param("now", Timestamp.from(now)).update();
+    }
+
+    /**
+     * Leases the next due job of a linked member until {@code leaseUntil}. Instances skip each other's rows, and a
+     * leased job is not claimed again before the lease ends.
+     */
+    Optional<UUID> claimDueJob(Instant now, Instant leaseUntil) {
+        return jdbc.sql("""
+                        UPDATE keycloak_sync_job SET lease_until = :lease, updated_at = :now
+                        WHERE staff_member_id = (
+                            SELECT j.staff_member_id FROM keycloak_sync_job j
+                            JOIN staff_member s ON s.id = j.staff_member_id
+                            WHERE j.status = 'PENDING' AND s.keycloak_user_id IS NOT NULL
+                                AND (j.next_attempt_at IS NULL OR j.next_attempt_at <= :now)
+                                AND (j.lease_until IS NULL OR j.lease_until < :now)
+                            ORDER BY j.next_attempt_at, j.staff_member_id
+                            LIMIT 1
+                            FOR UPDATE OF j SKIP LOCKED)
+                        RETURNING staff_member_id""")
+                .param("now", Timestamp.from(now)).param("lease", Timestamp.from(leaseUntil))
+                .query(UUID.class).optional();
+    }
+
+    long desiredRevision(UUID id) {
+        return jdbc.sql("SELECT desired_revision FROM keycloak_sync_job WHERE staff_member_id = ?").param(id)
+                .query(Long.class).single();
+    }
+
+    /** The job row, locked. {@code leaseUntil} may be null. */
+    record SyncJob(long desiredRevision, int attempts, Instant leaseUntil) {
+    }
+
+    Optional<SyncJob> lockJob(UUID id) {
+        return jdbc.sql("SELECT desired_revision, attempts, lease_until FROM keycloak_sync_job "
+                        + "WHERE staff_member_id = ? FOR UPDATE")
+                .param(id)
+                .query((rs, i) -> new SyncJob(rs.getLong("desired_revision"), rs.getInt("attempts"),
+                        instant(rs, "lease_until")))
+                .optional();
+    }
+
+    /** A push of {@code revision} succeeded. A newer revision keeps the job {@code PENDING} and due. */
+    void recordSynced(UUID id, long revision, Instant now) {
+        jdbc.sql("""
+                        UPDATE keycloak_sync_job SET synced_revision = :revision, attempts = 0,
+                            status = CASE WHEN desired_revision = :revision THEN 'SYNCED' ELSE 'PENDING' END,
+                            next_attempt_at = CASE WHEN desired_revision = :revision THEN NULL
+                                                   ELSE CAST(:now AS timestamptz) END,
+                            lease_until = NULL, last_attempt_at = :now, last_synced_at = :now,
+                            last_error_code = NULL, last_error_message = NULL, updated_at = :now
+                        WHERE staff_member_id = :id""")
+                .param("id", id).param("revision", revision).param("now", Timestamp.from(now)).update();
+    }
+
+    /** A push failed; {@code nextAttemptAt} is null exactly for {@code FAILED}. */
+    void recordSyncFailure(UUID id, KeycloakSyncStatus status, int attempts, Instant nextAttemptAt, String code,
+                           String message, Instant now) {
+        jdbc.sql("""
+                        UPDATE keycloak_sync_job SET status = :status, attempts = :attempts,
+                            next_attempt_at = CAST(:next AS timestamptz), lease_until = NULL, last_attempt_at = :now,
                             last_error_code = :code, last_error_message = :message, updated_at = :now
                         WHERE staff_member_id = :id""")
-                .param("id", id).param("code", code)
-                .param("message", message.length() > 1000 ? message.substring(0, 1000) : message)
-                .param("now", Timestamp.from(now)).update();
+                .param("id", id).param("status", status.name()).param("attempts", attempts)
+                .param("next", nextAttemptAt == null ? null : Timestamp.from(nextAttemptAt), Types.TIMESTAMP)
+                .param("code", code).param("message", truncated(message)).param("now", Timestamp.from(now)).update();
     }
 
     Optional<StaffRecord> findById(UUID id) {

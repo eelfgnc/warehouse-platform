@@ -129,6 +129,54 @@ class KeycloakStaffAccessTest {
                 .hasMessageStartingWith("Keycloak call failed: ").hasMessageEndingWith("(get a token)");
     }
 
+    private void linkedUser() {
+        answers.put("GET " + USERS + "/" + USER, "{\"id\":\"" + USER + "\",\"email\":\"old@example.test\","
+                + "\"requiredActions\":[\"UPDATE_PASSWORD\"],\"attributes\":{\"staff_record_id\":[\""
+                + account.staffMemberId() + "\"]}}");
+    }
+
+    private void assertSyncFails(String code, String reason) {
+        assertThatThrownBy(() -> access(url()).sync(USER, account, true))
+                .isInstanceOfSatisfying(IdentityProviderException.class, e -> {
+                    assertThat(e.code()).isEqualTo(code);
+                    assertThat(e).hasMessage(reason).hasNoCause();
+                });
+    }
+
+    @Test
+    void uc017_aDisabledUserIsLoggedOut_andTheEmailIsWrittenLast() {
+        linkedUser();
+        access(url()).sync(USER, account, false);
+        String user = USERS + "/" + USER;
+        assertThat(calls).containsSubsequence("GET " + user, "PUT " + user, "POST " + user + "/logout",
+                "POST " + MAPPINGS, "PUT " + user);
+    }
+
+    @Test
+    void uc017_anEnabledUserKeepsTheSessions() {
+        linkedUser();
+        access(url()).sync(USER, account, true);
+        assertThat(calls).noneMatch(call -> call.endsWith("/logout"));
+    }
+
+    @Test
+    void uc017_br3_aUserWithoutOurMarkerIsNotWritten() {
+        answers.put("GET " + USERS + "/" + USER, "{\"id\":\"" + USER + "\"}");
+        assertSyncFails("IDENTITY_PROVIDER_UNAVAILABLE",
+                "The linked Keycloak user does not carry the marker of this staff member");
+        assertThat(calls).noneMatch(call -> call.startsWith("PUT "));
+    }
+
+    @Test
+    void uc017_e1_e3_anErrorStatusIsNamedInTheCode() {
+        statuses.put("GET " + USERS + "/" + USER, 404);
+        assertSyncFails("HTTP_404", "Keycloak answered 404 (read the user)");
+        statuses.put("GET " + USERS + "/" + USER, 403);
+        assertSyncFails("HTTP_403", "Keycloak answered 403 (read the user)");
+        statuses.put("GET " + USERS + "/" + USER, 502);
+        assertSyncFails("IDENTITY_PROVIDER_UNAVAILABLE", "Keycloak answered 502 (read the user)");
+    }
+
     @Test
     void secretsStayOutOfToString() {
         assertThat(new KeycloakStaffProperties("u", "r", "c", "top-secret", null, null).toString())

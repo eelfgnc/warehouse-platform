@@ -1,6 +1,8 @@
 package com.wfp.warehouse.staff;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -43,6 +45,7 @@ class KeycloakStaffIntegrationTest extends StaffTestBase {
 
     private static final String REALM_FILE = "../../infra/keycloak/warehouse-realm.json";
     private static final String TEST_SECRET = "test-only";
+    private static final String OWN_PASSWORD = "own-password-of-the-test";
     private static final String ADMIN_PASSWORD = "console-password-of-the-test";
     private static final GenericContainer<?> KEYCLOAK = keycloak();
     private static final List<String> VERBOSE = List.of("com.wfp", "org.springframework.web",
@@ -50,6 +53,7 @@ class KeycloakStaffIntegrationTest extends StaffTestBase {
 
     @Autowired StaffIdentityProvider identityProvider;
     @Autowired LoggingSystem logging;
+    @Autowired StaffSyncWorker worker;
 
     // HTTP/1.1: the upgrade attempt of the default client now and then fails against Keycloak
     private final RestClient http = RestClient.builder().requestFactory(new JdkClientHttpRequestFactory(
@@ -252,4 +256,112 @@ class KeycloakStaffIntegrationTest extends StaffTestBase {
         assertThat(signIn("half.done", "Second-password-2")).contains("Account is not fully set up");
         assertThat(signIn("half.done", "First-password-1")).startsWith("401");
     }
+
+    // ----- UC-WAREHOUSE-012 to 017 -----
+
+    /** A member created through the API who has chosen a password of their own. */
+    private UUID signedUp(String username, List<UUID> warehouses) throws Exception {
+        UUID id = UUID.fromString(read(create(admin, null, body(username, warehouses)).andExpect(status().isCreated()))
+                .path("id").asString());
+        http.put().uri(url() + "/admin/realms/warehouse/users/" + keycloakUser(username).path("id").asString()
+                        + "/reset-password")
+                .header(HttpHeaders.AUTHORIZATION, asAdmin()).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("type", "password", "value", OWN_PASSWORD, "temporary", false))
+                .retrieve().toBodilessEntity();
+        return id;
+    }
+
+    private JsonNode tokens(String username) {
+        String answer = signIn(username, OWN_PASSWORD);
+        assertThat(answer).startsWith("200");
+        return json.readTree(answer.substring(4));
+    }
+
+    private String refresh(String refreshToken) {
+        var form = new LinkedMultiValueMap<String, String>();
+        form.add("grant_type", "refresh_token");
+        form.add("client_id", "dev-cli");
+        form.add("refresh_token", refreshToken);
+        return http.post().uri(url() + "/realms/warehouse/protocol/openid-connect/token")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form)
+                .exchange((sent, answer) -> String.valueOf(answer.getStatusCode().value()));
+    }
+
+    private void change(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+                        Object body) throws Exception {
+        request.header(HttpHeaders.AUTHORIZATION, admin);
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+        }
+        mvc.perform(request).andExpect(status().isOk());
+    }
+
+    private Map<String, Object> update(String username, String email, String role, long version) {
+        return Map.of("firstName", "Janet", "lastName", "Roe", "username", username, "email", email, "role", role,
+                "version", version);
+    }
+
+    @Test
+    void uc017_ac1_ac2_ac7_namesEmailRoleAndWarehousesReachKeycloak(CapturedOutput output) throws Exception {
+        UUID id = signedUp("kc.changed", List.of(w1));
+
+        change(put(PATH + "/" + id), update("kc.changed", "new.mail@example.test", "WAREHOUSE_MANAGER", 1));
+        change(put(PATH + "/" + id + "/warehouses"), Map.of("warehouseIds", List.of(w2), "version", 2));
+        assertThat(worker.processDue()).isEqualTo(1);
+
+        JsonNode user = keycloakUser("kc.changed");
+        assertThat(user.path("firstName").asString()).isEqualTo("Janet");
+        assertThat(user.path("lastName").asString()).isEqualTo("Roe");
+        assertThat(user.path("email").asString()).isEqualTo("new.mail@example.test");
+        assertThat(user.path("enabled").asBoolean()).isTrue();
+        assertThat(strings(user.path("attributes").path("staff_record_id"))).containsExactly(id.toString());
+        assertThat(strings(user.path("attributes").path("warehouse_ids"))).containsExactly(w2.toString());
+        assertThat(rolesOf(user)).contains("WAREHOUSE_MANAGER").doesNotContain("WAREHOUSE_WORKER");
+        String payload = tokens("kc.changed").path("access_token").asString().split("\\.")[1];
+        assertThat(strings(json.readTree(java.util.Base64.getUrlDecoder().decode(payload)).path("warehouse_ids")))
+                .containsExactly(w2.toString());
+        assertThat(member("kc.changed")).containsEntry("sync_status", "SYNCED").containsEntry("version", 3L);
+        assertThat(output.getAll()).doesNotContain(TEST_SECRET);
+    }
+
+    @Test
+    void uc017_ac3_uc014_ac1_ac4_deactivationDisablesAndLogsOut_reactivationEnables() throws Exception {
+        UUID id = signedUp("kc.leaver", List.of(w1));
+        String refreshToken = tokens("kc.leaver").path("refresh_token").asString();
+        String userId = keycloakUser("kc.leaver").path("id").asString();
+        assertThat(keycloakGet("/users/" + userId + "/sessions")).isNotEmpty();
+
+        change(post(PATH + "/" + id + "/deactivate"), null);
+        worker.processDue();
+
+        assertThat(keycloakUser("kc.leaver").path("enabled").asBoolean()).isFalse();
+        assertThat(keycloakGet("/users/" + userId + "/sessions")).isEmpty();
+        assertThat(refresh(refreshToken)).isEqualTo("400");
+        assertThat(member("kc.leaver")).containsEntry("sync_status", "SYNCED");
+
+        change(post(PATH + "/" + id + "/reactivate"), null);
+        worker.processDue();
+
+        assertThat(keycloakUser("kc.leaver").path("enabled").asBoolean()).isTrue();
+        tokens("kc.leaver");
+        // the old session stays gone
+        assertThat(refresh(refreshToken)).isEqualTo("400");
+    }
+
+    @Test
+    void uc012_br4_anEmailOfAnotherAccountIsASyncError_theRestIsPushed() throws Exception {
+        UUID id = signedUp("kc.clash", List.of(w1));
+
+        change(put(PATH + "/" + id), update("kc.clash", "seller@example.test", "WAREHOUSE_MANAGER", 1));
+        change(post(PATH + "/" + id + "/deactivate"), null);
+        worker.processDue();
+
+        JsonNode user = keycloakUser("kc.clash");
+        assertThat(user.path("enabled").asBoolean()).isFalse();
+        assertThat(user.path("email").asString()).isEqualTo("kc.clash@example.test");
+        assertThat(rolesOf(user)).contains("WAREHOUSE_MANAGER").doesNotContain("WAREHOUSE_WORKER");
+        assertThat(member("kc.clash")).containsEntry("sync_status", "PENDING")
+                .containsEntry("last_error_code", "EMAIL_TAKEN").containsEntry("attempts", 1);
+    }
 }
+

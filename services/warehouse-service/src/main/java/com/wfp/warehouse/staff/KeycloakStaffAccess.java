@@ -73,6 +73,76 @@ class KeycloakStaffAccess implements StaffIdentityProvider {
         return userId;
     }
 
+    /**
+     * The e-mail address is written last and on its own: if another account has it, everything that controls access
+     * (enabled, sessions, role, warehouses) has already reached Keycloak.
+     */
+    @Override
+    public void sync(UUID keycloakUserId, Account account, boolean enabled) {
+        try {
+            push(keycloakUserId, account, enabled);
+        } catch (Refused e) {
+            // 4xx answers are named by their status (UC-WAREHOUSE-017 E1), so a missing right shows as HTTP_403
+            throw e.status >= 500 ? e : new IdentityProviderException("HTTP_" + e.status, e.getMessage());
+        }
+    }
+
+    private void push(UUID userId, Account account, boolean enabled) {
+        String token = "Bearer " + call("get a token", this::token);
+        Map<String, Object> user = call("read the user", () -> http.get()
+                .uri("/admin/realms/{realm}/users/{id}", properties.realm(), userId)
+                .header(HttpHeaders.AUTHORIZATION, token).retrieve().body(JSON_OBJECT));
+        Map<String, Object> attributes = attributesOf(user);
+        if (!carriesMarker(attributes, account.staffMemberId())) {
+            throw new IdentityProviderException(IdentityProviderException.UNAVAILABLE,
+                    "The linked Keycloak user does not carry the marker of this staff member");
+        }
+        attributes.put(WAREHOUSE_IDS, warehouseIds(account));
+        // PUT replaces the user, so what Keycloak returned is sent back; without the required actions, or one that the
+        // user has just completed could come back
+        Map<String, Object> update = new HashMap<>(user);
+        update.remove("requiredActions");
+        update.put("firstName", account.firstName());
+        update.put("lastName", account.lastName());
+        update.put("enabled", enabled);
+        update.put("attributes", attributes);
+        put(token, userId, update);
+        if (!enabled) {
+            call("log out the sessions", () -> http.post()
+                    .uri("/admin/realms/{realm}/users/{id}/logout", properties.realm(), userId)
+                    .header(HttpHeaders.AUTHORIZATION, token).retrieve().toBodilessEntity());
+        }
+        mapRole(token, userId, account.role());
+        if (!account.email().equals(user.get("email"))) {
+            update.put("email", account.email());
+            try {
+                put(token, userId, update);
+            } catch (Conflict e) {
+                throw new IdentityProviderException(IdentityProviderException.EMAIL_TAKEN,
+                        "The e-mail address belongs to another Keycloak account");
+            }
+        }
+    }
+
+    private void put(String token, UUID userId, Map<String, Object> user) {
+        call("update the user", () -> http.put()
+                .uri("/admin/realms/{realm}/users/{id}", properties.realm(), userId)
+                .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON).body(user)
+                .retrieve().toBodilessEntity());
+    }
+
+    private static Map<String, Object> attributesOf(Map<String, Object> user) {
+        Map<String, Object> attributes = new HashMap<>();
+        if (user.get("attributes") instanceof Map<?, ?> current) {
+            current.forEach((name, value) -> attributes.put(String.valueOf(name), value));
+        }
+        return attributes;
+    }
+
+    private static boolean carriesMarker(Map<String, Object> attributes, UUID staffMemberId) {
+        return List.of(staffMemberId.toString()).equals(attributes.get(MARKER));
+    }
+
     private Optional<Map<String, Object>> findByUsername(String token, String username) {
         return call("look up the username", () -> http.get()
                 .uri("/admin/realms/{realm}/users?username={username}&exact=true", properties.realm(), username)
@@ -81,11 +151,8 @@ class KeycloakStaffAccess implements StaffIdentityProvider {
 
     /** A user with the username exists: it is ours only if it carries the marker with this staff member's ID. */
     private UUID link(String token, Account account, Map<String, Object> user) {
-        Map<String, Object> attributes = new HashMap<>();
-        if (user.get("attributes") instanceof Map<?, ?> current) {
-            current.forEach((name, value) -> attributes.put(String.valueOf(name), value));
-        }
-        if (!List.of(account.staffMemberId().toString()).equals(attributes.get(MARKER))) {
+        Map<String, Object> attributes = attributesOf(user);
+        if (!carriesMarker(attributes, account.staffMemberId())) {
             throw new IdentityProviderException(IdentityProviderException.USERNAME_TAKEN,
                     "The username belongs to another Keycloak account");
         }
@@ -99,10 +166,7 @@ class KeycloakStaffAccess implements StaffIdentityProvider {
         update.put("enabled", true);
         update.put("attributes", attributes);
         try {
-            call("update the user", () -> http.put()
-                    .uri("/admin/realms/{realm}/users/{id}", properties.realm(), userId)
-                    .header(HttpHeaders.AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON).body(update)
-                    .retrieve().toBodilessEntity());
+            put(token, userId, update);
         } catch (Conflict e) {
             throw new IdentityProviderException(IdentityProviderException.EMAIL_TAKEN,
                     "The e-mail address belongs to another Keycloak account");
@@ -197,10 +261,20 @@ class KeycloakStaffAccess implements StaffIdentityProvider {
         return answer == null ? null : (String) answer.get("access_token");
     }
 
-    /** Keycloak answered {@code 409}. */
-    private static final class Conflict extends IdentityProviderException {
-        Conflict(String reason) {
+    /** Keycloak answered with an error status. */
+    private static class Refused extends IdentityProviderException {
+        private final int status;
+
+        Refused(int status, String reason) {
             super(UNAVAILABLE, reason);
+            this.status = status;
+        }
+    }
+
+    /** Keycloak answered {@code 409}. */
+    private static final class Conflict extends Refused {
+        Conflict(String reason) {
+            super(409, reason);
         }
     }
 
@@ -215,7 +289,8 @@ class KeycloakStaffAccess implements StaffIdentityProvider {
             result = request.get();
         } catch (RestClientResponseException e) {
             String reason = "Keycloak answered " + e.getStatusCode().value() + " (" + step + ")";
-            throw e.getStatusCode().value() == 409 ? new Conflict(reason) : unavailable(reason);
+            int status = e.getStatusCode().value();
+            throw status == 409 ? new Conflict(reason) : new Refused(status, reason);
         } catch (RestClientException e) {
             Throwable cause = e.getMostSpecificCause();
             throw unavailable("Keycloak call failed: " + cause.getClass().getSimpleName() + " (" + step + ")");

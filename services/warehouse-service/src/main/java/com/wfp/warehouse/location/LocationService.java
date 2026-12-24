@@ -52,7 +52,7 @@ public class LocationService {
     /** UC-WAREHOUSE-006. */
     @Transactional
     public LocationResponse create(CurrentUser user, CreateLocationRequest request) {
-        warehouses.requireActive(callerScope.of(user), request.warehouseId());
+        warehouses.requireActive(callerScope.forWrite(user), request.warehouseId());
         if (locations.existsByWarehouseIdAndCode(request.warehouseId(), request.code())) {
             throw duplicateCode(request.code());
         }
@@ -172,7 +172,9 @@ public class LocationService {
      * The lock is also held during the occupancy call; its timeouts limit how long others wait for this one row.
      */
     private Location lock(CurrentUser user, UUID id, Long expectedVersion) {
-        Location location = inScope(user, id, locations.findForUpdate(id).orElseThrow(() -> notFound(id)));
+        WarehouseScope scope = callerScope.forWrite(user);
+        Location location = locations.findForUpdate(id).filter(found -> scope.canAccess(found.getWarehouseId()))
+                .orElseThrow(() -> notFound(id));
         if (expectedVersion != null && location.getVersion() != expectedVersion) {
             throw ApiException.conflict("CONCURRENT_MODIFICATION",
                     "The location was changed in the meantime. Reload it and try again.");

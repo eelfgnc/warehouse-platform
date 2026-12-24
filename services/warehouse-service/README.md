@@ -1,6 +1,6 @@
 # warehouse-service
 
-Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`), locations (UC-WAREHOUSE-006 to 009, package `location`), creating, listing and viewing staff members (UC-WAREHOUSE-010 and 011, package `staff`). Deactivating a location or changing its type needs inventory-service (`INVENTORY_SERVICE_URL`); without it these two answer `503`.
+Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`), locations (UC-WAREHOUSE-006 to 009, package `location`), creating, listing and viewing staff members (UC-WAREHOUSE-010 and 011), changing, deactivating and reactivating them and the Keycloak sync (UC-WAREHOUSE-012 to 014 and 017, package `staff`; moving the tasks of a changed member comes with the task queue). Deactivating a location or changing its type needs inventory-service (`INVENTORY_SERVICE_URL`); without it these two answer `503`.
 
 | Item | Value |
 |---|---|
@@ -49,7 +49,11 @@ The technical code is a copy of the reference implementation; the rules for secu
 
 ## Staff accounts in Keycloak
 
-`POST /api/v1/staff-members` uses the client `warehouse-provisioning` (ADR-0017 B1): `KEYCLOAK_ADMIN_API_URL` (default `http://localhost:8180`) and `WAREHOUSE_PROVISIONING_CLIENT_SECRET`. Without them the service runs, but creating staff answers `503` and the record stays `PROVISIONING`. The temporary password is in the first answer only; it is not stored, logged or replayed. `KeycloakStaffIntegrationTest` needs the image `quay.io/keycloak/keycloak:26.4.0` and reads `infra/keycloak/warehouse-realm.json`.
+`POST /api/v1/staff-members` uses the client `warehouse-provisioning` (ADR-0017 B1): `KEYCLOAK_ADMIN_API_URL` (default `http://localhost:8180`) and `WAREHOUSE_PROVISIONING_CLIENT_SECRET`. Without them the service runs, but creating staff answers `503` and the record stays `PROVISIONING`. The temporary password is in the first answer only; it is not stored, logged or replayed. 
+
+Later changes (names, e-mail, role, warehouses, deactivation, reactivation) are committed with a job in `keycloak_sync_job` and pushed by a worker on every instance (`warehouse.provisioning.sync.*`): it leases one job at a time, calls Keycloak without a database transaction and records the result against the revision it read, so a change made during a push is pushed next. After 10 failed attempts (backoff 10 s doubling, at most 15 min) the job is `FAILED` and `STAFF_KEYCLOAK_SYNC_FAILED` is audited; a new change starts it again. The e-mail address is written last, so a clash with another account does not stop a deactivation. Tests switch the schedule off (`IntegrationTestBase`) and run the worker themselves.
+
+`KeycloakStaffIntegrationTest` needs the image `quay.io/keycloak/keycloak:26.4.0` and reads `infra/keycloak/warehouse-realm.json`.
 
 ## Compose profile `warehouse`
 

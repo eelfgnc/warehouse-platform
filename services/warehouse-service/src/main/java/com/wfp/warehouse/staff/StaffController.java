@@ -10,9 +10,12 @@ import com.wfp.warehouse.common.validation.NoNul;
 import com.wfp.warehouse.common.web.SortParameter;
 import com.wfp.warehouse.staff.dto.CreateStaffMemberRequest;
 import com.wfp.warehouse.staff.dto.OwnStaffProfileResponse;
+import com.wfp.warehouse.staff.dto.ReplaceStaffWarehousesRequest;
+import com.wfp.warehouse.staff.dto.StaffActionRequest;
 import com.wfp.warehouse.staff.dto.StaffMemberCreatedResponse;
 import com.wfp.warehouse.staff.dto.StaffMemberResponse;
 import com.wfp.warehouse.staff.dto.StaffMemberSummaryResponse;
+import com.wfp.warehouse.staff.dto.UpdateStaffMemberRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -40,6 +43,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -64,6 +68,7 @@ class StaffController {
 
     private final StaffCreationService creation;
     private final StaffQueryService queries;
+    private final StaffChangeService changes;
     private final CurrentUserProvider currentUser;
     private final IdempotencyService idempotency;
     private final RequestHasher hasher;
@@ -169,5 +174,87 @@ class StaffController {
     @ApiResponse(responseCode = "404", description = "Not found, or not in the caller's warehouses (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
     StaffMemberResponse get(@PathVariable UUID staffMemberId) {
         return queries.get(currentUser.require(), staffMemberId);
+    }
+
+    @PutMapping(value = "/{staffMemberId}", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(ADMIN)
+    @Operation(operationId = "updateStaffMember", summary = "Update a staff member (admin)",
+            description = "Names, e-mail and role; the username only while no account is linked. Keycloak follows through the sync job.")
+    @ApiResponse(responseCode = "200", description = "The staff member; unchanged, with the same version, if nothing was different",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = StaffMemberResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types or staffMemberId is not a UUID (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not an admin (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "RESOURCE_NOT_FOUND", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "CONCURRENT_MODIFICATION, USERNAME_TAKEN, EMAIL_TAKEN", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, also a username change of a linked account", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    StaffMemberResponse update(@PathVariable UUID staffMemberId, @Valid @RequestBody UpdateStaffMemberRequest request) {
+        return changes.update(currentUser.require(), staffMemberId, request);
+    }
+
+    @PutMapping(value = "/{staffMemberId}/warehouses", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(ADMIN)
+    @Operation(operationId = "replaceStaffMemberWarehouses", summary = "Replace the warehouses of a staff member (admin)")
+    @ApiResponse(responseCode = "200", description = "The staff member; unchanged, with the same version, if the set is the current one",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = StaffMemberResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types or staffMemberId is not a UUID (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not an admin (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown staff member or added warehouse (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "CONCURRENT_MODIFICATION", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, WAREHOUSE_INACTIVE", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    StaffMemberResponse replaceWarehouses(@PathVariable UUID staffMemberId,
+            @Valid @RequestBody ReplaceStaffWarehousesRequest request) {
+        return changes.replaceWarehouses(currentUser.require(), staffMemberId, request);
+    }
+
+    @PostMapping(value = "/{staffMemberId}/deactivate", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(ADMIN)
+    @Operation(operationId = "deactivateStaffMember", summary = "Deactivate a staff member (admin)")
+    @ApiResponse(responseCode = "200", description = "The deactivated staff member",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = StaffMemberResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types, invalid staffMemberId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not an admin (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "RESOURCE_NOT_FOUND", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "INVALID_STATE_TRANSITION, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> deactivate(@PathVariable UUID staffMemberId,
+            @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            @RequestBody(required = false) StaffActionRequest request, HttpServletRequest http) {
+        return action("deactivateStaffMember", idempotencyKey, request, http,
+                (user, version) -> changes.deactivate(user, staffMemberId, version));
+    }
+
+    @PostMapping(value = "/{staffMemberId}/reactivate", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(ADMIN)
+    @Operation(operationId = "reactivateStaffMember", summary = "Reactivate a staff member (admin)")
+    @ApiResponse(responseCode = "200", description = "The reactivated staff member",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = StaffMemberResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types, invalid staffMemberId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not an admin (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "RESOURCE_NOT_FOUND", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "INVALID_STATE_TRANSITION, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> reactivate(@PathVariable UUID staffMemberId,
+            @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            @RequestBody(required = false) StaffActionRequest request, HttpServletRequest http) {
+        return action("reactivateStaffMember", idempotencyKey, request, http,
+                (user, version) -> changes.reactivate(user, staffMemberId, version));
+    }
+
+    private interface Action {
+        StaffMemberResponse run(CurrentUser user, Long version);
+    }
+
+    /** The staff member ID is part of the request URI and so of the hash. */
+    private ResponseEntity<?> action(String operation, String idempotencyKey, StaffActionRequest request,
+                                     HttpServletRequest http, Action action) {
+        CurrentUser user = currentUser.require();
+        Long version = request == null ? null : request.version();
+        String hash = hasher.hash(operation, http.getRequestURI(), String.valueOf(version));
+        return idempotency.execute(user.userId(), idempotencyKey, operation, hash,
+                () -> ResponseEntity.ok(action.run(user, version)));
     }
 }

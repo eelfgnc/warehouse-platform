@@ -49,7 +49,11 @@ class StaffQueryService {
         StaffRecord r = staff.findById(id)
                 .filter(found -> scope.isUnrestricted() || found.warehouseIds().stream().anyMatch(scope::canAccess))
                 .orElseThrow(() -> ApiException.notFound("Staff member " + id + " was not found."));
-        boolean admin = user.isAdmin();
+        return detail(r, scope, user.isAdmin());
+    }
+
+    /** The sync error fields are for admins only (TL-19). */
+    static StaffMemberResponse detail(StaffRecord r, WarehouseScope scope, boolean admin) {
         return new StaffMemberResponse(r.id(), r.username(), r.firstName(), r.lastName(), r.email(), r.role(),
                 r.status(), visible(scope, r.warehouseIds()), r.syncStatus(), r.keycloakUserId(), r.activatedAt(),
                 r.deactivatedAt(), r.createdAt(), r.updatedAt(), r.version(), r.lastSyncedAt(),

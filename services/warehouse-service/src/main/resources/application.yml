@@ -83,6 +83,15 @@ warehouse:
     # all calls of one creation stay below the 60 s after which an Idempotency-Key is taken over
     connect-timeout: 2s
     read-timeout: 5s
+    # push of later staff changes (UC-WAREHOUSE-017)
+    sync:
+      poll-delay: 2s
+      batch-size: 20
+      max-attempts: 10
+      initial-backoff: 10s
+      max-backoff: 15m
+      # longer than all Keycloak calls of one push or creation (timeouts above)
+      lease: 2m
   # Occupancy check before a location is deactivated or changes its type (timeouts: ADR-0005).
   inventory:
     url: ${INVENTORY_SERVICE_URL:http://localhost:8085}

@@ -6,6 +6,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,6 +19,18 @@ import org.springframework.stereotype.Component;
 public class CallerWarehouseScope {
 
     private final JdbcClient jdbc;
+
+    /**
+     * The scope for a write: a caller without any warehouse, such as a deactivated member with a token that is still
+     * valid, is {@code 403} (TL-11).
+     */
+    public WarehouseScope forWrite(CurrentUser user) {
+        WarehouseScope scope = of(user);
+        if (scope.isNone()) {
+            throw new AccessDeniedException("The caller has no warehouse scope");
+        }
+        return scope;
+    }
 
     public WarehouseScope of(CurrentUser user) {
         if (user.isAdmin()) {

@@ -6,6 +6,7 @@ import { useAuth } from 'react-oidc-context';
 import { useTouchMode } from '../auth/areaPath';
 import { areasFor } from '../auth/roles';
 import { useCurrentUser } from '../auth/useCurrentUser';
+import { NotificationBell } from '../notifications/NotificationBell';
 import classes from './AppLayout.module.css';
 
 /** App shell: header with user and logout, navigation limited to the areas of the user's roles. */
@@ -36,6 +37,7 @@ export function AppLayout() {
           </Group>
           <Group>
             {user && <Text size="sm">{user.name}</Text>}
+            <NotificationBell />
             <Button
               variant="default"
               size={touch ? 'lg' : 'sm'}

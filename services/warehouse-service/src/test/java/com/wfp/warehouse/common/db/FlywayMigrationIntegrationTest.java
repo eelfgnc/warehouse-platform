@@ -22,7 +22,8 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
                 """).query(String.class).list();
 
         assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "keycloak_sync_job", "location", "outbox_event",
-                "processed_event", "staff_member", "staff_membership", "warehouse");
+                "processed_event", "staff_absence", "staff_member", "staff_membership", "task", "task_assignment",
+                "task_source_context", "warehouse");
     }
 
     @Test
@@ -35,6 +36,33 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
         assertThat(indexes).containsExactlyInAnyOrder("pk_outbox_event", "uq_outbox_event_event_id",
                 "ix_outbox_event_pending", "ix_outbox_event_sent_at", "pk_processed_event",
                 "ix_processed_event_processed_at", "pk_idempotency_record", "ix_idempotency_record_expires_at");
+    }
+
+    @Test
+    void theTaskHistoryIsAppendOnlyForTheApplication() {
+        assertThatThrownBy(() -> jdbc.sql("UPDATE task_assignment SET reason = 'MANUAL'").update())
+                .rootCause().hasMessageContaining("permission denied");
+        assertThatThrownBy(() -> jdbc.sql("DELETE FROM task_assignment").update())
+                .rootCause().hasMessageContaining("permission denied");
+    }
+
+    @Test
+    void overlappingAbsencesAreRejected() {
+        java.util.UUID staff = java.util.UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO staff_member (id, username, first_name, last_name, email, role, created_by)
+                VALUES (?, 'absent.one', 'A', 'B', 'absent.one@example.com', 'WAREHOUSE_WORKER', ?)
+                """).params(staff, java.util.UUID.randomUUID()).update();
+        String insert = "INSERT INTO staff_absence (id, staff_member_id, from_date, to_date, created_by) "
+                + "VALUES (gen_random_uuid(), ?, CAST(? AS date), CAST(? AS date), gen_random_uuid())";
+        try {
+            jdbc.sql(insert).params(staff, "2026-03-01", "2026-03-05").update();
+            assertThatThrownBy(() -> jdbc.sql(insert).params(staff, "2026-03-05", "2026-03-06").update())
+                    .rootCause().hasMessageContaining("ex_staff_absence_no_overlap");
+        } finally {
+            jdbc.sql("DELETE FROM staff_absence WHERE staff_member_id = ?").param(staff).update();
+            jdbc.sql("DELETE FROM staff_member WHERE id = ?").param(staff).update();
+        }
     }
 
     @Test

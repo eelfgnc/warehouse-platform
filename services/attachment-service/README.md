@@ -1,0 +1,75 @@
+# attachment-service
+
+Stores and serves photos and PDFs for any workflow and owns their metadata (ADR-0011; see
+`architecture/services/attachment-service.md` and `architecture/database/attachment-service.md`). Currently the
+**technical skeleton** only: no business endpoints, tables, events or consumers yet.
+
+| Item | Value |
+|---|---|
+| Package | `com.wfp.attachment` (technical code in `com.wfp.attachment.common`, S3 client in `.storage`) |
+| Stack | Java 25, Spring Boot, Maven (`mvnw`), PostgreSQL 18 + Flyway, Kafka, Keycloak JWT, MinIO through the AWS SDK |
+| Port | 8087 |
+| Local defaults | database `attachment_db`, Kafka `localhost:9094`, MinIO `localhost:9000`, realm `warehouse` (`infra/`) |
+| Database roles | `attachment_owner` (Flyway only), `attachment_app` (runtime), ADR-0018 |
+
+The cross-cutting patterns (security, errors, correlation and logging, outbox, inbox, idempotency, audit, retention,
+OpenAPI, Lombok allowlist of ADR-0019) are copied from the reference implementation; their rules are described in
+[`services/catalog-service/README.md`](../catalog-service/README.md).
+
+## Run locally
+
+Requires the infrastructure from `infra/` (PostgreSQL, Kafka, Keycloak, MinIO) and `JAVA_HOME` pointing to JDK 25.
+
+```
+cp .env.example .env        # fill in the passwords and keys, load the variables into your shell / IDE run config
+./mvnw spring-boot:run      # Windows: .\mvnw.cmd spring-boot:run
+```
+
+All settings are environment variables with local defaults (`src/main/resources/application.yml`; list in
+`.env.example`). Passwords and storage keys have no default: the service does not start without the two
+`ATTACHMENT_S3_*` keys. Health: `/actuator/health/liveness`, `/actuator/health/readiness` (does not check MinIO).
+OpenAPI: `/v3/api-docs`. Metrics: `/actuator/prometheus`.
+
+## Object storage
+
+One bucket per environment (`warehouse-attachments`, created by `infra/`, not by the service), path-style access,
+S3 API only (ADR-0011).
+
+## Build and test
+
+```
+./mvnw verify
+```
+
+Runs unit tests and Testcontainers integration tests (Docker must be running; images `postgres:18`,
+`apache/kafka:4.1.0` and the MinIO image pinned in ADR-0011), then the JaCoCo gate: line coverage >= 75 % (ADR-0013).
+
+- Kafka topics used by the tests are created up front (`IntegrationTestBase`); a test with its own topic calls
+  `createTopics` before publishing.
+- Until the first business endpoint exists, security and error handling are exercised through the test-only
+  `support/TestController`.
+- After an intended API change: `./mvnw test -Dtest=OpenApiDriftTest -Dopenapi.update=true`, commit the diff and
+  regenerate the frontend types (`npm run generate:api` in `frontend/`).
+
+Docker image: `docker build -t attachment-service .`
+
+## Database
+
+`V1__technical_tables.sql` creates the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
+`idempotency_record`); no extensions. The app role gets DML on all tables, including later ones.
+
+## Compose profile `attachment`
+
+Defined in `infra/docker-compose.yml` (profiles `attachment` and `apps`), from the repository root:
+
+```
+cp infra/.env.example infra/.env      # once; gitignored
+docker compose -f infra/docker-compose.yml --profile attachment up -d --build --wait
+docker compose -f infra/docker-compose.yml --profile "*" down -v   # without --profile the service container keeps running
+```
+
+It builds this folder, starts PostgreSQL, Kafka, Keycloak and MinIO first (healthy), and publishes port 8087
+(`ATTACHMENT_HOST_PORT`). `mem_limit` is 384 MB. Kafka is reached on the internal listener (`kafka:9092`), MinIO on
+`minio:9000`. The token issuer stays `http://localhost:8180/realms/warehouse` and is validated; only the signing keys
+are fetched from `keycloak:8180` inside the compose network. In the `apps` profile the gateway and inbound-service
+reach the service through `ATTACHMENT_SERVICE_URL` (default: the published host port).

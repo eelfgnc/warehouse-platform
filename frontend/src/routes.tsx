@@ -4,6 +4,8 @@ import { RequireAuth } from './auth/RequireAuth';
 import { RequireRole } from './auth/RequireRole';
 import { AppLayout } from './components/AppLayout';
 import { LoadingState } from './components/LoadingState';
+import { NotificationsPage } from './notifications/NotificationsPage';
+import { NOTIFICATIONS_PATH, WAREHOUSE_NOTIFICATIONS_PATH } from './notifications/paths';
 import { Home } from './pages/Home';
 import { NotFound } from './pages/NotFound';
 import { WarehouseTheme } from './pages/WarehouseTheme';
@@ -23,6 +25,7 @@ export function AppRoutes() {
           <Route element={<AppLayout />}>
             <Route index element={<Home />} />
             <Route path="/apply" element={<ApplicantArea />} />
+            <Route path={NOTIFICATIONS_PATH} element={<NotificationsPage />} />
             <Route element={<RequireRole roles={['SELLER']} />}>
               <Route path="/seller/*" element={<SellerArea />} />
             </Route>
@@ -34,6 +37,7 @@ export function AppRoutes() {
                 element={<RequireRole roles={['WAREHOUSE_WORKER', 'WAREHOUSE_MANAGER', 'ADMIN']} />}
               >
                 <Route path="/warehouse/*" element={<WarehouseArea />} />
+                <Route path={WAREHOUSE_NOTIFICATIONS_PATH} element={<NotificationsPage />} />
               </Route>
             </Route>
             <Route element={<RequireRole roles={['ADMIN']} />}>

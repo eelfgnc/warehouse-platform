@@ -41,6 +41,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/inbound-shipments/{shipmentId}/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the inspection of a received shipment (worker, manager)
+         * @description Every line needs a result: accepted plus rejected is the received quantity. Serialized units get barcodes, returned in the order of units[]. Status INSPECTED, or COMPLETED if nothing is accepted.
+         */
+        post: operations["inspectInboundShipment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ops/inbound-shipments/{shipmentId}/cancel": {
         parameters: {
             query?: never;
@@ -222,6 +242,11 @@ export interface components {
             rejectedQuantity?: number;
             /** Format: int32 */
             putAwayQuantity: number;
+            rejections: components["schemas"]["ShipmentRejection"][];
+            /** @description Photos in attachment-service */
+            attachmentIds: string[];
+            /** @description Serialized products only, after inspection */
+            units: components["schemas"]["ShipmentUnit"][];
         };
         ShipmentPackage: {
             /** Format: uuid */
@@ -232,6 +257,13 @@ export interface components {
             trackingNumber?: string;
             /** @description NOT_ARRIVED, DAMAGED_PACKAGING */
             receiptFlags: string[];
+        };
+        ShipmentRejection: {
+            /** @enum {string} */
+            reasonCode: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
+            /** Format: int32 */
+            quantity: number;
+            note?: string;
         };
         ShipmentResponse: {
             /** Format: uuid */
@@ -269,6 +301,14 @@ export interface components {
             cancelReasonCode?: string;
             /** Format: int64 */
             version: number;
+        };
+        ShipmentUnit: {
+            barcode: string;
+            manufacturerSerial?: string;
+            /** @enum {string} */
+            outcome: "ACCEPTED" | "REJECTED";
+            /** @enum {string} */
+            reasonCode?: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
         };
         ReceiveShipmentRequest: {
             /** Format: int64 */
@@ -320,6 +360,11 @@ export interface components {
              * @description Accepted but not yet put away; set at inspection
              */
             remainingPutAwayQuantity?: number;
+            rejections: components["schemas"]["ShipmentRejection"][];
+            /** @description Photos in attachment-service */
+            attachmentIds: string[];
+            /** @description Serialized products only, after inspection; in the order of the inspection request */
+            units: components["schemas"]["StaffShipmentUnit"][];
         };
         StaffShipmentResponse: {
             /** Format: uuid */
@@ -379,6 +424,64 @@ export interface components {
             cancelNote?: string;
             /** Format: int64 */
             version: number;
+        };
+        StaffShipmentUnit: {
+            /**
+             * Format: int32
+             * @description 0-based position in the line
+             */
+            index: number;
+            /** Format: uuid */
+            unitId: string;
+            barcode: string;
+            manufacturerSerial?: string;
+            /** @enum {string} */
+            outcome: "ACCEPTED" | "REJECTED";
+            /** @enum {string} */
+            reasonCode?: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
+        };
+        InspectShipmentRequest: {
+            /** Format: int64 */
+            version: number;
+            /**
+             * Format: uuid
+             * @description Required if anything is rejected: an active QUARANTINE location of the warehouse
+             */
+            quarantineLocationId?: string;
+            /** @description Exactly one entry per line of the shipment */
+            lines: components["schemas"]["InspectedLine"][];
+        };
+        InspectedLine: {
+            /** Format: uuid */
+            lineId: string;
+            /** Format: int32 */
+            acceptedQuantity: number;
+            /** Format: int32 */
+            rejectedQuantity: number;
+            /** @description Why units were rejected; the quantities add up to rejectedQuantity */
+            rejections?: components["schemas"]["InspectedRejection"][];
+            /** @description Photos in attachment-service, at most 100 different ones per request */
+            attachmentIds?: string[];
+            /** @description Serialized products only: one per received unit, in the order of labelling. If left out, the accepted units are generated first, then the rejected ones. */
+            units?: components["schemas"]["InspectedUnit"][];
+        };
+        InspectedRejection: {
+            /** @enum {string} */
+            reasonCode: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
+            /** Format: int32 */
+            quantity: number;
+            /** @description Required for OTHER */
+            note?: string;
+        };
+        InspectedUnit: {
+            /** @enum {string} */
+            outcome: "ACCEPTED" | "REJECTED";
+            manufacturerSerial?: string;
+            /**
+             * @description Rejected units only; one of the line's rejection reasons
+             * @enum {string}
+             */
+            reasonCode?: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
         };
         StaffCancelShipmentRequest: {
             /** Format: int64 */
@@ -687,6 +790,98 @@ export interface operations {
             };
             /** @description VALIDATION_FAILED, TOO_MANY_UNITS, IDEMPOTENCY_KEY_REUSED */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    inspectInboundShipment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID of this request; a repeated request returns the first answer */
+                "Idempotency-Key": string;
+            };
+            path: {
+                shipmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectShipmentRequest"];
+            };
+        };
+        responses: {
+            /** @description The shipment, status INSPECTED or COMPLETED */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffShipmentResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types, invalid ID, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a worker or manager (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown, a draft, or in a warehouse outside the caller's scope (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not received (INVALID_STATE_TRANSITION), CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED, INSPECTION_QUANTITY_MISMATCH, REJECTION_NOTE_REQUIRED, INVALID_LOCATION, INVALID_ATTACHMENT, IDEMPOTENCY_KEY_REUSED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description The photos cannot be checked (SERVICE_UNAVAILABLE) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

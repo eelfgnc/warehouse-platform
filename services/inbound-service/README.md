@@ -1,6 +1,6 @@
 # inbound-service
 
-Runs the inbound shipment from the seller's announcement through Receiving, Inspection and Put Away (see `architecture/services/inbound-service.md`). So far it has the technical code, the read models of products, warehouses and locations, the seller's shipments (`com.wfp.inbound.shipment`: create, edit, submit, cancel, list, view) and the staff view (`/api/v1/ops/inbound-shipments`: list, view, cancel, receive; limited to the caller's warehouses, never drafts).
+Runs the inbound shipment from the seller's announcement through Receiving, Inspection and Put Away (see `architecture/services/inbound-service.md`). So far it has the technical code, the read models of products, warehouses and locations, the seller's shipments (`com.wfp.inbound.shipment`: create, edit, submit, cancel, list, view) and the staff view (`/api/v1/ops/inbound-shipments`: list, view, cancel, receive, inspect; limited to the caller's warehouses, never drafts).
 
 | Item | Value |
 |---|---|
@@ -50,6 +50,10 @@ The technical code is a copy of the reference implementation; the rules for secu
 
 - **On start**, every table that is empty is filled in the background from the owner's `/internal/v1/...` endpoint, with the service's own client-credentials token (`INBOUND_SERVICE_CLIENT_SECRET`). If the owner does not answer, a `WARN` is logged and the service tries again every 30 seconds.
 - **By hand**: set `READ_MODEL_BACKFILL=force` and restart. All tables are read again and newer rows stay. Do this when the service was stopped before the log line `Backfill of <table> finished`, because a partly filled table does not count as empty. Remove the setting afterwards.
+
+## Inspection and attachment-service
+
+An inspection with photos asks attachment-service (`ATTACHMENT_SERVICE_URL`) whether the IDs belong to the seller. While it cannot be reached, such a request gets `503`; inspections without photos do not need it.
 
 ## Compose profile `inbound`
 

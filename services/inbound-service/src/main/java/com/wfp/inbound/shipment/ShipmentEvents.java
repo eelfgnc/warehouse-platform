@@ -5,6 +5,7 @@ import com.wfp.inbound.common.outbox.OutboundEvent;
 import com.wfp.inbound.common.outbox.OutboxPublisher;
 import com.wfp.inbound.common.util.Timestamps;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -20,6 +21,8 @@ class ShipmentEvents {
     static final String SUBMITTED = "inbound.InboundShipmentSubmitted.v1";
     static final String CANCELLED = "inbound.InboundShipmentCancelled.v1";
     static final String RECEIVED = "inbound.InboundShipmentReceived.v1";
+    static final String INSPECTED = "inbound.InboundShipmentInspected.v1";
+    static final String COMPLETED = "inbound.InboundShipmentCompleted.v1";
 
     private final OutboxPublisher outbox;
     private final AuditEventPublisher audit;
@@ -61,6 +64,31 @@ class ShipmentEvents {
         details.put("packagesReceivedCount", s.getPackagesReceivedCount());
         details.put("lines", s.getLines().stream().map(ShipmentEvents::quantities).toList());
         record("INBOUND_RECEIPT_RECORDED", s, details);
+    }
+
+    void inspected(InboundShipment s) {
+        Map<String, Object> data = commonFields(s);
+        data.put("lines", s.getLines().stream().map(ShipmentEvents::inspectedLine).toList());
+        if (s.getQuarantineLocationId() != null) {
+            data.put("quarantineLocationId", s.getQuarantineLocationId().toString());
+        }
+        data.put("inspectedByUserId", s.getInspectedByUserId().toString());
+        data.put("inspectedAt", Timestamps.format(s.getInspectedAt()));
+        publish(INSPECTED, s, data);
+
+        // no location here: the seller can see this entry
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("shipmentNumber", s.getShipmentNumber());
+        details.put("lines", s.getLines().stream().map(ShipmentEvents::inspectionSummary).toList());
+        record("INSPECTION_COMPLETED", s, details);
+    }
+
+    /** Nothing was accepted, so nobody put anything away: no {@code completedByUserId} (TL-8). */
+    void completedAtInspection(InboundShipment s) {
+        Map<String, Object> data = commonFields(s);
+        data.put("lines", s.getLines().stream().map(ShipmentEvents::completedLine).toList());
+        data.put("completedAt", Timestamps.format(s.getCompletedAt()));
+        publish(COMPLETED, s, data);
     }
 
     /** Cancelled by the seller: with the seller's own text and without a reason code (TL-33). */
@@ -130,6 +158,64 @@ class ShipmentEvents {
         line.put("sku", l.getSku());
         line.put("expectedQuantity", l.getExpectedQuantity());
         line.put("receivedQuantity", l.getReceivedQuantity());
+        return line;
+    }
+
+    private static Map<String, Object> inspectedLine(InboundShipmentLine l) {
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("lineId", l.getId().toString());
+        line.put("productId", l.getProductId().toString());
+        line.put("sku", l.getSku());
+        line.put("trackingMode", l.getTrackingMode().name());
+        line.put("acceptedQuantity", l.getAcceptedQuantity());
+        line.put("rejectedQuantity", l.getRejectedQuantity());
+        line.put("acceptedUnits", units(l, UnitOutcome.ACCEPTED));
+        line.put("rejectedUnits", units(l, UnitOutcome.REJECTED));
+        line.put("rejections", l.getRejections().stream().map(r -> {
+            Map<String, Object> rejection = reasonAndQuantity(r);
+            putIfPresent(rejection, "note", r.getNote());
+            return rejection;
+        }).toList());
+        line.put("attachmentIds", l.getAttachmentIds().stream().map(UUID::toString).toList());
+        return line;
+    }
+
+    private static List<Map<String, Object>> units(InboundShipmentLine l, UnitOutcome outcome) {
+        return l.getUnits().stream().filter(u -> u.getOutcome() == outcome).map(u -> {
+            Map<String, Object> unit = new LinkedHashMap<>();
+            unit.put("unitId", u.getId().toString());
+            unit.put("barcode", u.getBarcode());
+            putIfPresent(unit, "manufacturerSerial", u.getManufacturerSerial());
+            putIfPresent(unit, "reasonCode", u.getReasonCode() == null ? null : u.getReasonCode().name());
+            return unit;
+        }).toList();
+    }
+
+    private static Map<String, Object> reasonAndQuantity(InboundLineRejection r) {
+        Map<String, Object> rejection = new LinkedHashMap<>();
+        rejection.put("reasonCode", r.getReasonCode().name());
+        rejection.put("quantity", r.getQuantity());
+        return rejection;
+    }
+
+    private static Map<String, Object> inspectionSummary(InboundShipmentLine l) {
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("sku", l.getSku());
+        line.put("acceptedQuantity", l.getAcceptedQuantity());
+        line.put("rejectedQuantity", l.getRejectedQuantity());
+        line.put("rejections", l.getRejections().stream().map(ShipmentEvents::reasonAndQuantity).toList());
+        return line;
+    }
+
+    private static Map<String, Object> completedLine(InboundShipmentLine l) {
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("productId", l.getProductId().toString());
+        line.put("sku", l.getSku());
+        line.put("expectedQuantity", l.getExpectedQuantity());
+        line.put("receivedQuantity", l.getReceivedQuantity());
+        line.put("acceptedQuantity", l.getAcceptedQuantity());
+        line.put("rejectedQuantity", l.getRejectedQuantity());
+        line.put("putAwayQuantity", l.getPutAwayQuantity());
         return line;
     }
 

@@ -39,7 +39,10 @@ public abstract class IntegrationTestBase {
                 TestEventListener.MAPPED_TOPIC, TestEventListener.MAPPED_TOPIC + ".dlt",
                 TestEventListener.MULTI_TOPIC, TestEventListener.MULTI_TOPIC + ".dlt",
                 TestEventListener.IO_TOPIC, TestEventListener.IO_TOPIC + ".dlt",
-                TestEventListener.UNWRAPPED_TOPIC, TestEventListener.UNWRAPPED_TOPIC + ".dlt");
+                TestEventListener.UNWRAPPED_TOPIC, TestEventListener.UNWRAPPED_TOPIC + ".dlt",
+                "catalog.product.events", "catalog.product.events.dlt",
+                "warehouse.warehouse.events", "warehouse.warehouse.events.dlt",
+                "warehouse.location.events", "warehouse.location.events.dlt");
     }
 
     /** Created up front: on a busy machine the automatic creation can take longer than the producer waits. */
@@ -61,6 +64,10 @@ public abstract class IntegrationTestBase {
         registry.add("spring.flyway.password", () -> "owner");
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("inventory.outbox.relay-delay", () -> "100ms");
+        // the backfill of the shared context must not reach a real stack on the default ports
+        registry.add("inventory.backfill.catalog-url", () -> "http://localhost:1");
+        registry.add("inventory.backfill.warehouse-url", () -> "http://localhost:1");
+        registry.add("inventory.backfill.token-uri", () -> "http://localhost:1/token");
     }
 
     /** Runs DDL as the owner role (the application role has DML only), for example a failure-injecting trigger. */

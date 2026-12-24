@@ -1,8 +1,8 @@
 # inventory-service
 
 The single source of truth for stock (see `architecture/services/inventory-service.md` and
-`architecture/database/inventory-service.md`). Currently the **technical skeleton** only: no business endpoints,
-tables, events or consumers yet.
+`architecture/database/inventory-service.md`). So far it has the technical code and the read models of products,
+warehouses and locations: no business endpoints and no published events yet.
 
 | Item | Value |
 |---|---|
@@ -47,10 +47,27 @@ Runs unit tests and Testcontainers integration tests (Docker must be running; im
 
 Docker image: `docker build -t inventory-service .`
 
+## Read models and backfill (UC-INVENTORY-019)
+
+`com.wfp.inventory.readmodel` keeps `product_summary`, `warehouse_summary` and `location_summary` up to date from the
+events of catalog-service and warehouse-service. A row changes only if the snapshot has a higher `version`; rows are
+never deleted. A new product (`ProductCreated`, or read by the backfill) also gets its `product_stock` totals row with
+zeros. Errors follow TL-9: an unusable payload goes straight to `<topic>.dlt`, other errors are tried 3 times first.
+
+- **On start**, every read-model table that is empty is filled in the background from the owner's `/internal/v1/...`
+  endpoint, with the service's own client-credentials token (`INVENTORY_SERVICE_CLIENT_SECRET`, client
+  `inventory-service`, sent in the Basic header). Events are consumed at the same time; the newer version wins. If the
+  owner does not answer, a `WARN` is logged and the service tries again every 30 seconds. Until then rows can be
+  missing, so code that needs one treats that as a retryable error (data model, section 1).
+- **By hand**: set `READ_MODEL_BACKFILL=force` and restart. All tables are read again and newer rows stay. Do this
+  when the service was stopped before the log line `Backfill of <table> finished`, because a partly filled table does
+  not count as empty. Remove the setting afterwards.
+
 ## Database
 
 `V1__technical_tables.sql` creates `pg_trgm` and the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
-`idempotency_record`). The app role gets DML on all tables, including later ones: a migration that adds an
+`idempotency_record`), `V2__read_models.sql` the three read models and `product_stock`. The app role gets DML on
+all tables, including later ones: a migration that adds an
 append-only table (data model, section 1) must revoke `UPDATE`, `DELETE` and `TRUNCATE` on it.
 
 ## Compose profile `inventory`
@@ -68,3 +85,7 @@ It builds this folder, starts PostgreSQL, Kafka and Keycloak first (healthy), an
 issuer stays `http://localhost:8180/realms/warehouse` and is validated; only the signing keys are fetched from
 `keycloak:8180` inside the compose network. In the `apps` profile the gateway reaches the service through
 `INVENTORY_SERVICE_URL` (default: the published host port).
+
+The profile does not set the backfill variables yet (`INVENTORY_SERVICE_CLIENT_SECRET`, `KEYCLOAK_TOKEN_URI`,
+`CATALOG_SERVICE_URL`, `WAREHOUSE_SERVICE_URL`). Until it does, a container starts, logs the backfill warning and
+fills the read models from events only.

@@ -25,6 +25,10 @@
 
   <dependencies>
     <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-restclient</artifactId>
+    </dependency>
+    <dependency>
       <!-- ADR-0019: compile time only; version managed by Spring Boot. -->
       <groupId>org.projectlombok</groupId>
       <artifactId>lombok</artifactId>

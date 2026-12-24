@@ -41,6 +41,7 @@ public abstract class IntegrationTestBase {
                 TestEventListener.IO_TOPIC, TestEventListener.IO_TOPIC + ".dlt",
                 TestEventListener.UNWRAPPED_TOPIC, TestEventListener.UNWRAPPED_TOPIC + ".dlt",
                 "catalog.product.events", "catalog.product.events.dlt",
+                "inventory.reservation.events", "inventory.reservation.events.dlt",
                 "fulfillment.fulfillment-order.events");
     }
 
@@ -78,6 +79,11 @@ public abstract class IntegrationTestBase {
         } catch (java.sql.SQLException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** A connection of the application role, for tests that hold a row lock or an uncommitted change. */
+    protected static java.sql.Connection openConnection() throws java.sql.SQLException {
+        return java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(), "fulfillment_app", "app");
     }
 
     protected static String kafkaBootstrapServers() {

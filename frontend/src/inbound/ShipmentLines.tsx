@@ -1,16 +1,9 @@
 import { Badge, Group, Table, Text } from '@mantine/core';
 import { TRACKING_MODE_LABELS } from '../products/labels';
+import { countDifference } from './labels';
 import type { ShipmentLine } from './types';
 
 const quantity = (value: number | undefined) => value?.toLocaleString('en-US') ?? '-';
-
-/** Expected against received quantity; undefined before receipt or when both match. */
-function difference(line: ShipmentLine): string | undefined {
-  if (line.receivedQuantity === undefined) return undefined;
-  const delta = line.receivedQuantity - line.expectedQuantity;
-  if (delta === 0) return undefined;
-  return `${Math.abs(delta).toLocaleString('en-US')} ${delta < 0 ? 'short' : 'extra'}`;
-}
 
 export function ShipmentLines({ lines }: { lines: ShipmentLine[] }) {
   if (lines.length === 0) return <Text c="dimmed">No products on this shipment yet.</Text>;
@@ -36,7 +29,7 @@ export function ShipmentLines({ lines }: { lines: ShipmentLine[] }) {
         </Table.Thead>
         <Table.Tbody>
           {lines.map((line) => {
-            const delta = difference(line);
+            const delta = countDifference(line.expectedQuantity, line.receivedQuantity);
             return (
               <Table.Tr key={line.id} bg={delta ? 'var(--mantine-color-orange-light)' : undefined}>
                 <Table.Td>{line.lineNo}</Table.Td>

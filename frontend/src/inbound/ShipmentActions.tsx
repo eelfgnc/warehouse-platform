@@ -1,18 +1,16 @@
 import { Alert, Button, Group, Modal, Stack, Text, Textarea } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { applyProblemToForm, mapProblemErrors } from '../api/problemForm';
 import { useCancelShipment, useSubmitShipment } from './api';
 import { FIELDS } from './formValues';
-import { CHANGED_MESSAGE, codeOf, isUnconfirmed } from './outcome';
+import { CHANGED_MESSAGE, codeOf, isUnconfirmed, STALE_MESSAGE } from './outcome';
 import type { Shipment } from './types';
+import { useActionDialog } from './useActionDialog';
 
 const MAX_REASON = 1000;
-const STALE =
-  'This shipment was changed in the meantime. Close this dialog and check it before you try again.';
 
 interface ActionProps {
   shipment: Shipment;
@@ -40,22 +38,6 @@ export function ShipmentActions({
       <CancelAction shipment={shipment} offered={draft || shipment.status === 'SUBMITTED'} />
     </>
   );
-}
-
-/** What the dialog was opened for; a command always carries the version the seller has seen. */
-function useActionDialog(shipment: Shipment) {
-  const [seen, setSeen] = useState(shipment);
-  const [opened, { open, close }] = useDisclosure();
-  return {
-    opened,
-    close,
-    seen,
-    stale: shipment.version !== seen.version,
-    open: () => {
-      setSeen(shipment);
-      open();
-    },
-  };
 }
 
 /** Readable names for the field errors of a submit, which has no form of its own. */
@@ -144,7 +126,7 @@ function SubmitAction({
           )}
           {!done && stale && (
             <Alert color="blue" role="alert">
-              {STALE}
+              {STALE_MESSAGE}
             </Alert>
           )}
           <Text>
@@ -248,7 +230,7 @@ function CancelAction({ shipment, offered }: ActionProps & { offered: boolean })
             )}
             {!done && stale && (
               <Alert color="blue" role="alert">
-                {STALE}
+                {STALE_MESSAGE}
               </Alert>
             )}
             <Text>A cancelled shipment cannot be restored. It stays in your list.</Text>

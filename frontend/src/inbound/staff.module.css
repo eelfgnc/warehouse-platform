@@ -1,0 +1,7 @@
+/* A link in a table is a touch target of its own (ADR-0016). */
+.rowLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}

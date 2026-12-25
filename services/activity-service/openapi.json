@@ -449,6 +449,130 @@
           }
         }
       }
+    },
+    "/api/v1/audit-entries" : {
+      "get" : {
+        "tags" : [ "audit-entries" ],
+        "summary" : "Activity history of the seller's own data (seller)",
+        "description" : "Only seller-visible actions on the caller's own data, without details, actor identity or warehouse data. An action that is not visible gives an empty page. occurredFrom is inclusive, occurredTo exclusive.",
+        "operationId" : "listAuditEntries",
+        "parameters" : [ {
+          "name" : "resourceType",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "pattern" : "^\\s*$|^[A-Z][A-Z0-9_]*$"
+          }
+        }, {
+          "name" : "resourceId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          }
+        }, {
+          "name" : "action",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "pattern" : "^\\s*$|^[A-Z][A-Z0-9_]*$"
+          }
+        }, {
+          "name" : "occurredFrom",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "occurredTo",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 21474836,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "description" : "occurredAt with asc or desc. Default occurredAt,desc.",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A page of audit entries",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelSellerAuditEntryResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid query parameter (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "ACCESS_DENIED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components" : {
@@ -668,6 +792,51 @@
           }
         },
         "required" : [ "content", "page" ]
+      },
+      "PagedModelSellerAuditEntryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SellerAuditEntryResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "SellerAuditEntryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "action" : {
+            "type" : "string"
+          },
+          "resourceType" : {
+            "type" : "string"
+          },
+          "resourceId" : {
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "actorRoles" : {
+            "type" : "array",
+            "description" : "Roles of the actor, never who it was. SYSTEM for automatic actions; empty for a user without a platform role.",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "action", "actorRoles", "id", "occurredAt", "resourceId", "resourceType" ]
       }
     },
     "securitySchemes" : {

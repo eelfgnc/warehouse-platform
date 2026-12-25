@@ -1,0 +1,22 @@
+/* The scan field and the answer to the last scan stay in view below the header while walking. */
+.scanBar {
+  position: sticky;
+  top: var(--app-shell-header-offset, 0rem);
+  z-index: 2;
+  padding-block: var(--mantine-spacing-xs);
+  background: var(--mantine-color-body);
+}
+
+.failed {
+  border: 2px solid var(--mantine-color-red-6);
+}
+
+/* A unit that is still to be found: not a button, but as high as the scanned ones. */
+.open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: var(--mantine-spacing-sm);
+  border: 1px dashed var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}

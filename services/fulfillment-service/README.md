@@ -4,7 +4,7 @@ Runs outbound orders: standard fulfillment orders and return-to-seller orders, w
 `architecture/services/fulfillment-service.md` and `architecture/database/fulfillment-service.md`). So far sellers
 can create standard orders, see their orders and retry an on-hold order, and the reservation results of
 inventory-service are applied; a standard order can be cancelled; staff see the orders of their warehouses, and a
-started picking task moves an order to `PICKING`, and staff confirm the pick and record the packing; shipping follows.
+started picking task moves an order to `PICKING`, and staff confirm the pick, record the packing and ship the order.
 
 | Item | Value |
 |---|---|
@@ -56,6 +56,17 @@ is stored, its lines are checked against the read model and inventory-service is
 (`POST /internal/v1/availability-checks`, `INVENTORY_SERVICE_URL`, timeouts 2 s / 5 s); no transaction is open during
 that call. If inventory gives no usable answer, the request is `503` and nothing is stored. Recipient data is personal
 data: it goes into no log, event or audit entry (only the country).
+
+## Return-to-seller orders (UC-FULFILLMENT-007)
+
+The service consumes `inventory.QuarantineDispositionDecided.v1` from `inventory.quarantine-lot.events`. A
+`RETURN_TO_SELLER` decision creates an `RS-` order that is `READY_FOR_PICKING` at once, with the decision's return
+address, one line and the lot (location and units) as its pick list; it publishes `FulfillmentOrderCreated` and
+`FulfillmentOrderReadyForPicking` and the audit entry `RETURN_TO_SELLER_ORDER_CREATED`. There is no reservation and no
+REST endpoint to create one. A deactivated product is no obstacle. A `DISPOSE` decision is recorded in the inbox and
+ignored, and a lot never gets a second order. Picking, packing and shipping work as for standard orders; cancelling
+is refused. A product that is not in the read model yet is retried; an unusable payload (incomplete recipient, units
+that do not fit, a quantity above 100 000) goes to `inventory.quarantine-lot.events.dlt` without retries.
 
 ## Reservation results and retry (UC-FULFILLMENT-004 to 006)
 
@@ -113,6 +124,16 @@ the order's seller with the caller's token (`POST /internal/v1/attachment-valida
 timeouts 2 s / 5 s), with no transaction open during the call: `422 INVALID_ATTACHMENT` if one cannot be used, `503` if
 the answer is missing or incomplete, and nothing is stored. It sets `PACKED` and writes `FulfillmentOrderPacked` and the
 audit entry `ORDER_PACKED`. The seller view shows the photo IDs and the time of packing, not the weight or dimensions.
+
+## Shipping (UC-FULFILLMENT-012)
+
+`POST /api/v1/ops/fulfillment-orders/{orderId}/ship` (workers and managers of the order's warehouse, `Idempotency-Key`
+required) takes `{"version": n, "carrier", "trackingNumber"}` from `PACKED`. Both are free text, at most 100
+characters after surrounding blanks are removed; a missing or blank tracking number is
+`422 TRACKING_NUMBER_REQUIRED`, everything else `422 VALIDATION_FAILED`. It sets `SHIPPED`, which is final, and writes
+`FulfillmentOrderShipped` (with all serialized units of the order) and the audit entry `ORDER_SHIPPED`. The seller
+view then shows carrier, tracking number and the time of shipping. Correcting the two values (UC-FULFILLMENT-014) is
+not implemented yet.
 
 ## Product read model and backfill (UC-FULFILLMENT-013)
 

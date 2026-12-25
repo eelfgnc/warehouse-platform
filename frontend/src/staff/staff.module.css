@@ -5,3 +5,15 @@
   min-height: 44px;
   min-width: 44px;
 }
+
+/* A note keeps its line breaks and does not push the other columns away. */
+.note {
+  min-width: 9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A date is not broken apart. */
+.day {
+  white-space: nowrap;
+}

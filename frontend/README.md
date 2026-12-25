@@ -53,6 +53,7 @@ npm run dev                  # http://localhost:5173
 - `src/sellers`: sellers for staff (UC-SELLER-006, 007, 009): read only under `/warehouse/sellers`, with editing and the provisioning retry for admins under `/admin/sellers`.
 - `src/applications`: admin review of seller applications (UC-SELLER-003 to 005).
 - `src/staff`: staff accounts (UC-WAREHOUSE-010, 011): admins create, read and maintain them under `/admin/staff` (UC-WAREHOUSE-012 to 016: correction, warehouses, deactivation, password reset, provisioning retry), managers read the staff of their warehouses under `/warehouse/manager/staff`. A one-time password never enters the query or mutation cache.
+- `src/audit`: the audit log for managers and admins under `/warehouse/manager/audit-log` (UC-ACTIVITY-003): filters in the address, one entry in a drawer. Actions, resource types and `details` are shown generically, so new ones need no change.
 - `src/locations`: warehouse locations for staff under `/warehouse/locations` (UC-WAREHOUSE-006 to 009); workers read only.
 
 ## Roles and areas

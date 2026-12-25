@@ -8,10 +8,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wfp.inventory.adjustment.StockAdjustmentRepository.Item;
-import com.wfp.inventory.adjustment.StockAdjustmentRepository.Location;
-import com.wfp.inventory.adjustment.StockAdjustmentRepository.Product;
-import com.wfp.inventory.adjustment.StockAdjustmentRepository.Unit;
+import com.wfp.inventory.stock.StockRowRepository.Item;
+import com.wfp.inventory.stock.StockRowRepository.Location;
+import com.wfp.inventory.stock.StockRowRepository.Product;
+import com.wfp.inventory.stock.StockRowRepository.Unit;
 import com.wfp.inventory.adjustment.dto.CreateStockAdjustmentRequest;
 import com.wfp.inventory.adjustment.dto.RequestedReason;
 import com.wfp.inventory.attachment.AttachmentClient;
@@ -22,6 +22,7 @@ import com.wfp.inventory.quarantine.DamagedLotService;
 import com.wfp.inventory.readmodel.LocationType;
 import com.wfp.inventory.readmodel.TrackingMode;
 import com.wfp.inventory.stock.StockRepository;
+import com.wfp.inventory.stock.StockRowRepository;
 import com.wfp.inventory.unit.UnitStatus;
 import java.time.Clock;
 import java.util.List;
@@ -36,10 +37,11 @@ class StockAdjustmentServiceTest {
     private final UUID locationId = UUID.randomUUID();
     private final UUID warehouseId = UUID.randomUUID();
     private final StockAdjustmentRepository repository = mock(StockAdjustmentRepository.class);
+    private final StockRowRepository rows = mock(StockRowRepository.class);
     private final StockAdjustmentEvents events = mock(StockAdjustmentEvents.class);
     private final CurrentUser user = mock(CurrentUser.class);
     private final StockAdjustmentService service = new StockAdjustmentService(repository,
-            mock(StockAdjustmentQueryRepository.class), mock(StockRepository.class), events,
+            mock(StockAdjustmentQueryRepository.class), mock(StockRepository.class), rows, events,
             mock(DamagedLotService.class), mock(AttachmentClient.class), Clock.systemUTC());
 
     @Test
@@ -83,13 +85,13 @@ class StockAdjustmentServiceTest {
 
     private void given(Unit... units) {
         when(user.warehouseScope()).thenReturn(WarehouseScope.of(List.of(warehouseId)));
-        when(repository.product(productId))
+        when(rows.product(productId))
                 .thenReturn(Optional.of(new Product(UUID.randomUUID(), "SKU", TrackingMode.SERIALIZED)));
-        when(repository.location(locationId))
-                .thenReturn(Optional.of(new Location(warehouseId, LocationType.STORAGE, true)));
-        when(repository.lockItem(locationId, productId))
+        when(rows.location(locationId))
+                .thenReturn(Optional.of(new Location(warehouseId, "A-01", LocationType.STORAGE, true)));
+        when(rows.lockItem(locationId, productId))
                 .thenReturn(Optional.of(new Item(UUID.randomUUID(), 5, 0)));
-        when(repository.lockUnits(any(), any())).thenReturn(List.of(units));
+        when(rows.lockUnits(any(), any())).thenReturn(List.of(units));
     }
 
     private void assertRejected(RequestedReason reason, String code, String... barcodes) {

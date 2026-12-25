@@ -236,6 +236,234 @@
         }
       }
     },
+    "/api/v1/stock-moves" : {
+      "get" : {
+        "tags" : [ "stock-moves" ],
+        "summary" : "List stock moves (staff view)",
+        "description" : "Workers and managers see the moves of their warehouses, admins all. A warehouseId outside the scope gives an empty page. locationId matches the source or the target. createdFrom is inclusive, createdTo exclusive.",
+        "operationId" : "listStockMoves",
+        "parameters" : [ {
+          "name" : "warehouseId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "productId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "locationId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "createdFrom",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "createdTo",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 21474836,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "description" : "createdAt with asc or desc. Default createdAt,desc.",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A page of moves",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelStockMoveResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid query parameter (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not warehouse staff or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "stock-moves" ],
+        "summary" : "Move unreserved stock to another location of the same warehouse",
+        "operationId" : "createStockMove",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "UUID of this request; a repeated request returns the first answer",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateStockMoveRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "The move",
+            "headers" : {
+              "Location" : {
+                "style" : "simple",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockMoveDetailResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not warehouse staff or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown product (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, INVALID_LOCATION, NEGATIVE_STOCK_NOT_ALLOWED, RESERVED_STOCK_PROTECTED, UNKNOWN_UNIT_BARCODE, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock-adjustments" : {
       "get" : {
         "tags" : [ "stock-adjustments" ],
@@ -957,6 +1185,74 @@
           },
           "404" : {
             "description" : "Unknown or another seller's product (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-moves/{moveId}" : {
+      "get" : {
+        "tags" : [ "stock-moves" ],
+        "summary" : "A stock move with its note and units (staff view)",
+        "operationId" : "getStockMove",
+        "parameters" : [ {
+          "name" : "moveId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The move",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockMoveDetailResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "moveId is not a UUID (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not warehouse staff or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown move or outside the caller's warehouses (RESOURCE_NOT_FOUND)",
             "content" : {
               "application/problem+json" : {
                 "schema" : {
@@ -2175,6 +2471,127 @@
         },
         "required" : [ "availableTotal", "productId", "reason", "requested" ]
       },
+      "CreateStockMoveRequest" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "fromLocationId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "A location of one of the caller's warehouses; may be inactive or of any type"
+          },
+          "toLocationId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Another, active STORAGE location of the same warehouse"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "QUANTITY products only, and required for them: how many of the available ones move",
+            "maximum" : 100000,
+            "minimum" : 1
+          },
+          "unitBarcodes" : {
+            "type" : "array",
+            "description" : "SERIALIZED products only, and required for them: the warehouse barcodes of available units at fromLocationId, each once",
+            "items" : {
+              "type" : "string",
+              "minLength" : 1
+            },
+            "maxItems" : 100,
+            "minItems" : 0
+          },
+          "note" : {
+            "type" : "string",
+            "description" : "For staff only; never shown to sellers",
+            "maxLength" : 1000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "fromLocationId", "productId", "toLocationId" ]
+      },
+      "MoveUnit" : {
+        "type" : "object",
+        "properties" : {
+          "unitId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "barcode" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "barcode", "unitId" ]
+      },
+      "StockMoveDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "moveId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "warehouseId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "fromLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "fromLocationCode" : {
+            "type" : "string",
+            "description" : "Missing while the location is not known yet"
+          },
+          "toLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "toLocationCode" : {
+            "type" : "string",
+            "description" : "Missing while the location is not known yet"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "SERIALIZED: the number of units"
+          },
+          "movedByUserId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "movedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "note" : {
+            "type" : "string",
+            "description" : "Staff only"
+          },
+          "units" : {
+            "type" : "array",
+            "description" : "Empty for QUANTITY products",
+            "items" : {
+              "$ref" : "#/components/schemas/MoveUnit"
+            }
+          }
+        },
+        "required" : [ "fromLocationId", "moveId", "movedAt", "movedByUserId", "productId", "quantity", "sellerId", "sku", "toLocationId", "units", "warehouseId" ]
+      },
       "CreateStockAdjustmentRequest" : {
         "type" : "object",
         "properties" : {
@@ -2893,6 +3310,75 @@
           }
         },
         "required" : [ "adjustedAt", "adjustmentId", "quantityDelta", "reasonCode" ]
+      },
+      "PagedModelStockMoveResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StockMoveResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "StockMoveResponse" : {
+        "type" : "object",
+        "properties" : {
+          "moveId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "warehouseId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "fromLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "fromLocationCode" : {
+            "type" : "string",
+            "description" : "Missing while the location is not known yet"
+          },
+          "toLocationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "toLocationCode" : {
+            "type" : "string",
+            "description" : "Missing while the location is not known yet"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "SERIALIZED: the number of units"
+          },
+          "movedByUserId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "movedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "fromLocationId", "moveId", "movedAt", "movedByUserId", "productId", "quantity", "sellerId", "sku", "toLocationId", "warehouseId" ]
       },
       "PagedModelStockItemResponse" : {
         "type" : "object",

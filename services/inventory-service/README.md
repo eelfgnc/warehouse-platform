@@ -211,6 +211,19 @@ detail has the full history including moves, causes and acting staff users. Both
 `WAREHOUSE_MANAGER` (limited to `warehouse_ids`) and `ADMIN`. Empty stock items are listed only with
 `includeEmpty=true`. A product or location that the read model does not know yet has no `sku` or `locationCode`.
 
+## Stock moves (UC-INVENTORY-021)
+
+`POST /api/v1/stock-moves` and `GET /api/v1/stock-moves[/{moveId}]` (`com.wfp.inventory.move`) are for warehouse staff
+of the warehouse and for `ADMIN`. A move takes only `available` stock or `AVAILABLE` units (at most 100 000 pieces, or
+100 barcodes) to another active `STORAGE` location of the same warehouse. It writes `stock_move`, one ledger row per
+side (`MOVE_OUT`, `MOVE_IN`), unit history with cause `MOVE` and the audit entry `STOCK_MOVED`. Product totals stay, so
+there is no business event and no low-stock evaluation, and sellers see nothing of it.
+
+Locks: the `product_stock` row of the product, then **both stock items in one statement in ascending stock item ID**
+(not source before target), then the units in ascending ID. Because every writer of a product's stock takes the product
+row first, opposite moves and a move next to a reservation run one after the other. A missing target stock item is
+created under that lock.
+
 ## Database
 
 `V1__technical_tables.sql` creates `pg_trgm` and the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
@@ -239,9 +252,6 @@ issuer stays `http://localhost:8180/realms/warehouse` and is validated; only the
 `keycloak:8180` inside the compose network. In the `apps` profile the gateway reaches the service through
 `INVENTORY_SERVICE_URL` (default: the published host port).
 
-The profile does not set `ATTACHMENT_SERVICE_URL` yet, so a `DAMAGED` adjustment with photos answers `503` in a
-container until it does.
-
-The profile does not set the backfill variables yet (`INVENTORY_SERVICE_CLIENT_SECRET`, `KEYCLOAK_TOKEN_URI`,
-`CATALOG_SERVICE_URL`, `WAREHOUSE_SERVICE_URL`). Until it does, a container starts, logs the backfill warning and
-fills the read models from events only.
+The profile sets the backfill variables (`INVENTORY_SERVICE_CLIENT_SECRET`, `KEYCLOAK_TOKEN_URI`,
+`CATALOG_SERVICE_URL`, `WAREHOUSE_SERVICE_URL`). `ATTACHMENT_SERVICE_URL`, needed for a `DAMAGED` adjustment with
+photos, is added to it in a separate change.

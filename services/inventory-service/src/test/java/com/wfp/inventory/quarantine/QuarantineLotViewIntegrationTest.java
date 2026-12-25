@@ -11,10 +11,14 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /** UC-INVENTORY-005. Lots are written as rows: later use cases create the states that no event reaches yet. */
 class QuarantineLotViewIntegrationTest extends SellerViewTestBase {
+
+    @Autowired TransactionTemplate transaction;
 
     private static final String LOTS = "/api/v1/quarantine-lots";
     private static final String OPS = "/api/v1/ops/quarantine-lots";
@@ -195,7 +199,10 @@ class QuarantineLotViewIntegrationTest extends SellerViewTestBase {
     private UUID lot(UUID sellerId, UUID productId, UUID warehouseId, String source, String createdAt) {
         UUID id = UUID.randomUUID();
         boolean inspection = source.equals("INSPECTION");
-        jdbc.sql("""
+        UUID adjustment = inspection ? null : UUID.randomUUID();
+        // the lot and its adjustment refer to each other, so they are committed together
+        transaction.executeWithoutResult(tx -> {
+            jdbc.sql("""
                         INSERT INTO quarantine_lot (id, lot_number, seller_id, product_id, sku, tracking_mode,
                             warehouse_id, location_id, quantity, source_type, source_shipment_id,
                             source_shipment_number, source_shipment_line_id, source_adjustment_id, created_at)
@@ -203,8 +210,12 @@ class QuarantineLotViewIntegrationTest extends SellerViewTestBase {
                             'QUANTITY', ?, ?, 2, ?, ?, ?, ?, ?, ?::timestamptz)""")
                 .params(id, sellerId, productId, warehouseId, location, source,
                         inspection ? UUID.randomUUID() : null, inspection ? "IN-00000007" : null,
-                        inspection ? UUID.randomUUID() : null, inspection ? null : UUID.randomUUID(), createdAt)
+                        inspection ? UUID.randomUUID() : null, adjustment, createdAt)
                 .update();
+            if (!inspection) {
+                damagedAdjustment(adjustment, sellerId, productId, warehouseId, id, createdAt);
+            }
+        });
         return id;
     }
 

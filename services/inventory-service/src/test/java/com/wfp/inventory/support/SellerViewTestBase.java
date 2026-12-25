@@ -51,6 +51,29 @@ public abstract class SellerViewTestBase extends IntegrationTestBase {
                 .params(UUID.randomUUID(), sellerId, productId, threshold, state).update();
     }
 
+    /** A {@code DAMAGED} adjustment of 2 with its stock item, for the lot that no code creates yet. */
+    protected void damagedAdjustment(UUID id, UUID sellerId, UUID productId, UUID warehouseId, UUID lotId,
+                                     String createdAt) {
+        jdbc.sql("INSERT INTO product_stock (product_id, seller_id) VALUES (?, ?) ON CONFLICT DO NOTHING")
+                .params(productId, sellerId).update();
+        UUID location = UUID.randomUUID();
+        UUID item = UUID.randomUUID();
+        jdbc.sql("""
+                        INSERT INTO stock_item (id, seller_id, product_id, tracking_mode, warehouse_id, location_id)
+                        VALUES (?, ?, ?, 'QUANTITY', ?, ?)""")
+                .params(item, sellerId, productId, warehouseId, location).update();
+        jdbc.sql("""
+                        INSERT INTO stock_adjustment (id, seller_id, product_id, sku, tracking_mode, warehouse_id,
+                            location_id, stock_item_id, quantity_delta, reason_code, damage_reason_code, note,
+                            seller_note, quarantine_lot_id, quarantine_location_id, adjusted_at, created_at,
+                            created_by)
+                        VALUES (?, ?, ?, 'MUG', 'QUANTITY', ?, ?, ?, -2, 'DAMAGED', 'DEFECTIVE', 'Staff only',
+                            'Arrived broken', ?, ?, ?::timestamptz, ?::timestamptz, ?)""")
+                .params(id, sellerId, productId, warehouseId, location, item, lotId, UUID.randomUUID(), createdAt,
+                        createdAt, UUID.randomUUID())
+                .update();
+    }
+
     protected static String barcode() {
         return "IU%010d".formatted(ThreadLocalRandom.current().nextLong(10_000_000_000L));
     }

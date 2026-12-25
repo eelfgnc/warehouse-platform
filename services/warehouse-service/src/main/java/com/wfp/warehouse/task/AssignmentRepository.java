@@ -70,11 +70,16 @@ class AssignmentRepository {
 
     /** History row of an automatic change ({@code changed_by_user_id} is NULL = system). */
     void insertHistory(UUID taskId, UUID from, UUID to, AssignmentReason reason, Instant at) {
+        insertHistory(taskId, from, to, reason, null, at);
+    }
+
+    void insertHistory(UUID taskId, UUID from, UUID to, AssignmentReason reason, UUID changedBy, Instant at) {
         jdbc.sql("""
                         INSERT INTO task_assignment (id, task_id, from_staff_member_id, to_staff_member_id, reason,
-                            changed_at)
-                        VALUES (:id, :task, CAST(:from AS uuid), CAST(:to AS uuid), :reason, :at)""")
+                            changed_by_user_id, changed_at)
+                        VALUES (:id, :task, CAST(:from AS uuid), CAST(:to AS uuid), :reason, CAST(:by AS uuid), :at)""")
                 .param("id", Ids.newId()).param("task", taskId).param("from", from, Types.OTHER)
-                .param("to", to, Types.OTHER).param("reason", reason.name()).param("at", Timestamp.from(at)).update();
+                .param("to", to, Types.OTHER).param("reason", reason.name()).param("by", changedBy, Types.OTHER)
+                .param("at", Timestamp.from(at)).update();
     }
 }

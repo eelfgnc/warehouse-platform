@@ -1093,6 +1093,216 @@
         }
       }
     },
+    "/api/v1/tasks/{taskId}/start" : {
+      "post" : {
+        "tags" : [ "tasks" ],
+        "summary" : "Start an assigned task (its assignee)",
+        "operationId" : "startTask",
+        "parameters" : [ {
+          "name" : "taskId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StartTaskRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The task",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, invalid taskId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a worker or manager, or an inactive one (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not found, or not visible to the caller (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "TASK_ALREADY_STARTED, INVALID_STATE_TRANSITION, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "TASK_NOT_ASSIGNED_TO_CALLER, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{taskId}/assign" : {
+      "post" : {
+        "tags" : [ "tasks" ],
+        "summary" : "Assign or reassign a task (manager, admin)",
+        "description" : "A started task stays started. Assigning to the current assignee changes nothing.",
+        "operationId" : "assignTask",
+        "parameters" : [ {
+          "name" : "taskId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AssignTaskRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The task",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, invalid taskId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a manager or admin, or an inactive manager (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not found, or in a warehouse of which the caller is not a member (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "CONCURRENT_MODIFICATION, INVALID_STATE_TRANSITION, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, WAREHOUSE_INACTIVE, ASSIGNEE_INACTIVE, ASSIGNEE_NOT_IN_WAREHOUSE, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/staff-members" : {
       "get" : {
         "tags" : [ "staff-members" ],
@@ -2330,6 +2540,211 @@
         }
       }
     },
+    "/api/v1/tasks" : {
+      "get" : {
+        "tags" : [ "tasks" ],
+        "summary" : "List tasks",
+        "description" : "Workers see the tasks assigned to them, managers those of their warehouses, admins all.",
+        "operationId" : "listTasks",
+        "parameters" : [ {
+          "name" : "status",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "UNASSIGNED", "ASSIGNED", "IN_PROGRESS", "COMPLETED", "CANCELLED" ]
+            }
+          }
+        }, {
+          "name" : "type",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "RECEIVING", "INSPECTION", "PUT_AWAY", "PICKING", "PACKING", "DISPOSAL" ]
+            }
+          }
+        }, {
+          "name" : "warehouseId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "assigneeId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "sourceType",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "INBOUND_SHIPMENT", "FULFILLMENT_ORDER", "QUARANTINE_LOT" ]
+          }
+        }, {
+          "name" : "sourceId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 21474836,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "description" : "createdAt, assignedAt or type with asc or desc; repeatable. Default createdAt,desc.",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A page of tasks",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelTaskSummaryResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid query parameter (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "ACCESS_DENIED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{taskId}" : {
+      "get" : {
+        "tags" : [ "tasks" ],
+        "summary" : "Get a task with its source context and assignment history",
+        "operationId" : "getTask",
+        "parameters" : [ {
+          "name" : "taskId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The task",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "taskId is not a UUID (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "ACCESS_DENIED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Not found, or not visible to the caller (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/staff-members/me" : {
       "get" : {
         "tags" : [ "staff-members" ],
@@ -2766,6 +3181,223 @@
           }
         }
       },
+      "StartTaskRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "TaskAssigneeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "staffMemberId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "displayName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "displayName", "staffMemberId" ]
+      },
+      "TaskAssignmentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "$ref" : "#/components/schemas/TaskAssigneeResponse"
+          },
+          "to" : {
+            "$ref" : "#/components/schemas/TaskAssigneeResponse"
+          },
+          "reason" : {
+            "type" : "string",
+            "enum" : [ "TASK_CREATED", "MANUAL", "START_OF_DAY", "ABSENCE", "ASSIGNEE_DEACTIVATED", "MEMBERSHIP_CHANGED", "WORKER_AVAILABLE" ]
+          },
+          "changedByUserId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "changedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "changedAt", "reason" ]
+      },
+      "TaskLineResponse" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "locationCode" : {
+            "type" : "string"
+          },
+          "unitCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "productId", "quantity", "sku" ]
+      },
+      "TaskResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "RECEIVING", "INSPECTION", "PUT_AWAY", "PICKING", "PACKING", "DISPOSAL" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "UNASSIGNED", "ASSIGNED", "IN_PROGRESS", "COMPLETED", "CANCELLED" ]
+          },
+          "warehouseId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sourceType" : {
+            "type" : "string",
+            "enum" : [ "INBOUND_SHIPMENT", "FULFILLMENT_ORDER", "QUARANTINE_LOT" ]
+          },
+          "sourceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sourceNumber" : {
+            "type" : "string"
+          },
+          "assignee" : {
+            "$ref" : "#/components/schemas/TaskAssigneeResponse"
+          },
+          "assignedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "completedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "completedByUserId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "cancelledAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "cancelReason" : {
+            "type" : "string"
+          },
+          "source" : {
+            "$ref" : "#/components/schemas/TaskSourceResponse"
+          },
+          "assignmentHistory" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TaskAssignmentResponse"
+            }
+          }
+        },
+        "required" : [ "assignmentHistory", "createdAt", "id", "sellerId", "sourceId", "sourceNumber", "sourceType", "status", "type", "version", "warehouseId" ]
+      },
+      "TaskSourceAttributes" : {
+        "type" : "object",
+        "properties" : {
+          "expectedArrivalDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "packageCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "hasDiscrepancy" : {
+            "type" : "boolean"
+          },
+          "orderType" : {
+            "type" : "string"
+          },
+          "quarantineLotId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "decision" : {
+            "type" : "string"
+          },
+          "locationCode" : {
+            "type" : "string"
+          },
+          "sourceShipmentNumber" : {
+            "type" : "string"
+          },
+          "trackingMode" : {
+            "type" : "string"
+          }
+        }
+      },
+      "TaskSourceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string"
+          },
+          "attributes" : {
+            "$ref" : "#/components/schemas/TaskSourceAttributes"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TaskLineResponse"
+            }
+          }
+        },
+        "required" : [ "attributes", "lines" ]
+      },
+      "AssignTaskRequest" : {
+        "type" : "object",
+        "properties" : {
+          "assigneeStaffMemberId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "assigneeStaffMemberId", "version" ]
+      },
       "CreateStaffMemberRequest" : {
         "type" : "object",
         "properties" : {
@@ -3031,6 +3663,97 @@
           }
         },
         "required" : [ "content", "page" ]
+      },
+      "PagedModelTaskSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TaskSummaryResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "TaskSourceSummary" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string"
+          },
+          "lineCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalQuantity" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "lineCount", "totalQuantity" ]
+      },
+      "TaskSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "RECEIVING", "INSPECTION", "PUT_AWAY", "PICKING", "PACKING", "DISPOSAL" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "UNASSIGNED", "ASSIGNED", "IN_PROGRESS", "COMPLETED", "CANCELLED" ]
+          },
+          "warehouseId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sourceType" : {
+            "type" : "string",
+            "enum" : [ "INBOUND_SHIPMENT", "FULFILLMENT_ORDER", "QUARANTINE_LOT" ]
+          },
+          "sourceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sourceNumber" : {
+            "type" : "string"
+          },
+          "assignee" : {
+            "$ref" : "#/components/schemas/TaskAssigneeResponse"
+          },
+          "assignedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "source" : {
+            "$ref" : "#/components/schemas/TaskSourceSummary"
+          }
+        },
+        "required" : [ "createdAt", "id", "sellerId", "sourceId", "sourceNumber", "sourceType", "status", "type", "version", "warehouseId" ]
       },
       "PagedModelStaffMemberSummaryResponse" : {
         "type" : "object",

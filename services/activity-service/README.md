@@ -1,6 +1,6 @@
 # activity-service
 
-Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). It records the audit log (UC-ACTIVITY-001, package `audit`), which staff query (UC-ACTIVITY-003), and stores and serves notifications (UC-ACTIVITY-007, package `notification`). It creates notifications from business events (UC-ACTIVITY-004) and about warehouse tasks (UC-ACTIVITY-005). There is no seller view of the audit log yet.
+Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). It records the audit log (UC-ACTIVITY-001, package `audit`), which staff query (UC-ACTIVITY-003), and stores and serves notifications (UC-ACTIVITY-007, package `notification`). It creates notifications from business events (UC-ACTIVITY-004) and about warehouse tasks (UC-ACTIVITY-005). Sellers see the history of their own data in a restricted view (UC-ACTIVITY-002).
 
 | Item | Value |
 |---|---|
@@ -15,6 +15,8 @@ Records the platform-wide audit log and delivers in-app notifications (see `arch
 `audit.AuditRecordedListener` consumes `audit.events` and writes one `audit_entry` row per event. The table is append-only: the application role has `SELECT` and `INSERT` only, and triggers reject `UPDATE`, `DELETE` and `TRUNCATE` for every role. A duplicate is stopped by the inbox and, after its 30-day purge, by the unique `event_id`. An event that can never be stored (missing or malformed field, a value longer than its column, U+0000) goes to `audit.events.dlt` without retries; database errors are retried first. `details` over 16 KB are replaced by `{"truncated": true}`; absent `details` are stored as `{}`. Other event types on the topic are ignored.
 
 Staff read it with `GET /api/v1/ops/audit-entries` and `/{entryId}` (UC-ACTIVITY-003). Admins see everything; managers the entries of their warehouses and those without a warehouse, nothing with an empty `warehouse_ids` claim. Totals are exact (BR-5), so the count of a broad list grows with the table; the page itself is read through the indexes of `architecture/database/activity-service.md`. `resourceId` without `resourceType` and `action` alone have no index of their own.
+
+Sellers read `GET /api/v1/audit-entries` (UC-ACTIVITY-002): entries with their token's `seller_id` whose action is on the allowlist `activity.audit.seller-visible-actions` in `application.yml`, with `id`, `action`, `resourceType`, `resourceId`, `occurredAt` and `actorRoles` only. `details`, actor IDs, warehouse data and trace IDs are not even selected. The list is deny-by-default: a new action is hidden until it is added, and a change (restart needed; `ACTIVITY_AUDIT_SELLERVISIBLEACTIONS` replaces the whole list) also applies to old entries. Every role but `SELLER` gets `403`, an admin also with a seller role on top. Pages come from `ix_audit_entry_seller`, or `ix_audit_entry_resource` when a resource is given.
 
 ## Notifications
 

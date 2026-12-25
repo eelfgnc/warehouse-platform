@@ -19,8 +19,8 @@ class QuarantineEvents {
 
     static final String TOPIC = "inventory.quarantine-lot.events";
     static final String CREATED = "inventory.QuarantineLotCreated.v1";
-
     static final String DECIDED = "inventory.QuarantineDispositionDecided.v1";
+    static final String DISPOSED = "inventory.QuarantineLotDisposed.v1";
 
     private final QuarantineLotRepository lots;
     private final OutboxPublisher outbox;
@@ -66,6 +66,40 @@ class QuarantineEvents {
      * The recipient is personal data: it goes into the event (the consumers need it) and never into the audit details.
      */
     void decided(QuarantineLotRepository.Lot lot, Decision decision) {
+        Map<String, Object> data = common(lot);
+        data.put("decision", decision.decision().name());
+        if (decision.recipient() != null) {
+            data.put("returnRecipient", recipient(decision.recipient()));
+        }
+        data.put("decidedByUserId", decision.decidedBy().toString());
+        data.put("decidedAt", Timestamps.format(decision.decidedAt()));
+        String id = lot.id().toString();
+        outbox.publish(new OutboundEvent(TOPIC, id, DECIDED, id, lot.sellerId(), data));
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("lotNumber", lot.lotNumber());
+        details.put("decision", decision.decision().name());
+        audit.record("QUARANTINE_DECISION_MADE", "QUARANTINE_LOT", lot.id(), lot.sellerId(), lot.warehouseId(),
+                details);
+    }
+
+    /** The disposal note is staff-only: it goes neither into the event nor into the audit details. */
+    void disposed(QuarantineLotRepository.Lot lot, Disposal disposal) {
+        Map<String, Object> data = common(lot);
+        data.put("disposedByUserId", disposal.disposedBy().toString());
+        data.put("disposedAt", Timestamps.format(disposal.disposedAt()));
+        String id = lot.id().toString();
+        outbox.publish(new OutboundEvent(TOPIC, id, DISPOSED, id, lot.sellerId(), data));
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("lotNumber", lot.lotNumber());
+        details.put("sku", lot.sku());
+        details.put("quantity", lot.quantity());
+        audit.record("QUARANTINE_DISPOSED", "QUARANTINE_LOT", lot.id(), lot.sellerId(), lot.warehouseId(), details);
+    }
+
+    /** The common lot fields of an existing lot. */
+    private Map<String, Object> common(QuarantineLotRepository.Lot lot) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("lotId", lot.id().toString());
         data.put("lotNumber", lot.lotNumber());
@@ -84,20 +118,7 @@ class QuarantineEvents {
         putIfPresent(data, "sourceShipmentId", lot.sourceShipmentId());
         putIfPresent(data, "sourceShipmentNumber", lot.sourceShipmentNumber());
         putIfPresent(data, "sourceAdjustmentId", lot.sourceAdjustmentId());
-        data.put("decision", decision.decision().name());
-        if (decision.recipient() != null) {
-            data.put("returnRecipient", recipient(decision.recipient()));
-        }
-        data.put("decidedByUserId", decision.decidedBy().toString());
-        data.put("decidedAt", Timestamps.format(decision.decidedAt()));
-        String id = lot.id().toString();
-        outbox.publish(new OutboundEvent(TOPIC, id, DECIDED, id, lot.sellerId(), data));
-
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("lotNumber", lot.lotNumber());
-        details.put("decision", decision.decision().name());
-        audit.record("QUARANTINE_DECISION_MADE", "QUARANTINE_LOT", lot.id(), lot.sellerId(), lot.warehouseId(),
-                details);
+        return data;
     }
 
     private static Map<String, Object> recipient(ReturnRecipient r) {

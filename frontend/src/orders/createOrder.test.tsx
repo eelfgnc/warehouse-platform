@@ -138,6 +138,15 @@ type User = ReturnType<typeof userEvent.setup>;
 const field = (name: RegExp) => screen.getByRole('textbox', { name });
 const submit = (user: User) => user.click(screen.getByRole('button', { name: 'Create order' }));
 
+/**
+ * Fills a field in one step. `user.type` renders the form once per character, and the form holds the
+ * whole country list, so typing took most of the time of these tests.
+ */
+async function enter(user: User, element: HTMLElement, text: string) {
+  await user.click(element);
+  await user.paste(text);
+}
+
 async function openForm() {
   const result = open();
   await screen.findByRole('heading', { name: 'New order' });
@@ -147,15 +156,15 @@ async function openForm() {
 async function addProduct(user: User, sku: string, quantity: string) {
   await user.click(screen.getByRole('combobox', { name: 'Add product' }));
   await user.click(await screen.findByRole('option', { name: new RegExp(sku) }));
-  await user.type(screen.getByRole('textbox', { name: `Quantity of ${sku}` }), quantity);
+  await enter(user, screen.getByRole('textbox', { name: `Quantity of ${sku}` }), quantity);
 }
 
 async function fillRecipient(user: User) {
-  await user.type(field(/^Name/), 'Test Buyer');
-  await user.type(field(/^Phone/), '+1 (555) 123-4567');
-  await user.type(field(/^E-mail/), 'buyer@example.test');
-  await user.type(field(/^Street and number/), '5 Elm Street');
-  await user.type(field(/^City/), 'Springfield');
+  await enter(user, field(/^Name/), 'Test Buyer');
+  await enter(user, field(/^Phone/), '+1 (555) 123-4567');
+  await enter(user, field(/^E-mail/), 'buyer@example.test');
+  await enter(user, field(/^Street and number/), '5 Elm Street');
+  await enter(user, field(/^City/), 'Springfield');
   await user.click(screen.getByRole('combobox', { name: /^Country/ }));
   await user.click(await screen.findByRole('option', { name: 'United States' }));
 }
@@ -176,7 +185,7 @@ describe('create an order', () => {
 
   it('sends the order with a key and opens it', async () => {
     const { user, router } = await filled();
-    await user.type(field(/^External reference/), ' ETSY-9 ');
+    await enter(user, field(/^External reference/), ' ETSY-9 ');
     await submit(user);
 
     expect(await screen.findByRole('heading', { name: 'FO-00000301' })).toBeInTheDocument();
@@ -330,7 +339,7 @@ describe('create an order', () => {
     expect(keys()[1]).toBe(keys()[0]);
 
     await screen.findByRole('alert');
-    await user.type(field(/^Sales channel/), 'Etsy');
+    await enter(user, field(/^Sales channel/), 'Etsy');
     await submit(user);
     await waitFor(() => expect(posts()).toHaveLength(3));
     expect(keys()[2]).not.toBe(keys()[0]);
@@ -338,7 +347,7 @@ describe('create an order', () => {
 
   it('asks before typed input is lost', async () => {
     const { user, router } = await openForm();
-    await user.type(field(/^Name/), 'Test Buyer');
+    await enter(user, field(/^Name/), 'Test Buyer');
     await user.click(screen.getByRole('link', { name: 'Cancel' }));
 
     const dialog = await screen.findByRole('dialog');

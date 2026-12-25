@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
-class PutAwayService {
+public class PutAwayService {
 
     private final StockRepository stock;
 

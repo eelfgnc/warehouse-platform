@@ -203,9 +203,11 @@ class NotificationTemplateTest {
         assertThat(body).isEqualTo("The seller application for {reason} $1 \\ 'x' was approved.");
     }
 
+    /** The task types (UC-ACTIVITY-005) are rendered in {@link TaskNotificationDraftTest}. */
     @Test
     void everyTypeHasItsTexts() {
         assertThat(expected().map(a -> (NotificationType) a.get()[1]).distinct().toList())
-                .containsExactlyInAnyOrderElementsOf(List.of(NotificationType.values()));
+                .containsExactlyInAnyOrderElementsOf(Stream.of(NotificationType.values())
+                        .filter(type -> !type.getLinkResourceType().equals("TASK")).toList());
     }
 }

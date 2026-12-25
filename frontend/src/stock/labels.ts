@@ -1,4 +1,11 @@
-import type { HistoryCause, UnitStatus } from './types';
+import type { Adjustment, HistoryCause, UnitStatus } from './types';
+
+export const ADJUSTMENT_REASON_LABELS: Record<Adjustment['reasonCode'], string> = {
+  COUNT_CORRECTION: 'Count correction',
+  LOST: 'Lost',
+  FOUND: 'Found',
+  DAMAGED: 'Damaged',
+};
 
 export const STATUS_LABELS: Record<UnitStatus, string> = {
   AVAILABLE: 'Available',

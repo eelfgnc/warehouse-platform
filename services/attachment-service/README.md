@@ -2,8 +2,8 @@
 
 Stores and serves photos and PDFs for any workflow and owns their metadata (ADR-0011; see
 `architecture/services/attachment-service.md` and `architecture/database/attachment-service.md`). So far it offers
-the **upload** (UC-ATTACHMENT-001), **reading** (UC-ATTACHMENT-002) and **deleting** (UC-ATTACHMENT-003); validation,
-linking and cleanup are separate issues.
+the **upload** (UC-ATTACHMENT-001), **reading** (UC-ATTACHMENT-002), **deleting** (UC-ATTACHMENT-003) and the
+internal **reference validation** (UC-ATTACHMENT-004); linking and cleanup are separate issues.
 
 | Item | Value |
 |---|---|
@@ -60,6 +60,17 @@ S3 API only (ADR-0011).
   the response shorter than its `Content-Length`.
 - Delete locks the row, so it serialises with another delete or with linking. The row is committed as `DELETED` (with
   the audit event) before the object is removed; if the removal fails, `object_deleted_at` stays empty for the purge.
+
+## Reference validation (internal)
+
+`POST /internal/v1/attachment-validations` with `{"sellerId": "...", "attachmentIds": ["..."]}` (1 to 100 IDs,
+repeated values count), called by another service with the forwarded token of a staff user; `SELLER` and `SERVICE`
+tokens are `403`. The gateway does not route `/internal/**`.
+
+- The answer is `200` with a plain array `[{"attachmentId": "...", "valid": true}]`, one entry per distinct ID.
+  Valid means: `UPLOADED` or `LINKED` and of that seller. Every other case is only `valid: false`.
+- Valid attachments get `lastValidatedAt` (and a new `version`). Nothing is linked, so the uploader can still delete
+  the attachment until the linking event arrives.
 
 ## Build and test
 

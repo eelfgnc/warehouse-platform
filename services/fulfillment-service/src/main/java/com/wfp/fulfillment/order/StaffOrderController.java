@@ -9,6 +9,7 @@ import com.wfp.fulfillment.common.security.CurrentUserProvider;
 import com.wfp.fulfillment.common.validation.NoNul;
 import com.wfp.fulfillment.order.dto.ConfirmPickRequest;
 import com.wfp.fulfillment.order.dto.PackOrderRequest;
+import com.wfp.fulfillment.order.dto.ShipOrderRequest;
 import com.wfp.fulfillment.order.dto.StaffCancelOrderRequest;
 import com.wfp.fulfillment.order.dto.StaffFulfillmentOrderResponse;
 import com.wfp.fulfillment.order.dto.StaffFulfillmentOrderSummaryResponse;
@@ -55,10 +56,12 @@ class StaffOrderController {
     private static final String CANCEL = "cancelFulfillmentOrderAsStaff";
     private static final String PICK = "confirmFulfillmentOrderPick";
     private static final String PACK = "packFulfillmentOrder";
+    private static final String SHIP = "shipFulfillmentOrder";
 
     private final FulfillmentOrderService orders;
     private final PickConfirmationService picks;
     private final PackingService packing;
+    private final ShippingService shipping;
     private final OrderCancellationService cancellations;
     private final CurrentUserProvider currentUser;
     private final IdempotencyService idempotency;
@@ -152,6 +155,34 @@ class StaffOrderController {
                     return request;
                 },
                 checked -> ResponseEntity.ok(packing.pack(user, orderId, checked)));
+    }
+
+    @PostMapping(value = "/{orderId}/ship", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasAnyRole('WAREHOUSE_WORKER','WAREHOUSE_MANAGER')")
+    @Operation(operationId = SHIP, summary = "Ship a packed order with carrier and tracking number (worker, manager)",
+            description = "Both are free text of at most 100 characters; surrounding blanks are removed. A shipped "
+                    + "order cannot be shipped again or cancelled.")
+    @Parameter(name = IdempotencyService.HEADER, in = ParameterIn.HEADER, required = true,
+            description = "UUID of this request; a repeated request returns the first answer",
+            schema = @Schema(type = "string", maxLength = 64))
+    @ApiResponse(responseCode = "200", description = "The order, status SHIPPED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = StaffFulfillmentOrderResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types, invalid orderId, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not a worker or manager (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown, without a warehouse or in one outside the caller's scope (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "INVALID_STATE_TRANSITION, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, TRACKING_NUMBER_REQUIRED, IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> ship(@PathVariable UUID orderId,
+            @Parameter(hidden = true) @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody ShipOrderRequest request, HttpServletRequest http) {
+        CurrentUser user = currentUser.require();
+        if (idempotencyKey == null) {
+            throw ApiException.invalidParameter(IdempotencyService.HEADER, "REQUIRED", "is required");
+        }
+        String hash = hasher.hash(SHIP, http.getRequestURI(), json.writeValueAsString(request));
+        return idempotency.execute(user.userId(), idempotencyKey, SHIP, hash,
+                () -> ResponseEntity.ok(shipping.ship(user, orderId, request)));
     }
 
     @GetMapping(value = "/{orderId}", produces = MediaType.APPLICATION_JSON_VALUE)

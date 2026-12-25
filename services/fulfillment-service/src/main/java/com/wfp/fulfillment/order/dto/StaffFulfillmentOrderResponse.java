@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /**
  * The staff view of one order (UC-FULFILLMENT-009): the seller view plus seller, warehouse, pick list, parcel, the
- * staff who did the steps and the staff-only cancellation note. Shipping is not written yet; its use case does that.
+ * staff who did the steps and the staff-only cancellation note.
  */
 @Schema(name = "StaffFulfillmentOrderResponse")
 public record StaffFulfillmentOrderResponse(

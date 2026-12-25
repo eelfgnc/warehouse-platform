@@ -21,7 +21,7 @@ interface Props {
   onChange: (values: StaffIdFilters) => void;
 }
 
-function LocationFilter({ values, onChange }: Props) {
+export function LocationFilter({ values, onChange }: Props) {
   const { warehouseId, locationId } = values;
   const [term, setTerm] = useState('');
   const [debounced] = useDebouncedValue(term.toUpperCase(), 300);
@@ -61,7 +61,11 @@ function LocationFilter({ values, onChange }: Props) {
   );
 }
 
-function ProductFilter({ values, onChange }: Props) {
+export function ProductFilter({
+  values,
+  onChange,
+  allLabel = 'All products',
+}: Props & { allLabel?: string }) {
   const { productId, sellerId } = values;
   const [term, setTerm] = useState('');
   const [debounced] = useDebouncedValue(term, 300);
@@ -80,7 +84,7 @@ function ProductFilter({ values, onChange }: Props) {
   return (
     <FilterSelect
       label="Product"
-      allLabel="All products"
+      allLabel={allLabel}
       nothingFound="No product matches"
       value={productId}
       valueLabel={chosen && name(chosen)}

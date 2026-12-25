@@ -4,6 +4,7 @@ import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { SellerName } from '../inbound/SellerName';
 import { singleFilter, useListState } from '../lists/useListState';
 import { LOCATIONS_PATH } from '../locations/paths';
+import { moveFromPath } from '../stock-moves/paths';
 import { formatDateTime, TRACKING_MODE_LABELS } from '../products/labels';
 import { useWarehouses } from '../warehouses/api';
 import { useStaffStockItems } from './staffApi';
@@ -84,6 +85,22 @@ export function StaffStockListPage() {
           {count(s.available)}
         </Text>
       ),
+    },
+    {
+      accessor: 'move',
+      title: 'Move',
+      render: (s) =>
+        s.available > 0 ? (
+          <Anchor
+            component={Link}
+            to={moveFromPath(s.productId, s.locationId)}
+            aria-label={`Move ${s.sku ?? 'this product'} from ${s.locationCode ?? 'this location'}`}
+          >
+            Move
+          </Anchor>
+        ) : (
+          '-'
+        ),
     },
     {
       accessor: 'warehouseId',

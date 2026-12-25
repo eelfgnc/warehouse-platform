@@ -9,13 +9,13 @@ import { errorMessage } from '../api/problemMessages';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { useRemoveThreshold, useSaveThreshold, useThreshold } from './api';
-import type { StockSummary, Threshold } from './types';
+import type { StockSummary, StoredThreshold } from './types';
 
 /** The largest number the API takes. */
 const MAX_THRESHOLD = 2_147_483_647;
 
 const count = (value: number) => value.toLocaleString('en-US');
-const describe = (stored: Threshold | null) =>
+const describe = (stored: StoredThreshold | null) =>
   stored ? count(stored.threshold) : 'not set (removed)';
 
 interface Notice {
@@ -25,9 +25,9 @@ interface Notice {
 
 interface FormProps {
   product: StockSummary;
-  stored: Threshold | null;
+  stored: StoredThreshold | null;
   /** Reads the threshold again; undefined when that failed. */
-  reread: () => Promise<{ stored: Threshold | null } | undefined>;
+  reread: () => Promise<{ stored: StoredThreshold | null } | undefined>;
   onBusy: (busy: boolean) => void;
   onClose: () => void;
 }
@@ -90,7 +90,7 @@ function ThresholdForm({ product, stored, reread, onBusy, onClose }: FormProps) 
       // the answer may be lost, or the version old: what is stored now tells which
       const now = await reread();
       if (now?.stored?.threshold === threshold) {
-        saved(now.stored.alertState === 'LOW');
+        saved(now.stored.lowStock);
         return;
       }
       setNotice(

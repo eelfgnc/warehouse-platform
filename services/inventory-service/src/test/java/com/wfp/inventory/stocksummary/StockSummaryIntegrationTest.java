@@ -74,6 +74,8 @@ class StockSummaryIntegrationTest extends SellerViewTestBase {
         threshold(product, seller, 5, "LOW");
         JsonNode entry = body(sellerToken(), ONE, product);
         assertThat(entry.path("threshold").asInt()).isEqualTo(5);
+        assertThat(entry.path("thresholdVersion").isIntegralNumber()).isTrue();
+        assertThat(entry.path("thresholdVersion").asInt()).isZero();
         assertThat(entry.path("lowStock").asBoolean()).isTrue();
     }
 

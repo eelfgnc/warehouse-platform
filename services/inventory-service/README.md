@@ -170,7 +170,7 @@ product is listed without `sku`. Staff moves are left out of a unit's history.
 Only a change of the state publishes `inventory.LowStockDetected.v1` or `inventory.LowStockResolved.v1` on
 `inventory.stock.events` (no warehouse data), in the transaction that caused it; removing a `LOW` threshold publishes
 the latter without `threshold`. Threshold changes are audited (`LOW_STOCK_THRESHOLD_CHANGED`), alerts are not. The
-stock summaries show `threshold` and `lowStock` from the same rows.
+stock summaries show `threshold`, `thresholdVersion` and `lowStock` from the same rows.
 
 **New stock writers** (for example moves #153) need nothing: call `StockRepository.lockProducts` first, as every
 writer must, and change `product_stock` in that transaction. The lock publishes `ProductStockLocked`, and

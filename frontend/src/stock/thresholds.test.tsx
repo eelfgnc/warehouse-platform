@@ -32,6 +32,7 @@ const PEN: StockSummary = {
   onHand: 3,
   available: 3,
   threshold: 5,
+  thresholdVersion: 2,
   lowStock: true,
 };
 const stored = (threshold: number, version: number, product = PEN): Threshold => ({
@@ -83,7 +84,17 @@ function answer(call: Call): Reply {
   if (call.path.endsWith('/adjustments')) return paged(corrections, number, size);
   if (call.path.startsWith(`${STOCK}/`)) {
     const row = rows.find((r) => call.path.endsWith(r.productId));
-    return row ? { body: row } : problem(404, 'RESOURCE_NOT_FOUND');
+    if (!row) return problem(404, 'RESOURCE_NOT_FOUND');
+    // what is stored now, which may be newer than the row of the list
+    const now = thresholds.find((t) => t.productId === row.productId);
+    return {
+      body: {
+        ...row,
+        threshold: now?.threshold,
+        thresholdVersion: now?.version,
+        lowStock: now?.alertState === 'LOW',
+      },
+    };
   }
   if (call.method === 'DELETE') return { status: 204 };
   const { threshold } = call.body as { threshold: number };
@@ -92,6 +103,7 @@ function answer(call: Call): Reply {
 
 const commands = () => calls.filter((c) => c.method !== 'GET');
 const reads = (path: string) => calls.filter((c) => c.method === 'GET' && c.path === path);
+const detail = (product: StockSummary) => `${STOCK}/${product.productId}`;
 
 function open(path = '/seller/stock') {
   vi.mocked(useAuth).mockReturnValue(fakeAuth({ roles: ['SELLER'] }));
@@ -166,7 +178,7 @@ describe('low-stock thresholds (UC-INVENTORY-004)', () => {
       { method: 'PUT', path: `${THRESHOLDS}/${MUG.productId}`, body: { threshold: 4 } },
     ]);
     expect(commands()[0]?.body).not.toHaveProperty('version');
-    expect(reads(THRESHOLDS)).toHaveLength(0);
+    expect(reads(detail(MUG))).toHaveLength(0);
     expect(await screen.findByText(/MUG-1 saved\. The product is low/)).toBeInTheDocument();
     expect(reads(STOCK).length).toBeGreaterThan(before);
   });
@@ -183,18 +195,16 @@ describe('low-stock thresholds (UC-INVENTORY-004)', () => {
     expect(commands()).toHaveLength(0);
   });
 
-  it('changes a threshold with the version found on a later page', async () => {
-    thresholds = [
-      ...Array.from({ length: 100 }, (_, i) => ({ ...stored(1, 0), productId: `other-${i}` })),
-      stored(5, 2),
-    ];
+  it('reads the threshold and its version with one request and changes it', async () => {
     open();
     await openDialog('Change threshold of PEN-1');
     expect(input()).toHaveValue('5');
-    expect(reads(THRESHOLDS).map((c) => c.search.get('page'))).toEqual(['0', '1']);
+    expect(reads(detail(PEN))).toHaveLength(1);
+    expect(reads(THRESHOLDS)).toHaveLength(0);
     await save('2');
     await closed();
     expect(commands()[0]?.body).toEqual({ threshold: 2, version: 2 });
+    expect(reads(detail(PEN))).toHaveLength(1);
   });
 
   it('removes a threshold', async () => {
@@ -218,6 +228,8 @@ describe('low-stock thresholds (UC-INVENTORY-004)', () => {
     thresholds = [stored(8, 3)];
     await save('6');
     expect(await screen.findByText(/It is now 8/)).toBeInTheDocument();
+    // one read when opened and one after the conflict
+    expect(reads(detail(PEN))).toHaveLength(2);
     expect(input()).toHaveValue('6');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await closed();
@@ -249,7 +261,7 @@ describe('low-stock thresholds (UC-INVENTORY-004)', () => {
     await openDialog('Change threshold of PEN-1');
     await save('7');
     await closed();
-    expect(await screen.findByText(/PEN-1 saved/)).toBeInTheDocument();
+    expect(await screen.findByText(/PEN-1 saved\. The product is low/)).toBeInTheDocument();
   });
 
   it('says that it could not confirm a lost answer when nothing changed', async () => {
@@ -295,10 +307,18 @@ describe('low-stock thresholds (UC-INVENTORY-004)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('could not confirm');
   });
 
+  it('says that the threshold is gone when it was removed elsewhere before opening', async () => {
+    thresholds = [];
+    open();
+    await openDialog('Change threshold of PEN-1');
+    expect(input()).toHaveValue('');
+    expect(screen.getByText(/No threshold is set/)).toBeInTheDocument();
+  });
+
   it('offers a retry when the threshold cannot be read', async () => {
     let fail = true;
     override = (c) =>
-      c.path === THRESHOLDS && fail ? problem(503, 'SERVICE_UNAVAILABLE') : undefined;
+      c.path === detail(PEN) && fail ? problem(503, 'SERVICE_UNAVAILABLE') : undefined;
     open();
     await userEvent.click(await screen.findByRole('button', { name: 'Change threshold of PEN-1' }));
     const dialog = await screen.findByRole('dialog');

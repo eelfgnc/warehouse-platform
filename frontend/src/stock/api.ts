@@ -3,9 +3,8 @@ import { useMemo } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { createApiClient } from '../api/client';
 import type { paths } from '../api/generated/inventory-service';
-import { MAX_PAGE_SIZE } from '../api/paging';
 import { unwrap } from '../api/problem';
-import type { StockListQuery, UnitListQuery } from './types';
+import type { StockListQuery, StoredThreshold, UnitListQuery } from './types';
 
 function useInventoryApi() {
   const token = useAuth().user?.access_token;
@@ -67,27 +66,26 @@ export function useUnit(unitId: string) {
 }
 
 /**
- * UC-INVENTORY-004: the stored threshold of one product with its version, or null. The API has no
- * read for one product, so the list is paged through. Nothing is read for a product that had no
- * threshold in the stock list (`expected`), and the value only changes when it is asked for again:
- * a change from elsewhere must not slip in under what the user is editing.
+ * UC-INVENTORY-004: the stored threshold of one product with its version, or null, from the
+ * product's stock summary. Nothing is read for a product that had no threshold in the stock list
+ * (`expected`), and the value only changes when it is asked for again: a change from elsewhere must
+ * not slip in under what the user is editing. That is why it is not kept with the other stock
+ * summaries, which a save invalidates.
  */
 export function useThreshold(productId: string, expected: boolean) {
   const api = useInventoryApi();
   return useQuery({
     queryKey: ['low-stock-thresholds', productId],
-    queryFn: async ({ signal }) => {
-      for (let page = 0; ; page++) {
-        const result = unwrap(
-          await api.GET('/api/v1/low-stock-thresholds', {
-            params: { query: { page, size: MAX_PAGE_SIZE, sort: ['sku,asc'] } },
-            signal,
-          }),
-        );
-        const found = result.content.find((t) => t.productId === productId);
-        if (found) return found;
-        if (page + 1 >= result.page.totalPages) return null;
-      }
+    queryFn: async ({ signal }): Promise<StoredThreshold | null> => {
+      const { threshold, thresholdVersion, lowStock } = unwrap(
+        await api.GET('/api/v1/stock-summaries/{productId}', {
+          params: { path: { productId } },
+          signal,
+        }),
+      );
+      return threshold === undefined || thresholdVersion === undefined
+        ? null
+        : { threshold, version: thresholdVersion, lowStock };
     },
     initialData: expected ? undefined : null,
     staleTime: Infinity,

@@ -21,5 +21,7 @@ public record StockSummaryResponse(
         @Schema(requiredMode = REQUIRED, description = "In quarantine; not part of onHand or available")
         int quarantined,
         @Schema(description = "Low-stock threshold, if one is set") Integer threshold,
+        @Schema(description = "Version of the threshold, to change it; present exactly when threshold is")
+        Long thresholdVersion,
         @Schema(requiredMode = REQUIRED) boolean lowStock) {
 }

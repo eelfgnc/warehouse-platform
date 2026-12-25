@@ -891,6 +891,11 @@ export interface components {
              * @description Low-stock threshold, if one is set
              */
             threshold?: number;
+            /**
+             * Format: int64
+             * @description Version of the threshold, to change it; present exactly when threshold is
+             */
+            thresholdVersion?: number;
             lowStock: boolean;
         };
         PagedModelSellerAdjustmentResponse: {

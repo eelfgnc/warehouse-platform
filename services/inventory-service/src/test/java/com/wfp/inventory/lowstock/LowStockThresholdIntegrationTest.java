@@ -27,6 +27,8 @@ class LowStockThresholdIntegrationTest extends SellerViewTestBase {
 
     private static final String LIST = "/api/v1/low-stock-thresholds";
     private static final String ONE = LIST + "/{productId}";
+    private static final String SUMMARIES = "/api/v1/stock-summaries";
+    private static final String SUMMARY = SUMMARIES + "/{productId}";
 
     /** Criterion 1, BR-4 and A2: fires at once, with the exact fields of events.md. */
     @Test
@@ -88,6 +90,38 @@ class LowStockThresholdIntegrationTest extends SellerViewTestBase {
                 "totalAvailable", "threshold", "resolvedAt");
         assertThat(resolved.path("threshold").asInt()).isEqualTo(5);
         assertThat(resolved.path("totalAvailable").asInt()).isEqualTo(5);
+    }
+
+    /**
+     * The stock summary (one product and list) carries the version the next change needs, exactly as long as a
+     * threshold exists (UC-INVENTORY-001, UC-INVENTORY-004 E6).
+     */
+    @Test
+    void theStockSummaryCarriesTheVersionForTheNextChange() throws Exception {
+        UUID product = stocked("V-1", 3);
+        assertThresholdFields(product, false);
+
+        set(product, "{\"threshold\":5}");
+        set(product, "{\"threshold\":6,\"version\":0}");
+
+        assertThresholdFields(product, true);
+        long version = body(sellerToken(), SUMMARY, product).path("thresholdVersion").asLong();
+        assertThat(version).isEqualTo(1);
+        assertThat(body(sellerToken(), SUMMARIES).path("content").get(0).path("thresholdVersion").asLong())
+                .isEqualTo(version);
+        assertThat(set(product, "{\"threshold\":2,\"version\":" + version + "}").path("version").asLong())
+                .isEqualTo(2);
+
+        remove(sellerToken(), product).andExpect(status().isNoContent());
+        assertThresholdFields(product, false);
+    }
+
+    private void assertThresholdFields(UUID product, boolean present) throws Exception {
+        for (JsonNode entry : List.of(body(sellerToken(), SUMMARY, product),
+                body(sellerToken(), SUMMARIES).path("content").get(0))) {
+            assertThat(entry.has("threshold")).isEqualTo(present);
+            assertThat(entry.has("thresholdVersion")).isEqualTo(present);
+        }
     }
 
     /** Criterion 3: deleting a LOW threshold resolves without a threshold, deleting an OK one publishes nothing. */

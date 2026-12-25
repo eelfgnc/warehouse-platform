@@ -70,6 +70,8 @@ public abstract class IntegrationTestBase {
         registry.add("fulfillment.backfill.token-uri", () -> "http://localhost:1/token");
         registry.add("fulfillment.inventory.url", InventoryStub::url);
         registry.add("fulfillment.inventory.read-timeout", () -> "2s");
+        registry.add("fulfillment.attachment.url", AttachmentStub::url);
+        registry.add("fulfillment.attachment.read-timeout", () -> "2s");
     }
 
     /** Runs DDL as the owner role (the application role has DML only), for example a failure-injecting trigger. */

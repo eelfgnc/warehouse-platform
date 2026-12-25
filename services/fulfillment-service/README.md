@@ -4,7 +4,7 @@ Runs outbound orders: standard fulfillment orders and return-to-seller orders, w
 `architecture/services/fulfillment-service.md` and `architecture/database/fulfillment-service.md`). So far sellers
 can create standard orders, see their orders and retry an on-hold order, and the reservation results of
 inventory-service are applied; a standard order can be cancelled; staff see the orders of their warehouses, and a
-started picking task moves an order to `PICKING`, and staff confirm the pick; packing and shipping follow.
+started picking task moves an order to `PICKING`, and staff confirm the pick and record the packing; shipping follows.
 
 | Item | Value |
 |---|---|
@@ -103,6 +103,16 @@ and writes `FulfillmentOrderPicked`, built from the pick list, and the audit ent
 
 A started picking task changes the version of the order, so a confirmation based on the version before it gets
 `409 CONCURRENT_MODIFICATION`; reload the order and confirm again.
+
+## Recording packing (UC-FULFILLMENT-011)
+
+`POST /api/v1/ops/fulfillment-orders/{orderId}/pack` (workers and managers of the order's warehouse, `Idempotency-Key`
+optional) takes `{"version": n, "weightGrams", "lengthMm", "widthMm", "heightMm", "attachmentIds"}` from `PICKED`.
+Weight is at most 1 000 000 g, each dimension at most 3 000 mm; up to 10 photos, each once. Photos are checked against
+the order's seller with the caller's token (`POST /internal/v1/attachment-validations`, `ATTACHMENT_SERVICE_URL`,
+timeouts 2 s / 5 s), with no transaction open during the call: `422 INVALID_ATTACHMENT` if one cannot be used, `503` if
+the answer is missing or incomplete, and nothing is stored. It sets `PACKED` and writes `FulfillmentOrderPacked` and the
+audit entry `ORDER_PACKED`. The seller view shows the photo IDs and the time of packing, not the weight or dimensions.
 
 ## Product read model and backfill (UC-FULFILLMENT-013)
 

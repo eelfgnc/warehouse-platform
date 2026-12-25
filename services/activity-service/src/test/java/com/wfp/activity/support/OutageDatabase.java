@@ -11,6 +11,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
  */
 public final class OutageDatabase {
 
+    public static final String CONSUMER_GROUP = "activity-outage-test";
+
     private static final String NAME = "activity_outage_db";
 
     private static TcpProxy proxy;
@@ -30,7 +32,7 @@ public final class OutageDatabase {
         registry.add("spring.flyway.user", () -> "activity_owner");
         registry.add("spring.flyway.password", () -> "owner");
         registry.add("spring.kafka.bootstrap-servers", IntegrationTestBase.KAFKA::getBootstrapServers);
-        registry.add("spring.kafka.consumer.group-id", () -> "activity-outage-test");
+        registry.add("spring.kafka.consumer.group-id", () -> CONSUMER_GROUP);
         return proxy;
     }
 

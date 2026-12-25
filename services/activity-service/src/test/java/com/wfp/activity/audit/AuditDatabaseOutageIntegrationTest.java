@@ -9,6 +9,7 @@ import com.wfp.activity.support.OutageDatabase;
 import com.wfp.activity.support.TcpProxy;
 import com.wfp.activity.support.TestSecurityConfig;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.MessageListenerContainer;
+import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -101,19 +103,31 @@ class AuditDatabaseOutageIntegrationTest {
         return meters.get(AuditOutageMonitor.GAUGE).gauge().value();
     }
 
-    /** Everything on the dead-letter topic once it holds {@code expected}. */
+    /**
+     * What this context has dead-lettered, once that includes {@code expected}. The application contexts of other test
+     * classes consume {@code audit.events} too, under their own group and with their database available.
+     */
     private static List<String> deadLetters(String... expected) {
         var values = new ArrayList<String>();
         try (var dlt = KafkaTestSupport.consumer(OutageDatabase.kafkaBootstrapServers(), TOPIC + ".dlt")) {
             await().atMost(TIMEOUT).until(() -> {
-                KafkaTestSupport.poll(dlt, 1, Duration.ofSeconds(2)).stream()
-                        .map(ConsumerRecord::value).forEach(values::add);
+                values.addAll(ownRecords(KafkaTestSupport.poll(dlt, 1, Duration.ofSeconds(2))));
                 return values.containsAll(List.of(expected));
             });
-            KafkaTestSupport.poll(dlt, Integer.MAX_VALUE, Duration.ofSeconds(1)).stream()
-                    .map(ConsumerRecord::value).forEach(values::add);
+            values.addAll(ownRecords(KafkaTestSupport.poll(dlt, Integer.MAX_VALUE, Duration.ofSeconds(1))));
         }
         return values;
+    }
+
+    private static List<String> ownRecords(List<ConsumerRecord<String, String>> records) {
+        return records.stream()
+                .filter(record -> {
+                    var group = record.headers().lastHeader(KafkaHeaders.DLT_ORIGINAL_CONSUMER_GROUP);
+                    return group != null && OutageDatabase.CONSUMER_GROUP.equals(
+                            new String(group.value(), StandardCharsets.UTF_8));
+                })
+                .map(ConsumerRecord::value)
+                .toList();
     }
 
     private static int occurrences(CapturedOutput output, String text) {
@@ -141,7 +155,6 @@ class AuditDatabaseOutageIntegrationTest {
 
         assertThat(outageGauge()).isEqualTo(1);
         assertThat(occurrences(output, "Database unavailable: audit.events is paused")).isEqualTo(1);
-        assertThat(output).doesNotContain("Dead-lettering record audit.events");
 
         database.up();
         awaitStored(second);

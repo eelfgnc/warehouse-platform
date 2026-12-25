@@ -126,18 +126,58 @@ Realm `warehouse` is imported from `keycloak/warehouse-realm.json` (issuer
   cannot read the realm's roles; the services take the role representation from the roles that can be mapped to the user.
 - **Never give a group a privileged role.** Keycloak 26.4 does not check the groups of a user that is *created* by a
   caller who may manage all users (`POST /users` with `groups`), and no permission can close that. Either provisioning
-  client can therefore create an account inside any existing group and the account gets that group's roles. The export
-  defines no group and the clients cannot create one or map a role to one, so this gives nothing today. But a group with
-  `ADMIN` added in the console would give `ADMIN` to whoever holds one of the two secrets.
-- **Remaining risk: the secret of either provisioning client still gives `ADMIN` access.** `manage` covers all users,
-  so whoever holds a secret can reset the password of an Admin and sign in as that Admin. They can also create, change
-  and delete accounts (including an Admin's). With the secret of `seller-provisioning` they can create an account with
-  `SELLER` and any `seller_id`, which opens that seller's data; with the secret of `warehouse-provisioning` an account
-  with a staff role and any `warehouse_ids`. The services themselves only touch the users they have linked, which does
-  not help against a leaked secret. Whether Admin accounts get extra protection in Keycloak is open (#229).
+  client can therefore create an account inside any existing group and the account gets that group's roles. The only
+  group of the export (`protected-accounts`, below) has no role and the clients cannot create a group or map a role to
+  one, so this gives nothing today. But a group with `ADMIN` added in the console would give `ADMIN` to whoever holds
+  one of the two secrets.
+- **Protected accounts (ADR-0017 B1, #229):** the group `protected-accounts` marks the accounts that the two
+  provisioning clients must not touch. A permission on this group denies them `manage-members` (its policy `nobody`
+  always denies), which wins over their permission on all users. For a member, reading it by ID, resetting its password,
+  changing it (credentials, e-mail address, disabling), logging it out, deleting it and taking it out of the group all
+  answer `403`. The lists of users still show members, so their usernames and e-mail addresses stay taken.
+  - Members in the export: `admin@example.test` and the service account of every client that has one.
+  - **Only members are protected. Add every new Admin to the group** (admin console: Users, the Admin, Groups, Join
+    group), and also the service account of a new client (Clients, the client, Service accounts roles, click the
+    username, Groups, Join group). In the export, give the user `"groups": ["/protected-accounts"]`; a service account
+    needs its own `users` entry for that. warehouse-service's `KeycloakStaffIntegrationTest` checks the export.
+  - The group only marks accounts and **must not have a role** (see above).
+  - Do not put sellers or staff members into it: the services could no longer provision them. A seller would end as
+    "provisioning failed" after the retries, a staff change as a sync error `HTTP_403`.
+  - A provisioning client can still create a *new* account inside the group (no permission is checked there). The account
+    gets no role, but neither client can remove it again; delete it in the console.
+- **Remaining risk: the secret of either provisioning client still opens seller and staff accounts.** `manage` covers
+  all users outside the protected group, so whoever holds a secret can reset the password of a seller, worker or manager
+  and sign in as that user, and can change and delete such accounts. They can create accounts too: with the secret of
+  `seller-provisioning` one with `SELLER` and any `seller_id`, which opens that seller's data; with the secret of
+  `warehouse-provisioning` one with a staff role and any `warehouse_ids`. An Admin who is not in the group is as exposed
+  as any user. The services themselves only touch the users they have linked, which does not help against a leaked secret.
 - Keycloak cannot restrict a client to single attributes; seller-service writes only `seller_id`, warehouse-service only
   `warehouse_ids`, `staff_record_id` and the profile data of its staff members.
-- An existing local realm keeps its old permissions until the volumes are recreated.
+- An existing local realm keeps its old permissions: the export is only imported into an empty volume. To get the
+  protected group (#229), either
+  - recreate the data (`docker compose -f infra/docker-compose.yml --profile "*" down -v`, then start again). This
+    **deletes all local accounts you created**, and every other local data (databases, Kafka, files); or
+  - keep the data and add it in the admin console, realm `warehouse`:
+    1. Groups, Create group: `protected-accounts`. Map no role to it.
+    2. Add every Admin account (Users, the user, Groups, Join group).
+    3. Add every service account: for each client that has a "Service accounts roles" tab (`admin-permissions`, the
+       two provisioning clients and the `<service>-service` clients), open that tab, click the username, then Groups,
+       Join group.
+    4. Permissions, Create permission, resource type Groups: any name, authorization scope `manage-members` only,
+       enforce access to specific groups `protected-accounts`. As its policy create a new one of type User with the name
+       `nobody` and **no users selected**. Do not use a negative client policy instead: it would grant the right to all
+       other callers.
+- To check a setup (dev secret from `.env`), the second call must answer `403`:
+
+  ```
+  TOKEN=$(curl -s -X POST http://localhost:8180/realms/warehouse/protocol/openid-connect/token \
+    -d grant_type=client_credentials -d client_id=seller-provisioning \
+    -d client_secret="$SELLER_PROVISIONING_CLIENT_SECRET" | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
+  curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" \
+    http://localhost:8180/admin/realms/warehouse/users/00000000-0000-7000-8000-000000000202
+  ```
+
+A token of a sample user, for calls with curl:
 
 ```
 curl -s -X POST http://localhost:8180/realms/warehouse/protocol/openid-connect/token \

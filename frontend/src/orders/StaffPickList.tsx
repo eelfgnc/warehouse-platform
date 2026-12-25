@@ -1,9 +1,10 @@
 import { Table, Text } from '@mantine/core';
 import { useProduct } from '../products/api';
+import { byLocation } from './pickValues';
 import type { PickAllocation, StaffOrder } from './staffTypes';
 
 /** The barcode of the product itself is catalog data, not part of the pick list. */
-function ProductBarcode({ productId }: { productId: string }) {
+export function ProductBarcode({ productId }: { productId: string }) {
   const product = useProduct(productId);
   if (product.data) return <>{product.data.barcode ?? 'None'}</>;
   return <>{product.error ? 'Could not be loaded' : 'Loading...'}</>;
@@ -31,11 +32,7 @@ function Units({ units }: { units: PickAllocation['units'] }) {
 /** What to take from where, in the order of the location codes (UC-FULFILLMENT-009). */
 export function StaffPickList({ order }: { order: StaffOrder }) {
   const names = new Map(order.lines.map((line) => [line.productId, line.productName]));
-  const allocations = [...order.pickList].sort(
-    (a, b) =>
-      a.locationCode.localeCompare(b.locationCode, 'en', { numeric: true }) ||
-      a.sku.localeCompare(b.sku),
-  );
+  const allocations = byLocation(order.pickList);
 
   if (allocations.length === 0) {
     return <Text c="dimmed">There is no pick list for this order.</Text>;

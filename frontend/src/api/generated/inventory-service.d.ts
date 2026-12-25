@@ -38,6 +38,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List stock adjustments (staff view)
+         * @description Managers see the adjustments of their warehouses, admins all. A warehouseId outside the scope gives an empty page. createdFrom is inclusive, createdTo exclusive.
+         */
+        get: operations["listStockAdjustments"];
+        put?: never;
+        /** Correct stock at a location (count correction, lost, found) */
+        post: operations["createStockAdjustment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/quarantine-lots/{lotId}/decide": {
         parameters: {
             query?: never;
@@ -109,6 +130,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-summaries/{productId}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Corrections of a product's stock, newest first */
+        get: operations["listStockSummaryAdjustments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-items": {
         parameters: {
             query?: never;
@@ -121,6 +159,23 @@ export interface paths {
          * @description Workers and managers see the stock of their warehouses, admins all. A warehouseId or locationId outside the scope gives an empty page. Items with nothing on hand and nothing reserved are left out unless includeEmpty=true.
          */
         get: operations["listStockItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-adjustments/{adjustmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A stock adjustment with its notes and units (staff view) */
+        get: operations["getStockAdjustment"];
         put?: never;
         post?: never;
         delete?: never;
@@ -389,6 +444,83 @@ export interface components {
             /** @enum {string} */
             reason: "PRODUCT_INACTIVE" | "INSUFFICIENT_STOCK" | "NOT_IN_SINGLE_WAREHOUSE";
         };
+        CreateStockAdjustmentRequest: {
+            /** Format: uuid */
+            productId: string;
+            /**
+             * Format: uuid
+             * @description An active STORAGE location in one of the caller's warehouses
+             */
+            locationId: string;
+            /** @enum {string} */
+            reasonCode: "COUNT_CORRECTION" | "LOST" | "FOUND";
+            /**
+             * Format: int32
+             * @description QUANTITY products only: signed, not 0, negative for LOST, positive for FOUND
+             */
+            quantityDelta?: number;
+            /** @description SERIALIZED products only: the warehouse barcodes of the units, each once */
+            unitBarcodes?: string[];
+            /** @description For staff only; never shown to sellers */
+            note: string;
+            /** @description The only text the seller sees (in the notification) */
+            sellerNote?: string;
+        };
+        AdjustmentUnit: {
+            /** Format: uuid */
+            unitId: string;
+            barcode: string;
+            /** @enum {string} */
+            fromStatus: "AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST";
+            /** @enum {string} */
+            toStatus: "AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST";
+        };
+        StockAdjustmentDetailResponse: {
+            /** Format: uuid */
+            adjustmentId: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            /** Format: uuid */
+            sellerId: string;
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: uuid */
+            locationId: string;
+            /** @description Missing while the location is not known yet */
+            locationCode?: string;
+            /** Format: int32 */
+            quantityDelta: number;
+            /** @enum {string} */
+            reasonCode: "COUNT_CORRECTION" | "LOST" | "FOUND" | "DAMAGED";
+            /**
+             * @description DAMAGED only
+             * @enum {string}
+             */
+            damageReasonCode?: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
+            /**
+             * Format: uuid
+             * @description DAMAGED only
+             */
+            quarantineLotId?: string;
+            /** Format: uuid */
+            adjustedByUserId: string;
+            /** Format: date-time */
+            adjustedAt: string;
+            /** @description Staff only */
+            note: string;
+            /** @description What the seller was told */
+            sellerNote?: string;
+            /** @description Empty for QUANTITY products */
+            units: components["schemas"]["AdjustmentUnit"][];
+            /**
+             * Format: uuid
+             * @description DAMAGED only
+             */
+            quarantineLocationId?: string;
+            /** @description Damage photos; DAMAGED only */
+            attachmentIds: string[];
+        };
         DecideQuarantineLotRequest: {
             /**
              * Format: int64
@@ -610,6 +742,25 @@ export interface components {
             threshold?: number;
             lowStock: boolean;
         };
+        PagedModelSellerAdjustmentResponse: {
+            content: components["schemas"]["SellerAdjustmentResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        SellerAdjustmentResponse: {
+            /** Format: uuid */
+            adjustmentId: string;
+            /** Format: int32 */
+            quantityDelta: number;
+            /** @enum {string} */
+            reasonCode: "COUNT_CORRECTION" | "LOST" | "FOUND" | "DAMAGED";
+            /**
+             * @description DAMAGED only
+             * @enum {string}
+             */
+            damageReasonCode?: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
+            /** Format: date-time */
+            adjustedAt: string;
+        };
         PagedModelStockItemResponse: {
             content: components["schemas"]["StockItemResponse"][];
             page: components["schemas"]["PageMetadata"];
@@ -639,6 +790,43 @@ export interface components {
             available: number;
             /** Format: date-time */
             lastMovementAt?: string;
+        };
+        PagedModelStockAdjustmentResponse: {
+            content: components["schemas"]["StockAdjustmentResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        StockAdjustmentResponse: {
+            /** Format: uuid */
+            adjustmentId: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            /** Format: uuid */
+            sellerId: string;
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: uuid */
+            locationId: string;
+            /** @description Missing while the location is not known yet */
+            locationCode?: string;
+            /** Format: int32 */
+            quantityDelta: number;
+            /** @enum {string} */
+            reasonCode: "COUNT_CORRECTION" | "LOST" | "FOUND" | "DAMAGED";
+            /**
+             * @description DAMAGED only
+             * @enum {string}
+             */
+            damageReasonCode?: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
+            /**
+             * Format: uuid
+             * @description DAMAGED only
+             */
+            quarantineLotId?: string;
+            /** Format: uuid */
+            adjustedByUserId: string;
+            /** Format: date-time */
+            adjustedAt: string;
         };
         PagedModelQuarantineLotResponse: {
             content: components["schemas"]["QuarantineLotResponse"][];
@@ -1056,6 +1244,146 @@ export interface operations {
             };
         };
     };
+    listStockAdjustments: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+                productId?: string;
+                sellerId?: string;
+                reason?: "COUNT_CORRECTION" | "LOST" | "FOUND" | "DAMAGED";
+                createdFrom?: string;
+                createdTo?: string;
+                page?: number;
+                size?: number;
+                /** @description createdAt with asc or desc. Default createdAt,desc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of adjustments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelStockAdjustmentResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a manager or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    createStockAdjustment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID of this request; a repeated request returns the first answer */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStockAdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description The adjustment */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockAdjustmentDetailResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a warehouse manager (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown product (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description IDEMPOTENCY_KEY_IN_PROGRESS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED, INVALID_LOCATION, COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED, NEGATIVE_STOCK_NOT_ALLOWED, RESERVED_STOCK_PROTECTED, UNKNOWN_UNIT_BARCODE, UNIT_WAREHOUSE_MISMATCH, IDEMPOTENCY_KEY_REUSED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     decideQuarantineLot: {
         parameters: {
             query?: never;
@@ -1336,6 +1664,67 @@ export interface operations {
             };
         };
     };
+    listStockSummaryAdjustments: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of corrections */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelSellerAdjustmentResponse"];
+                };
+            };
+            /** @description Invalid productId or query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a seller or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown or another seller's product (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     listStockItems: {
         parameters: {
             query?: {
@@ -1384,6 +1773,64 @@ export interface operations {
             };
             /** @description Not warehouse staff or admin (ACCESS_DENIED) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getStockAdjustment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adjustmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The adjustment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockAdjustmentDetailResponse"];
+                };
+            };
+            /** @description adjustmentId is not a UUID (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a manager or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown adjustment or outside the caller's warehouses (RESOURCE_NOT_FOUND) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

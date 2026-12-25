@@ -383,6 +383,7 @@ Delayed notification. v1 has one type, `QUARANTINE_DECISION`:
 | `uq_scheduled_reminder_subject` | `(reminder_type, subject_id)` | Cancel on `QuarantineDispositionDecided`; idempotent creation |
 | `ix_scheduled_reminder_due` | `(due_at) WHERE status = 'PENDING'` | Scheduler: `SELECT ... WHERE status = 'PENDING' AND due_at <= now() ORDER BY due_at LIMIT :batch FOR UPDATE SKIP LOCKED` |
 | `ix_scheduled_reminder_finished` | `(updated_at) WHERE status <> 'PENDING'` | 90-day purge of finished reminders |
+| `ix_scheduled_reminder_notification` | `(notification_id) WHERE notification_id IS NOT NULL` | `ON DELETE SET NULL` while notifications are purged |
 
 **Processing rules**
 - **Scheduler:** runs e.g. every minute; `SKIP LOCKED` makes several instances safe.

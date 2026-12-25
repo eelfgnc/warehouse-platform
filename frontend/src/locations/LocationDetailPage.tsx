@@ -7,6 +7,7 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { formatDateTime } from '../products/labels';
 import { ProductStatus } from '../products/ProductStatus';
+import { STAFF_STOCK_PATH, STAFF_UNITS_PATH } from '../stock/staffPaths';
 import { useWarehouse } from '../warehouses/api';
 import { useCanMaintainLocations } from './access';
 import { useLocationAction, useLocationDetail } from './api';
@@ -113,6 +114,20 @@ function LocationCard({ location }: { location: Location }) {
         <Group>
           <Button component={Link} to={LOCATIONS_PATH} variant="default">
             Back to locations
+          </Button>
+          <Button
+            component={Link}
+            to={`${STAFF_STOCK_PATH}?locationId=${location.id}`}
+            variant="default"
+          >
+            View stock
+          </Button>
+          <Button
+            component={Link}
+            to={`${STAFF_UNITS_PATH}?locationId=${location.id}`}
+            variant="default"
+          >
+            View units
           </Button>
           {canMaintain && (
             <>

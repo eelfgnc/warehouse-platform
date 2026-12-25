@@ -12,6 +12,8 @@ import { STAFF_SELLERS_PATH } from '../sellers/paths';
 import { useWarehouses } from '../warehouses/api';
 import { holdReasonLabel, shortageReasonLabel, STATUS_LABELS, TYPE_LABELS } from './labels';
 import { OrderStatusBadge } from './OrderStatusBadge';
+import { PackShipButtons } from './PackShipButtons';
+import { PickOrderButton } from './PickOrderButton';
 import { STAFF_ORDERS_PATH } from './staffAccess';
 import { useStaffOrder } from './staffApi';
 import { StaffCancelOrderAction } from './StaffCancelOrderAction';
@@ -174,7 +176,8 @@ function Order({ order, refresh }: { order: StaffOrder; refresh: ReactNode }) {
         </Group>
         <Group>
           {refresh}
-          {/* The buttons for picking (#117) and for packing and shipping (#118) belong here. */}
+          <PickOrderButton order={order} />
+          <PackShipButtons order={order} />
           <StaffCancelOrderAction order={order} />
         </Group>
       </Group>

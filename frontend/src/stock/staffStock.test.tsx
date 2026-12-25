@@ -151,9 +151,8 @@ function answer(url: URL): Reply | Promise<Reply> {
   const product = { id: PRODUCT, sku: 'PHONE-1', name: 'Phone' };
   if (path === '/api/v1/products') return paged([product]);
   if (path === `/api/v1/products/${PRODUCT}`) return { body: product };
-  if (path === '/api/v1/staff-members') return paged([{ id: 's-9' }]);
-  if (path === '/api/v1/staff-members/s-9') {
-    return { body: { id: 's-9', keycloakUserId: ACTOR, firstName: 'Pat', lastName: 'Sample' } };
+  if (path === '/api/v1/staff-members') {
+    return paged([{ id: 's-9', keycloakUserId: ACTOR, firstName: 'Pat', lastName: 'Sample' }]);
   }
   return problem(404, 'RESOURCE_NOT_FOUND');
 }

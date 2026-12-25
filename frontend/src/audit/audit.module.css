@@ -1,0 +1,22 @@
+/* A link or button in a table or drawer is a touch target of its own (ADR-0016). */
+.target {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* IDs and free text have no spaces to break at. */
+.value {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.field {
+  margin: 0;
+}
+
+.nested {
+  padding-left: var(--mantine-spacing-sm);
+  border-left: 2px solid var(--mantine-color-default-border);
+}

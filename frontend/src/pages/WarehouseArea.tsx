@@ -19,6 +19,7 @@ import { STAFF_SELLERS_PATH } from '../sellers/paths';
 import { SellerDetailPage } from '../sellers/SellerDetailPage';
 import { SellerListPage } from '../sellers/SellerListPage';
 import StaffStockRoutes from '../stock/StaffStockRoutes';
+import TaskRoutes from '../tasks/TaskRoutes';
 import { AreaPage } from './AreaPage';
 import { NotFound } from './NotFound';
 
@@ -29,6 +30,7 @@ export default function WarehouseArea() {
   return (
     <Routes>
       <Route index element={<AreaPage title="Warehouse worker area" areaId="warehouse" />} />
+      <Route path="tasks/*" element={<TaskRoutes />} />
       <Route path="inbound-shipments" element={<StaffShipmentListPage />} />
       <Route path="inbound-shipments/:shipmentId" element={<StaffShipmentDetailPage />} />
       <Route element={<RequireRole roles={RECEIVERS} />}>

@@ -38,7 +38,8 @@ public abstract class IntegrationTestBase {
                 "inbound.inbound-shipment.events", "inbound.inbound-shipment.events.dlt",
                 "inventory.stock.events", "inventory.stock.events.dlt",
                 "inventory.quarantine-lot.events", "inventory.quarantine-lot.events.dlt",
-                "fulfillment.fulfillment-order.events", "fulfillment.fulfillment-order.events.dlt");
+                "fulfillment.fulfillment-order.events", "fulfillment.fulfillment-order.events.dlt",
+                "warehouse.task.events", "warehouse.task.events.dlt");
     }
 
     /** Created up front: on a busy machine the automatic creation can take longer than the producer waits. */

@@ -1,5 +1,5 @@
 import { Button, Group, Loader, Stack, Text, UnstyledButton } from '@mantine/core';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ApiError } from '../api/problem';
 import { errorMessage } from '../api/problemMessages';
 import { useAttachment, useAttachmentContent } from './api';
@@ -59,13 +59,23 @@ function Picture({ file, name }: { file: Attachment; name: string }) {
 }
 
 /** A file that is saved rather than shown, read when asked for. */
-function Download({ file, name }: { file: Attachment; name: string }) {
+function Download({
+  file,
+  name,
+  children,
+}: {
+  file: Attachment;
+  name: string;
+  /** What is known about the file, above the button. */
+  children: ReactNode;
+}) {
   const content = useAttachmentContent(file.id, false);
   return (
     <>
       <div className={classes.preview}>
         <Text fw={700}>PDF</Text>
       </div>
+      {children}
       <Button
         variant="default"
         loading={content.isFetching}
@@ -92,22 +102,29 @@ function Item({ id, position }: { id: string; position: number }) {
   const query = useAttachment(id, seen);
   const file = query.data;
   const name = file ? displayName(file.fileName) : `File ${position}`;
+  const about = file && (
+    <>
+      <Text size="sm" className={classes.name}>
+        {name}
+      </Text>
+      <Text size="sm" c="dimmed">
+        Uploaded by: {uploaderLabel(file.uploadedByRole)}
+      </Text>
+    </>
+  );
   return (
     <Stack ref={ref} gap="xs" className={classes.tile} role="listitem" aria-label={name}>
       {file ? (
-        <>
-          {IMAGE_TYPES.includes(file.contentType) ? (
+        IMAGE_TYPES.includes(file.contentType) ? (
+          <>
             <Picture file={file} name={name} />
-          ) : (
-            <Download file={file} name={name} />
-          )}
-          <Text size="sm" className={classes.name}>
-            {name}
-          </Text>
-          <Text size="sm" c="dimmed">
-            Uploaded by: {uploaderLabel(file.uploadedByRole)}
-          </Text>
-        </>
+            {about}
+          </>
+        ) : (
+          <Download file={file} name={name}>
+            {about}
+          </Download>
+        )
       ) : query.error && !query.isFetching ? (
         <Stack gap="xs" role="alert">
           <Text size="sm">

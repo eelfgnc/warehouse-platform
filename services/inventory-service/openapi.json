@@ -3361,6 +3361,11 @@
             "format" : "int32",
             "description" : "Low-stock threshold, if one is set"
           },
+          "thresholdVersion" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Version of the threshold, to change it; present exactly when threshold is"
+          },
           "lowStock" : {
             "type" : "boolean"
           }

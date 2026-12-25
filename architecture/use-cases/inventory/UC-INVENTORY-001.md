@@ -21,7 +21,7 @@
 
 ## Main flow
 
-1. **List:** `GET /api/v1/stock-summaries?productId=&lowStock=&q=&page=&size=&sort=`. inventory-service returns one entry per product of the seller (from the product read model, joined with the product totals and the threshold): `productId`, `sku`, `name`, `trackingMode`, `active`, `onHand`, `available`, `reserved`, `quarantined`, `threshold` (if set), `lowStock` (true if the threshold's alert state is `LOW`).
+1. **List:** `GET /api/v1/stock-summaries?productId=&lowStock=&q=&page=&size=&sort=`. inventory-service returns one entry per product of the seller (from the product read model, joined with the product totals and the threshold): `productId`, `sku`, `name`, `trackingMode`, `active`, `onHand`, `available`, `reserved`, `quarantined`, `threshold` and `thresholdVersion` (both only if a threshold is set; the version is the one `PUT /api/v1/low-stock-thresholds/{productId}` expects), `lowStock` (true if the threshold's alert state is `LOW`).
 2. **One product:** `GET /api/v1/stock-summaries/{productId}` returns the same fields for one product.
 3. **Corrections:** `GET /api/v1/stock-summaries/{productId}/adjustments?page=&size=` returns the product's stock adjustments as changes to the product total: `adjustmentId`, `quantityDelta`, `reasonCode` (`COUNT_CORRECTION`, `LOST`, `FOUND`, `DAMAGED`), `damageReasonCode` (for `DAMAGED`), `adjustedAt`; newest first.
 

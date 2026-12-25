@@ -39,7 +39,8 @@ class StockSummaryQueryRepository {
             SELECT p.product_id, p.sku, p.name, p.tracking_mode, p.active,
                    coalesce(s.on_hand, 0) AS on_hand, coalesce(s.available, 0) AS available,
                    coalesce(s.reserved, 0) AS reserved, coalesce(s.quarantined, 0) AS quarantined,
-                   t.threshold, coalesce(t.alert_state = 'LOW', false) AS low_stock
+                   t.threshold, t.version AS threshold_version,
+                   coalesce(t.alert_state = 'LOW', false) AS low_stock
             FROM product_summary p
             LEFT JOIN product_stock s ON s.product_id = p.product_id
             LEFT JOIN low_stock_threshold t ON t.product_id = p.product_id""";
@@ -107,6 +108,7 @@ class StockSummaryQueryRepository {
         return new StockSummaryResponse(rs.getObject("product_id", UUID.class), rs.getString("sku"),
                 rs.getString("name"), TrackingMode.valueOf(rs.getString("tracking_mode")), rs.getBoolean("active"),
                 rs.getInt("on_hand"), rs.getInt("available"), rs.getInt("reserved"), rs.getInt("quarantined"),
-                rs.getObject("threshold", Integer.class), rs.getBoolean("low_stock"));
+                rs.getObject("threshold", Integer.class), rs.getObject("threshold_version", Long.class),
+                rs.getBoolean("low_stock"));
     }
 }

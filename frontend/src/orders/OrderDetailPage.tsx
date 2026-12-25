@@ -4,6 +4,7 @@ import { formatAddress } from '../address/address';
 import { errorMessage } from '../api/problemMessages';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
+import { HistoryPanel } from '../history/HistoryPanel';
 import { formatDateTime } from '../products/labels';
 import { useOrder } from './api';
 import { CancelOrderAction } from './CancelOrderAction';
@@ -164,6 +165,7 @@ function OrderDetail({ basePath, orderId }: { basePath: string; orderId: string 
       <Details label="Recipient" rows={recipientRows(order)} />
       <Title order={3}>Products</Title>
       <Lines lines={order.lines} />
+      <HistoryPanel resourceType="FULFILLMENT_ORDER" resourceId={order.id} />
     </Stack>
   );
 }

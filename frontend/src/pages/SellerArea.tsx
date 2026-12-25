@@ -25,7 +25,7 @@ export default function SellerArea() {
       <Route path="products/new" element={<ProductCreatePage basePath={PRODUCTS} />} />
       <Route
         path="products/:productId"
-        element={<ProductDetailPage basePath={PRODUCTS} canEdit canChangeStatus />}
+        element={<ProductDetailPage basePath={PRODUCTS} canEdit canChangeStatus showHistory />}
       />
       <Route path="products/:productId/edit" element={<ProductEditPage basePath={PRODUCTS} />} />
       <Route path="inbound-shipments" element={<ShipmentListPage basePath={SHIPMENTS} />} />

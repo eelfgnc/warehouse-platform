@@ -44,6 +44,7 @@ npm run dev                  # http://localhost:5173
 - `src/lists`: URL-synced list state and date-range filter.
 - `src/pages`: areas (`/seller`, `/warehouse`, `/warehouse/manager`, `/admin`) with their routes, and the welcome page. Finished screens are listed as `screens` of their area in `src/auth/roles.ts`, which feeds the navigation and the start page of the area.
 - `src/notifications`: notification bell in the header (unread count, polled every 60 s) and the list at `/notifications`, for every signed-in user; `/warehouse/notifications` is the same page with touch sizes (UC-ACTIVITY-007).
+- `src/history`: the seller's activity history (UC-ACTIVITY-002), a panel on the product, shipment and order pages: `<HistoryPanel resourceType="..." resourceId={...} />`. Actors appear as roles only; an action without a wording shows as "Other activity".
 - `src/profile`: the seller's company profile under `/seller/profile` (UC-SELLER-008).
 - `src/orders/Staff*`: the staff view of fulfillment orders under `/warehouse/orders` (UC-FULFILLMENT-009): the lists to pick, to pack and to ship, the detail with the pick list, and cancelling for managers and admins (UC-FULFILLMENT-003). Staff names are found through `/staff-members` (managers and admins), otherwise a short user ID is shown.
 - `src/products`: product screens (UC-CATALOG-001 to 004) and the reference for a feature folder: `api.ts` (TanStack Query hooks on the generated types), pages, form, and tests against a stubbed `fetch`.

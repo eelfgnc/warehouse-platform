@@ -58,6 +58,7 @@ export const AREAS: readonly Area[] = [
       { label: 'Inbound shipments', path: '/seller/inbound-shipments' },
       { label: 'Orders', path: '/seller/orders' },
       { label: 'Stock', path: '/seller/stock' },
+      { label: 'Quarantine', path: '/seller/quarantine' },
       { label: 'Company profile', path: '/seller/profile' },
     ],
   },

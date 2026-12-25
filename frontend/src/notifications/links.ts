@@ -8,7 +8,7 @@ export interface NotificationLink {
 
 /**
  * The screen of the linked resource, if the user has one. There is no link for resource types
- * without a screen (quarantine lot, task) and for types that are not known here.
+ * without a screen (task) and for types that are not known here.
  */
 export function notificationLink(
   { linkResourceType, linkResourceId }: Notification,
@@ -30,6 +30,8 @@ export function notificationLink(
       return seller ? { to: `/seller/products/${id}`, label: 'View product' } : undefined;
     case 'FULFILLMENT_ORDER':
       return seller ? { to: `/seller/orders/${id}`, label: 'View order' } : undefined;
+    case 'QUARANTINE_LOT':
+      return seller ? { to: `/seller/quarantine/${id}`, label: 'View lot' } : undefined;
     default:
       return undefined;
   }

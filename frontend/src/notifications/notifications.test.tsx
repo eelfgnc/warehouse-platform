@@ -313,6 +313,7 @@ describe('notification links', () => {
     expect(to('FULFILLMENT_ORDER', 'SELLER')).toBe('/seller/orders/r');
     expect(to('SELLER_APPLICATION', 'ADMIN')).toBe('/admin/seller-applications/r');
     expect(to('SELLER_APPLICATION')).toBe('/apply');
+    expect(to('QUARANTINE_LOT', 'SELLER')).toBe('/seller/quarantine/r');
   });
 
   it('has no link without a screen or without access to it', () => {
@@ -320,7 +321,7 @@ describe('notification links', () => {
     expect(to('INBOUND_SHIPMENT', 'WAREHOUSE_WORKER')).toBeUndefined();
     expect(to('PRODUCT', 'ADMIN')).toBeUndefined();
     expect(to('FULFILLMENT_ORDER')).toBeUndefined();
-    expect(to('QUARANTINE_LOT', 'SELLER')).toBeUndefined();
+    expect(to('QUARANTINE_LOT', 'WAREHOUSE_MANAGER')).toBeUndefined();
     expect(to('TASK', 'WAREHOUSE_MANAGER')).toBeUndefined();
     expect(to(undefined, 'SELLER')).toBeUndefined();
   });

@@ -6,5 +6,7 @@ export type UnitDetail = components['schemas']['UnitDetailResponse'];
 export type UnitHistoryEntry = components['schemas']['UnitHistoryEntry'];
 export type UnitStatus = Unit['status'];
 export type HistoryCause = UnitHistoryEntry['cause'];
+export type Threshold = components['schemas']['LowStockThresholdResponse'];
+export type Adjustment = components['schemas']['SellerAdjustmentResponse'];
 export type StockListQuery = NonNullable<operations['listStockSummaries']['parameters']['query']>;
 export type UnitListQuery = NonNullable<operations['listInventoryUnits']['parameters']['query']>;

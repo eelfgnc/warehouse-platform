@@ -13,7 +13,19 @@ interface Props {
   inputRef: Ref<HTMLInputElement>;
   onScanText: (text: string) => void;
   onChange: (barcodes: string[]) => void;
+  /** How many one request takes. */
+  max?: number;
+  /** How the list and its limit are worded. */
+  words?: { units: string; full: string };
 }
+
+const MOVE_WORDS = {
+  units: 'to move',
+  full: `one move holds at most ${MAX_UNITS} units. Move these first.`,
+};
+
+/** So many rows are drawn at once; a long list would make every further scan slow. */
+const SHOWN = 100;
 
 /** What the last scan did. The number makes a repeated answer be announced again. */
 interface Answer {
@@ -32,7 +44,10 @@ export function BarcodeList({
   inputRef,
   onScanText,
   onChange,
+  max = MAX_UNITS,
+  words = MOVE_WORDS,
 }: Props) {
+  const [all, setAll] = useState(false);
   const [answer, setAnswer] = useState<Answer>();
   const tell = (refused: boolean, text: string) =>
     setAnswer((last) => ({ number: (last?.number ?? 0) + 1, refused, text }));
@@ -43,16 +58,18 @@ export function BarcodeList({
     if (!barcode) return;
     onScanText('');
     if (barcodes.includes(barcode)) tell(true, `${barcode} is already in the list.`);
-    else if (barcodes.length >= MAX_UNITS) {
-      tell(
-        true,
-        `${barcode} was not added: one move holds at most ${MAX_UNITS} units. Move these first.`,
-      );
+    else if (barcodes.length >= max) {
+      tell(true, `${barcode} was not added: ${words.full}`);
     } else {
       onChange([...barcodes, barcode]);
       tell(false, `${barcode} added.`);
     }
   };
+
+  // the newest first, where the eyes are; refused ones are always drawn
+  const rows = [...barcodes]
+    .reverse()
+    .filter((barcode, index) => all || index < SHOWN || barcode in problems);
 
   return (
     <Stack gap="xs">
@@ -85,10 +102,9 @@ export function BarcodeList({
         </Alert>
       )}
       <Text fw={500}>
-        {barcodes.length} of at most {MAX_UNITS} units to move
+        {barcodes.length} of at most {max} units {words.units}
       </Text>
-      {/* the newest first, where the eyes are */}
-      {[...barcodes].reverse().map((barcode) => (
+      {rows.map((barcode) => (
         <Paper
           key={barcode}
           withBorder
@@ -122,6 +138,13 @@ export function BarcodeList({
           </Group>
         </Paper>
       ))}
+      {rows.length < barcodes.length && (
+        <Group>
+          <Button variant="default" onClick={() => setAll(true)}>
+            Show all {barcodes.length} units
+          </Button>
+        </Group>
+      )}
     </Stack>
   );
 }

@@ -26,6 +26,7 @@ import {
 import { MOVES_PATH } from './paths';
 import { TargetLocationField } from './TargetLocationField';
 import type { MoveInput } from './types';
+import { useScannerFocus } from './useScannerFocus';
 
 interface Attempt {
   input: MoveInput;
@@ -61,19 +62,7 @@ export function MoveForm({ stock }: { stock: StaffStockItem }) {
   const { getValues } = form;
   const hasChanges = useCallback(() => !completed.current && hasEntries(getValues()), [getValues]);
 
-  // A scanner types wherever the focus is. After a tap beside the fields, or on a button, its
-  // characters would be lost and its Enter would press that button.
-  useEffect(() => {
-    const redirect = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement;
-      if (event.key.length !== 1 || event.key === ' ') return;
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (target.closest('input, textarea, select, [role="dialog"]')) return;
-      (targetField.current ?? scanField.current)?.focus();
-    };
-    document.addEventListener('keydown', redirect);
-    return () => document.removeEventListener('keydown', redirect);
-  }, []);
+  useScannerFocus(targetField, scanField);
 
   // the field that had the focus is gone with the choice of the target: go on to what moves
   const targetId = values.target?.id;

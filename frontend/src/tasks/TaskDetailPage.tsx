@@ -7,6 +7,7 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { codeOf } from '../inbound/outcome';
 import { SellerName } from '../inbound/SellerName';
+import { useStaffNames } from '../orders/staffNames';
 import { formatDateTime } from '../products/labels';
 import { STAFF_SELLERS_PATH } from '../sellers/paths';
 import classes from '../staff/staff.module.css';
@@ -22,15 +23,19 @@ import type { Task, TaskAssignment } from './types';
 
 const WAREHOUSE_SORT = ['code,asc'];
 
-/** Users are only known by ID here. */
-const user = (id: string) => `user ${id.slice(0, 8)}`;
+/** The API names users only by ID; a name is found for managers and admins. */
+type UserName = (userId: string) => string;
 
-function headerRows(t: Task, warehouse: string): [string, ReactNode][] {
+function headerRows(t: Task, warehouse: string, userName: UserName): [string, ReactNode][] {
   const rows: [string, ReactNode][] = [
     ['Warehouse', warehouse],
     [
       'Seller',
-      <Anchor component={Link} to={`${STAFF_SELLERS_PATH}/${t.sellerId}`} className={classes.rowLink}>
+      <Anchor
+        component={Link}
+        to={`${STAFF_SELLERS_PATH}/${t.sellerId}`}
+        className={classes.rowLink}
+      >
         <SellerName sellerId={t.sellerId} />
       </Anchor>,
     ],
@@ -40,7 +45,7 @@ function headerRows(t: Task, warehouse: string): [string, ReactNode][] {
   if (t.assignedAt) rows.push(['Assigned', formatDateTime(t.assignedAt)]);
   if (t.startedAt) rows.push(['Started', formatDateTime(t.startedAt)]);
   if (t.completedAt) {
-    const by = t.completedByUserId ? ` by ${user(t.completedByUserId)}` : '';
+    const by = t.completedByUserId ? ` by ${userName(t.completedByUserId)}` : '';
     rows.push(['Completed', `${formatDateTime(t.completedAt)}${by}`]);
   }
   if (t.cancelledAt) rows.push(['Cancelled', formatDateTime(t.cancelledAt)]);
@@ -48,7 +53,7 @@ function headerRows(t: Task, warehouse: string): [string, ReactNode][] {
   return rows;
 }
 
-function History({ entries }: { entries: TaskAssignment[] }) {
+function History({ entries, userName }: { entries: TaskAssignment[]; userName: UserName }) {
   return (
     <Table.ScrollContainer minWidth={600}>
       <Table withTableBorder striped aria-label="Assignment history">
@@ -68,7 +73,7 @@ function History({ entries }: { entries: TaskAssignment[] }) {
               <Table.Td>{e.from?.displayName ?? '-'}</Table.Td>
               <Table.Td>{e.to?.displayName ?? 'No worker'}</Table.Td>
               <Table.Td>{REASON_LABELS[e.reason] ?? e.reason}</Table.Td>
-              <Table.Td>{e.changedByUserId ? user(e.changedByUserId) : 'System'}</Table.Td>
+              <Table.Td>{e.changedByUserId ? userName(e.changedByUserId) : 'System'}</Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>
@@ -90,6 +95,13 @@ function TaskDetail({ taskId }: { taskId: string }) {
   const start = useStartTask(taskId);
   const task = query.data;
   const warehouse = useWarehouses(WAREHOUSE_SORT).data?.find((w) => w.id === task?.warehouseId);
+
+  const userName = useStaffNames(
+    [
+      task?.completedByUserId,
+      ...(task?.assignmentHistory.map((e) => e.changedByUserId) ?? []),
+    ].filter((id) => id !== undefined),
+  );
 
   const back = (
     <Button component={Link} to={TASKS_PATH} variant="default">
@@ -202,6 +214,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
           {headerRows(
             task,
             warehouse ? `${warehouse.code} - ${warehouse.name}` : task.warehouseId,
+            userName,
           ).map(([label, value]) => (
             <Table.Tr key={label}>
               <Table.Th w={220}>{label}</Table.Th>
@@ -213,7 +226,7 @@ function TaskDetail({ taskId }: { taskId: string }) {
       {task.source && <TaskSourceDetails source={task.source} />}
       <Title order={3}>Assignment history</Title>
       {task.assignmentHistory.length > 0 ? (
-        <History entries={task.assignmentHistory} />
+        <History entries={task.assignmentHistory} userName={userName} />
       ) : (
         'Nobody has been assigned yet.'
       )}

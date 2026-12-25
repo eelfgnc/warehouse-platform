@@ -42,9 +42,7 @@ export function useTask(id: string) {
   return useQuery({
     queryKey: keys.detail(id),
     queryFn: async ({ signal }) =>
-      unwrap(
-        await api.GET('/api/v1/tasks/{taskId}', { params: { path: { taskId: id } }, signal }),
-      ),
+      unwrap(await api.GET('/api/v1/tasks/{taskId}', { params: { path: { taskId: id } }, signal })),
     refetchInterval: TASK_POLL_MS,
   });
 }
@@ -54,8 +52,7 @@ export function useOwnStaffMember(enabled: boolean) {
   const api = useWarehouseApi();
   return useQuery({
     queryKey: keys.me,
-    queryFn: async ({ signal }) =>
-      unwrap(await api.GET('/api/v1/staff-members/me', { signal })),
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/staff-members/me', { signal })),
     enabled,
     staleTime: Infinity,
   });

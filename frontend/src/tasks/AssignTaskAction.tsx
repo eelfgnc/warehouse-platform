@@ -11,9 +11,10 @@ import { useAssignees, useAssignTask } from './api';
 import { isOpenStatus, TYPE_LABELS } from './labels';
 import type { Task } from './types';
 
-const MESSAGES: Record<string, string> = {
-  CONCURRENT_MODIFICATION:
-    'This task changed in the meantime. Close this dialog, check the task and try again.',
+const STALE_MESSAGE =
+  'This task changed in the meantime. Close this dialog, check the task and try again.';
+const MESSAGES: Partial<Record<string, string>> = {
+  CONCURRENT_MODIFICATION: STALE_MESSAGE,
   INVALID_STATE_TRANSITION: 'This task is completed or cancelled, so it cannot be assigned.',
 };
 
@@ -27,16 +28,19 @@ export function AssignTaskAction({ task }: { task: Task }) {
   const assignees = useAssignees(task.warehouseId, dialog.opened);
   const [errors, setErrors] = useState<string[]>([]);
   const [unconfirmed, setUnconfirmed] = useState(false);
+  const members = assignees.data ?? [];
   const form = useForm<{ assigneeStaffMemberId: string }>({
     initialValues: { assigneeStaffMemberId: '' },
-    validate: { assigneeStaffMemberId: (value) => (value ? null : 'Select a person') },
+    // someone who has left the list (deactivated) must be chosen again
+    validate: {
+      assigneeStaffMemberId: (value) =>
+        members.some((m) => m.id === value) ? null : 'Select a person',
+    },
   });
   const assignable = isOpenStatus(task.status);
   const stale = dialog.stale && !assign.isSuccess && !assign.isPending;
   const action = task.assignee ? 'Reassign' : 'Assign';
 
-  const members = assignees.data ?? [];
-  // someone who has left the list (deactivated) must be chosen again
   const chosen = members.find((m) => m.id === form.values.assigneeStaffMemberId);
 
   const confirm = form.onSubmit(async ({ assigneeStaffMemberId }) => {
@@ -101,9 +105,9 @@ export function AssignTaskAction({ task }: { task: Task }) {
                 </Stack>
               </Alert>
             )}
-            {stale && errors.length === 0 && (
+            {stale && !errors.includes(STALE_MESSAGE) && (
               <Alert color="blue" role="alert">
-                {MESSAGES.CONCURRENT_MODIFICATION}
+                {STALE_MESSAGE}
               </Alert>
             )}
             <Text>
@@ -156,7 +160,7 @@ export function AssignTaskAction({ task }: { task: Task }) {
               </Button>
               <Button
                 type="submit"
-                disabled={!assignable || stale || !chosen}
+                disabled={!assignable || stale || !assignees.data}
                 loading={form.submitting}
               >
                 Confirm

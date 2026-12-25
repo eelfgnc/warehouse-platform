@@ -40,6 +40,9 @@ const statusesOf = (view: View): TaskStatus[] | undefined => {
   return view === 'open' ? OPEN_STATUSES : [view];
 };
 
+const count = (n: number, noun: string) =>
+  `${n.toLocaleString('en-US')} ${n === 1 ? noun : `${noun}s`}`;
+
 /** UC-WAREHOUSE-025: a worker's own tasks, or the board of a manager or admin. */
 export function TaskListPage() {
   const navigate = useNavigate();
@@ -85,6 +88,7 @@ export function TaskListPage() {
     {
       accessor: 'type',
       title: 'Task',
+      noWrap: true,
       sortable: true,
       render: (t) => (
         <Anchor
@@ -103,7 +107,7 @@ export function TaskListPage() {
       title: 'Contents',
       render: (t) =>
         t.source
-          ? `${t.source.lineCount.toLocaleString('en-US')} lines, ${t.source.totalQuantity.toLocaleString('en-US')} units`
+          ? `${count(t.source.lineCount, 'line')}, ${count(t.source.totalQuantity, 'unit')}`
           : '-',
     },
     { accessor: 'sellerId', title: 'Seller', render: (t) => <SellerName sellerId={t.sellerId} /> },

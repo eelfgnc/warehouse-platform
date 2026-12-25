@@ -5,7 +5,7 @@ The single source of truth for stock (see `architecture/services/inventory-servi
 warehouses and locations, the stock model with put away, the internal availability check, the reservation of
 fulfillment orders, the seller views of stock totals and serialized units, and quarantine lots from inspection
 rejections with their seller and staff views, low-stock thresholds with their alerts, and stock adjustments
-(count correction, lost, found) with their history.
+(count correction, lost, found, damaged) with their history.
 
 | Item | Value |
 |---|---|
@@ -89,7 +89,7 @@ product dead-letters the whole event. A line gets one lot, also after a replay.
 
 `GET /api/v1/quarantine-lots[/{lotId}]` is the seller view (`SELLER`, `ADMIN`), without warehouse, location or staff
 data; `GET /api/v1/ops/quarantine-lots[/{lotId}]` is the staff view, limited to the caller's `warehouse_ids`.
-Return and lots from `DAMAGED` adjustments are later issues.
+Lots also come from `DAMAGED` adjustments (below) and behave the same. Return is a later issue.
 
 `POST /api/v1/quarantine-lots/{lotId}/decide` (UC-INVENTORY-006, `SELLER`, `Idempotency-Key` required) records the
 seller's final decision: `DISPOSE` sets `DISPOSAL_REQUESTED`, `RETURN_TO_SELLER` with a complete recipient sets
@@ -188,9 +188,20 @@ The `note` is staff-only: not in events, audit details, seller views or logs. Th
 `ADMIN`). `GET /api/v1/stock-summaries/{productId}/adjustments` (`SELLER`, `ADMIN`) is the seller's history: delta,
 reason and time.
 
-`DAMAGED` (#151) is not written yet; the tables and the read side have its columns. The adjustment's `seller_note`
-becomes the reason note of the new lot (never the staff `note`); insert the lot before the adjustment (the lot's foreign
-key is deferred).
+### Damaged goods (UC-INVENTORY-009)
+
+`DAMAGED` additionally takes `damageReasonCode` (required), `quarantineLocationId` (required: an active `QUARANTINE`
+location in the warehouse of `locationId`, which stays an active `STORAGE` location) and up to 10 `attachmentIds`. The
+goods leave the stock item and go into a new lot with source `ADJUSTMENT` at the quarantine location: `on_hand` falls,
+`product_stock.quarantined` rises (ledger `ADJUSTMENT` and `QUARANTINE_IN`), units become `QUARANTINED` there, and both
+`StockAdjusted` and `QuarantineLotCreated` are published with their audit entries. The `sellerNote` (required for the
+damage reason `OTHER`) is the lot's reason note. `quarantine.DamagedLotService` creates the lot with the code of the
+inspection lots. The lot is inserted before the adjustment (its foreign key is deferred).
+
+**Photos** are checked with attachment-service (`POST /internal/v1/attachment-validations`, the caller's token,
+`ATTACHMENT_SERVICE_URL`) after the idempotency key is claimed and before the transaction, so no lock waits for it and
+a replay does not ask again (`IdempotencyService.executeAfter`). A bad ID is `422 INVALID_ATTACHMENT`, no usable answer
+`503`. Without `attachmentIds` it is not called.
 
 ## Staff views (UC-INVENTORY-003)
 
@@ -227,6 +238,9 @@ It builds this folder, starts PostgreSQL, Kafka and Keycloak first (healthy), an
 issuer stays `http://localhost:8180/realms/warehouse` and is validated; only the signing keys are fetched from
 `keycloak:8180` inside the compose network. In the `apps` profile the gateway reaches the service through
 `INVENTORY_SERVICE_URL` (default: the published host port).
+
+The profile does not set `ATTACHMENT_SERVICE_URL` yet, so a `DAMAGED` adjustment with photos answers `503` in a
+container until it does.
 
 The profile does not set the backfill variables yet (`INVENTORY_SERVICE_CLIENT_SECRET`, `KEYCLOAK_TOKEN_URI`,
 `CATALOG_SERVICE_URL`, `WAREHOUSE_SERVICE_URL`). Until it does, a container starts, logs the backfill warning and

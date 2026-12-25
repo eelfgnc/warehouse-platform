@@ -72,7 +72,24 @@ public class IdempotencyService {
      */
     public ResponseEntity<?> execute(UUID callerId, String key, String operation, String requestHash,
                                      Supplier<ResponseEntity<?>> operationBody, UnaryOperator<Object> storedBody) {
+        return run(callerId, key, operation, requestHash, () -> { }, operationBody, storedBody);
+    }
+
+    /**
+     * Like {@link #execute(UUID, String, String, String, Supplier)}, with a step that runs after the key is claimed and
+     * before the transaction begins, for example a call to another service that must not hold locks. A replay skips
+     * it; if it throws, the key is released.
+     */
+    public ResponseEntity<?> executeAfter(UUID callerId, String key, String operation, String requestHash,
+                                          Runnable beforeTransaction, Supplier<ResponseEntity<?>> operationBody) {
+        return run(callerId, key, operation, requestHash, beforeTransaction, operationBody, UnaryOperator.identity());
+    }
+
+    private ResponseEntity<?> run(UUID callerId, String key, String operation, String requestHash,
+                                  Runnable beforeTransaction, Supplier<ResponseEntity<?>> operationBody,
+                                  UnaryOperator<Object> storedBody) {
         if (key == null) {
+            beforeTransaction.run();
             return business.execute(status -> operationBody.get());
         }
         switch (begin(callerId, key, operation, requestHash)) {
@@ -85,6 +102,7 @@ public class IdempotencyService {
         }
         boolean stored = false;
         try {
+            beforeTransaction.run();
             ResponseEntity<?> response = business.execute(status -> {
                 ResponseEntity<?> result = operationBody.get();
                 if (!result.getStatusCode().is2xxSuccessful()) {

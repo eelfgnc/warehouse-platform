@@ -112,18 +112,25 @@ class StockAdjustmentRepository {
         }
     }
 
-    /** Moves the units between {@code AVAILABLE} and {@code LOST}, with their history. */
+    /**
+     * Moves the units between {@code AVAILABLE} and {@code LOST}, or from {@code AVAILABLE} into the quarantine lot of
+     * a damage, with their history. The lot must exist.
+     */
     void changeUnits(NewAdjustment adjustment, UnitStatus from, UnitStatus to) {
         String[] unitIds = adjustment.units().stream().map(u -> u.id().toString()).toArray(String[]::new);
         String[] historyIds = adjustment.units().stream().map(u -> Ids.newId().toString()).toArray(String[]::new);
-        // a lost unit has no location (state machine 5.2)
-        UUID location = to == UnitStatus.LOST ? null : adjustment.locationId();
+        var damage = adjustment.damage();
+        // a lost unit has no location (state machine 5.2); a damaged one is in quarantine (TL-35)
+        UUID location = damage != null ? damage.quarantineLocationId()
+                : to == UnitStatus.LOST ? null : adjustment.locationId();
         int changed = jdbc.sql("""
                         UPDATE inventory_unit SET status = :to, location_id = :location, current_reservation_id = NULL,
-                            updated_at = now(), updated_by = :user, version = version + 1
+                            quarantine_lot_id = :lot, quarantine_reason_code = :reason, updated_at = now(), updated_by = :user, version = version + 1
                         WHERE id = ANY(CAST(:units AS uuid[])) AND status = :from""")
                 .param("to", to.name())
                 .param("location", location, Types.OTHER)
+                .param("lot", damage == null ? null : damage.quarantineLotId(), Types.OTHER)
+                .param("reason", damage == null ? null : damage.reason().name(), Types.VARCHAR)
                 .param("user", adjustment.adjustedBy())
                 .param("units", unitIds)
                 .param("from", from.name())
@@ -166,14 +173,18 @@ class StockAdjustmentRepository {
     /** The record itself and its ledger row. */
     void insert(NewAdjustment a) {
         Timestamp at = Timestamp.from(a.adjustedAt());
+        var damage = a.damage();
         jdbc.sql("""
                         INSERT INTO stock_adjustment (id, seller_id, product_id, sku, tracking_mode, warehouse_id,
                                                       location_id, stock_item_id, quantity_delta, reason_code, note,
-                                                      seller_note, adjusted_at, created_at, created_by)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
+                                                      seller_note, damage_reason_code, quarantine_lot_id,
+                                                      quarantine_location_id, adjusted_at, created_at, created_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
                 .params(a.id(), a.sellerId(), a.productId(), a.sku(), a.trackingMode().name(), a.warehouseId(),
                         a.locationId(), a.stockItemId(), a.quantityDelta(), a.reason().name(), a.note(),
-                        a.sellerNote(), at, at, a.adjustedBy())
+                        a.sellerNote(), damage == null ? null : damage.reason().name(),
+                        damage == null ? null : damage.quarantineLotId(),
+                        damage == null ? null : damage.quarantineLocationId(), at, at, a.adjustedBy())
                 .update();
         jdbc.sql("""
                         INSERT INTO stock_movement (id, seller_id, product_id, warehouse_id, location_id,

@@ -74,6 +74,11 @@ springdoc:
     enabled: false
 
 inventory:
+  # validates the damage photos of an adjustment with the caller's token (UC-ATTACHMENT-004)
+  attachment:
+    url: ${ATTACHMENT_SERVICE_URL:http://localhost:8087}
+    connect-timeout: 2s
+    read-timeout: 5s
   # fills empty read models on start (UC-INVENTORY-019); READ_MODEL_BACKFILL=force reads everything again
   backfill:
     mode: ${READ_MODEL_BACKFILL:}

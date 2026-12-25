@@ -51,7 +51,7 @@ public abstract class SellerViewTestBase extends IntegrationTestBase {
                 .params(UUID.randomUUID(), sellerId, productId, threshold, state).update();
     }
 
-    /** A {@code DAMAGED} adjustment of 2 with its stock item, for the lot that no code creates yet. */
+    /** A {@code DAMAGED} adjustment of 2 with its stock item, for a lot whose rows a test writes itself. */
     protected void damagedAdjustment(UUID id, UUID sellerId, UUID productId, UUID warehouseId, UUID lotId,
                                      String createdAt) {
         jdbc.sql("INSERT INTO product_stock (product_id, seller_id) VALUES (?, ?) ON CONFLICT DO NOTHING")

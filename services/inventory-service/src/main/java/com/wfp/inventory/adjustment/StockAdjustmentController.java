@@ -64,7 +64,7 @@ class StockAdjustmentController {
 
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('WAREHOUSE_MANAGER')")
-    @Operation(operationId = CREATE, summary = "Correct stock at a location (count correction, lost, found)")
+    @Operation(operationId = CREATE, summary = "Correct stock at a location (count correction, lost, found, damaged)")
     @Parameter(name = IdempotencyService.HEADER, in = ParameterIn.HEADER, required = true,
             description = "UUID of this request; a repeated request returns the first answer",
             schema = @Schema(type = "string", maxLength = 64))
@@ -76,7 +76,8 @@ class StockAdjustmentController {
     @ApiResponse(responseCode = "403", description = "Not a warehouse manager (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
     @ApiResponse(responseCode = "404", description = "Unknown product (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
     @ApiResponse(responseCode = "409", description = "IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
-    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, INVALID_LOCATION, COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED, NEGATIVE_STOCK_NOT_ALLOWED, RESERVED_STOCK_PROTECTED, UNKNOWN_UNIT_BARCODE, UNIT_WAREHOUSE_MISMATCH, IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, INVALID_LOCATION, COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED, DAMAGE_REASON_REQUIRED, REJECTION_NOTE_REQUIRED, QUARANTINE_LOCATION_REQUIRED, INVALID_ATTACHMENT, NEGATIVE_STOCK_NOT_ALLOWED, RESERVED_STOCK_PROTECTED, UNKNOWN_UNIT_BARCODE, UNIT_WAREHOUSE_MISMATCH, IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "503", description = "attachment-service cannot be asked about the photos (SERVICE_UNAVAILABLE); nothing is stored", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
     ResponseEntity<?> create(
             @Parameter(hidden = true) @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
             @Valid @RequestBody CreateStockAdjustmentRequest request, HttpServletRequest http) {
@@ -85,7 +86,8 @@ class StockAdjustmentController {
             throw ApiException.invalidParameter(IdempotencyService.HEADER, "REQUIRED", "is required");
         }
         String hash = hasher.hash(CREATE, http.getRequestURI(), json.writeValueAsString(request));
-        return idempotency.execute(user.userId(), idempotencyKey, CREATE, hash, () -> {
+        Runnable photos = () -> service.checkAttachments(user, request);
+        return idempotency.executeAfter(user.userId(), idempotencyKey, CREATE, hash, photos, () -> {
             var created = service.create(user, request);
             return ResponseEntity.created(URI.create("/api/v1/stock-adjustments/" + created.adjustmentId()))
                     .body(created);

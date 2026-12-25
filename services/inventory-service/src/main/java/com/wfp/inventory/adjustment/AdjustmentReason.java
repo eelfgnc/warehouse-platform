@@ -1,6 +1,6 @@
 package com.wfp.inventory.adjustment;
 
-/** Why stock was adjusted. {@code DAMAGED} is read already, but no code writes it yet. */
+/** Why stock was adjusted. {@code DAMAGED} moves the goods into a quarantine lot. */
 public enum AdjustmentReason {
     COUNT_CORRECTION, LOST, FOUND, DAMAGED
 }

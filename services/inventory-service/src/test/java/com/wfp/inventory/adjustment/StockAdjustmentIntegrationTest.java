@@ -298,9 +298,7 @@ class StockAdjustmentIntegrationTest extends StaffViewTestBase {
                 "\"unitBarcodes\":[\"IU1\"]")) {
             problem(send(body(phone, location, "LOST", fields)), 422, "VALIDATION_FAILED");
         }
-        for (String reason : List.of("BROKEN", "DAMAGED")) {
-            problem(send(quantity(reason, -1)), 422, "VALIDATION_FAILED");
-        }
+        problem(send(quantity("BROKEN", -1)), 422, "VALIDATION_FAILED");
         problem(send("{\"reasonCode\":\"LOST\",\"note\":\"n\"}"), 422, "VALIDATION_FAILED");
         problem(send("{"), 400, "MALFORMED_REQUEST");
         problem(send(body(product, location, "LOST", "\"quantityDelta\":\"-1\",\"note\":\"n\"")), 400,
@@ -513,7 +511,7 @@ class StockAdjustmentIntegrationTest extends StaffViewTestBase {
         problem(fetch(own, ADJUSTMENTS + "/abc"), 400, "VALIDATION_FAILED");
     }
 
-    /** UC-INVENTORY-010 criterion 2: the read side of a damaged adjustment, which no code writes yet. */
+    /** UC-INVENTORY-010 criterion 2: the read side of a damaged adjustment, from rows written directly. */
     @Test
     void theDetailOfADamagedAdjustmentNamesItsLot() throws Exception {
         UUID id = UUID.randomUUID();

@@ -51,7 +51,7 @@ export interface paths {
          */
         get: operations["listStockAdjustments"];
         put?: never;
-        /** Correct stock at a location (count correction, lost, found) */
+        /** Correct stock at a location (count correction, lost, found, damaged) */
         post: operations["createStockAdjustment"];
         delete?: never;
         options?: never;
@@ -453,18 +453,30 @@ export interface components {
              */
             locationId: string;
             /** @enum {string} */
-            reasonCode: "COUNT_CORRECTION" | "LOST" | "FOUND";
+            reasonCode: "COUNT_CORRECTION" | "LOST" | "FOUND" | "DAMAGED";
             /**
              * Format: int32
-             * @description QUANTITY products only: signed, not 0, negative for LOST, positive for FOUND
+             * @description QUANTITY products only: signed, not 0, negative for LOST and DAMAGED, positive for FOUND
              */
             quantityDelta?: number;
             /** @description SERIALIZED products only: the warehouse barcodes of the units, each once */
             unitBarcodes?: string[];
             /** @description For staff only; never shown to sellers */
             note: string;
-            /** @description The only text the seller sees (in the notification) */
+            /** @description The only text the seller sees: in the notification and, for DAMAGED, as the reason note of the quarantine lot. Required for the damage reason OTHER */
             sellerNote?: string;
+            /**
+             * @description DAMAGED only, and required for it
+             * @enum {string}
+             */
+            damageReasonCode?: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
+            /** @description DAMAGED only: photos of the damage, each once */
+            attachmentIds?: string[];
+            /**
+             * Format: uuid
+             * @description DAMAGED only, and required for it: an active QUARANTINE location in the warehouse of locationId
+             */
+            quarantineLocationId?: string;
         };
         AdjustmentUnit: {
             /** Format: uuid */
@@ -1373,8 +1385,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
-            /** @description VALIDATION_FAILED, INVALID_LOCATION, COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED, NEGATIVE_STOCK_NOT_ALLOWED, RESERVED_STOCK_PROTECTED, UNKNOWN_UNIT_BARCODE, UNIT_WAREHOUSE_MISMATCH, IDEMPOTENCY_KEY_REUSED */
+            /** @description VALIDATION_FAILED, INVALID_LOCATION, COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED, DAMAGE_REASON_REQUIRED, REJECTION_NOTE_REQUIRED, QUARANTINE_LOCATION_REQUIRED, INVALID_ATTACHMENT, NEGATIVE_STOCK_NOT_ALLOWED, RESERVED_STOCK_PROTECTED, UNKNOWN_UNIT_BARCODE, UNIT_WAREHOUSE_MISMATCH, IDEMPOTENCY_KEY_REUSED */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description attachment-service cannot be asked about the photos (SERVICE_UNAVAILABLE); nothing is stored */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

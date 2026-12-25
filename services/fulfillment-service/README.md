@@ -4,7 +4,7 @@ Runs outbound orders: standard fulfillment orders and return-to-seller orders, w
 `architecture/services/fulfillment-service.md` and `architecture/database/fulfillment-service.md`). So far sellers
 can create standard orders, see their orders and retry an on-hold order, and the reservation results of
 inventory-service are applied; a standard order can be cancelled; staff see the orders of their warehouses, and a
-started picking task moves an order to `PICKING`; picking, packing and shipping follow.
+started picking task moves an order to `PICKING`, and staff confirm the pick; packing and shipping follow.
 
 | Item | Value |
 |---|---|
@@ -91,6 +91,18 @@ The service consumes `warehouse.TaskStarted.v1` from `warehouse.task.events`. A 
 moves it from `READY_FOR_PICKING` to `PICKING`, without an event or audit entry. Other tasks, and orders in another
 status, are recorded in the inbox and ignored. An unknown order, another seller or warehouse than the order's, or an
 unusable payload goes to `warehouse.task.events.dlt` without retries. warehouse-service does not publish the event yet.
+
+## Confirming a pick (UC-FULFILLMENT-010)
+
+`POST /api/v1/ops/fulfillment-orders/{orderId}/pick` (workers and managers of the order's warehouse,
+`Idempotency-Key` required) takes `{"version": n, "allocations": [{"allocationId", "quantity", "barcodes"}]}` from
+`READY_FOR_PICKING` or `PICKING`. It has to equal the pick list: every allocation exactly once with its quantity and,
+for serialized products, exactly its barcodes (compared after trimming, case-sensitive). Otherwise the answer is
+`422 PICK_MISMATCH` with one entry of `errors[]` per difference, and nothing is stored. A confirmed pick sets `PICKED`
+and writes `FulfillmentOrderPicked`, built from the pick list, and the audit entry `ORDER_PICKED`.
+
+A started picking task changes the version of the order, so a confirmation based on the version before it gets
+`409 CONCURRENT_MODIFICATION`; reload the order and confirm again.
 
 ## Product read model and backfill (UC-FULFILLMENT-013)
 

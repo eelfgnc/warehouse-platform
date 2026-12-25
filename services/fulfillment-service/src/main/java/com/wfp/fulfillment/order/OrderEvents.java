@@ -6,6 +6,7 @@ import com.wfp.fulfillment.common.outbox.OutboxPublisher;
 import com.wfp.fulfillment.common.util.Timestamps;
 import com.wfp.fulfillment.order.ReservationResult.Allocation;
 import com.wfp.fulfillment.order.dto.HoldShortage;
+import com.wfp.fulfillment.order.dto.PickAllocation;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +29,7 @@ class OrderEvents {
     static final String RETRIED = "fulfillment.FulfillmentOrderReservationRetried.v1";
     static final String PUT_ON_HOLD = "fulfillment.FulfillmentOrderPutOnHold.v1";
     static final String READY_FOR_PICKING = "fulfillment.FulfillmentOrderReadyForPicking.v1";
+    static final String PICKED = "fulfillment.FulfillmentOrderPicked.v1";
     static final String CANCELLED = "fulfillment.FulfillmentOrderCancelled.v1";
     private static final String RESOURCE = "FULFILLMENT_ORDER";
 
@@ -73,6 +75,22 @@ class OrderEvents {
         publish(o, READY_FOR_PICKING, data);
     }
 
+    /**
+     * A confirmed pick equals the pick list (UC-FULFILLMENT-010 BR-3), so what was picked is taken from it, not from
+     * the request. The audit details count the order lines, not the allocations.
+     */
+    void picked(FulfillmentOrder o, List<PickAllocation> pickList) {
+        Map<String, Object> data = common(o);
+        data.put("picked", pickList.stream().map(OrderEvents::picked).toList());
+        data.put("pickedByUserId", o.getPickedBy().toString());
+        data.put("pickedAt", Timestamps.format(o.getPickedAt()));
+        publish(o, PICKED, data);
+
+        audit.record("ORDER_PICKED", RESOURCE, o.getId(), o.getSellerId(), o.getWarehouseId(),
+                Map.of("orderNumber", o.getOrderNumber(), "lineCount", o.getLines().size(),
+                        "totalQuantity", o.getLines().stream().mapToLong(FulfillmentOrderLine::getQuantity).sum()));
+    }
+
     /** The staff-only note goes into the audit details, which sellers never see, and not into the event (TL-33). */
     void cancelled(FulfillmentOrder o) {
         Map<String, Object> data = common(o);
@@ -104,6 +122,8 @@ class OrderEvents {
         data.put("orderNumber", o.getOrderNumber());
         data.put("sellerId", o.getSellerId().toString());
         data.put("orderType", o.getType().name());
+        putIfPresent(data, "quarantineLotId",
+                o.getQuarantineLotId() == null ? null : o.getQuarantineLotId().toString());
         putIfPresent(data, "warehouseId", o.getWarehouseId() == null ? null : o.getWarehouseId().toString());
         return data;
     }
@@ -116,6 +136,15 @@ class OrderEvents {
         data.put("recipientCountry", o.getRecipient().getCountry());
         data.put("createdAt", Timestamps.format(o.getCreatedAt()));
         return data;
+    }
+
+    private static Map<String, Object> picked(PickAllocation allocation) {
+        Map<String, Object> picked = new LinkedHashMap<>();
+        picked.put("productId", allocation.productId().toString());
+        picked.put("locationId", allocation.locationId().toString());
+        picked.put("quantity", allocation.quantity());
+        picked.put("unitIds", allocation.units().stream().map(unit -> unit.unitId().toString()).toList());
+        return picked;
     }
 
     private static Map<String, Object> line(FulfillmentOrderLine l) {

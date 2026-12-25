@@ -253,6 +253,16 @@
           }
         } ],
         "responses" : {
+          "200" : {
+            "description" : "A page of products",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelProductResponse"
+                }
+              }
+            }
+          },
           "400" : {
             "description" : "Invalid query parameter (VALIDATION_FAILED)",
             "content" : {
@@ -991,6 +1001,21 @@
           }
         },
         "required" : [ "active", "heightMm", "lengthMm", "name", "productId", "sellerId", "sku", "trackingMode", "trackingModeLocked", "updatedAt", "version", "weightGrams", "widthMm" ]
+      },
+      "PagedModelProductResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ProductResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
       }
     },
     "securitySchemes" : {

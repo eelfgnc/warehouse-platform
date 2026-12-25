@@ -2,7 +2,8 @@
 
 Stores and serves photos and PDFs for any workflow and owns their metadata (ADR-0011; see
 `architecture/services/attachment-service.md` and `architecture/database/attachment-service.md`). So far it offers
-the **upload** (UC-ATTACHMENT-001); reading, deleting, validation, linking and cleanup are separate issues.
+the **upload** (UC-ATTACHMENT-001), **reading** (UC-ATTACHMENT-002) and **deleting** (UC-ATTACHMENT-003); validation,
+linking and cleanup are separate issues.
 
 | Item | Value |
 |---|---|
@@ -48,6 +49,18 @@ S3 API only (ADR-0011).
   `DELETED`/`UPLOAD_FAILED` (the object, if the store kept one, waits for the purge of deleted rows). After a crash
   or a database failure the row stays `UPLOADING`, which the API never shows, until the cleanup removes it.
 
+## Read, download and delete
+
+`GET /api/v1/attachments/{id}`, `GET .../content`, `DELETE /api/v1/attachments/{id}`.
+
+- Only `UPLOADED` and `LINKED` rows exist for the API. A seller sees the own seller's uploads, and staff uploads only
+  once `LINKED` (TL-30); everything else is the same `404`.
+- The download is streamed without a database connection, with the stored type, `nosniff` and `inline`; images are
+  also sandboxed by CSP. A missing object or unreachable storage is `503`. A failure after the first bytes leaves
+  the response shorter than its `Content-Length`.
+- Delete locks the row, so it serialises with another delete or with linking. The row is committed as `DELETED` (with
+  the audit event) before the object is removed; if the removal fails, `object_deleted_at` stays empty for the purge.
+
 ## Build and test
 
 ```
@@ -68,7 +81,8 @@ Docker image: `docker build -t attachment-service .`
 ## Database
 
 `V1__technical_tables.sql` creates the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
-`idempotency_record`), `V2__attachment.sql` the `attachment` table; no extensions. The app role gets DML on all tables, including later ones.
+`idempotency_record`), `V2__attachment.sql` the `attachment` table, `V3__attachment_reference.sql` the references of linked
+attachments (read by the metadata; written once linking exists); no extensions. The app role gets DML on all tables, including later ones.
 
 ## Compose profile `attachment`
 

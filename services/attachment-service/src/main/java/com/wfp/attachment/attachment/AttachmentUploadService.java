@@ -110,7 +110,7 @@ public class AttachmentUploadService {
             stored.markStored(clock.instant());
             attachments.flush(); // the response carries the new version
             audit(stored);
-            AttachmentResponse response = response(stored, user);
+            AttachmentResponse response = AttachmentMapper.toResponse(stored, user, null);
             if (key != null) {
                 idempotency.complete(user.userId(), key, HttpStatus.CREATED.value(),
                         json.writeValueAsString(response), location.toString());
@@ -179,12 +179,5 @@ public class AttachmentUploadService {
             return Roles.SELLER;
         }
         return user.hasRole(Roles.WAREHOUSE_MANAGER) ? Roles.WAREHOUSE_MANAGER : Roles.WAREHOUSE_WORKER;
-    }
-
-    private static AttachmentResponse response(Attachment a, CurrentUser user) {
-        return new AttachmentResponse(a.getId(), a.getFileName(), a.getContentType(), a.getSizeBytes(),
-                a.getChecksumSha256(), a.getCreatedAt(), a.getUploadedByRole(),
-                user.isSeller() ? null : a.getCreatedBy(), a.getStatus() == AttachmentStatus.LINKED,
-                a.getLinkedAt(), null, null, a.getLastValidatedAt(), a.getVersion());
     }
 }

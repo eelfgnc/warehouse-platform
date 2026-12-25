@@ -10,8 +10,13 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.InputStreamSource;
 import org.springframework.stereotype.Component;
+import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 /** The bytes of the attachments in the bucket (ADR-0011). Keys never contain anything a user typed. */
@@ -49,6 +54,24 @@ public class ObjectStore {
         } finally {
             opened.forEach(ObjectStore::close);
         }
+    }
+
+    /**
+     * Opens the object for reading; the caller streams and closes it (or aborts it, to drop the connection).
+     * Throws {@link ObjectMissingException} when there is no such object and another {@link RuntimeException} when
+     * the store cannot be reached.
+     */
+    public ResponseInputStream<GetObjectResponse> open(String key) {
+        try {
+            return s3.getObject(GetObjectRequest.builder().bucket(storage.bucket()).key(key).build());
+        } catch (NoSuchKeyException e) {
+            throw new ObjectMissingException(e);
+        }
+    }
+
+    /** Removes the object; an object that does not exist counts as removed. */
+    public void delete(String key) {
+        s3.deleteObject(DeleteObjectRequest.builder().bucket(storage.bucket()).key(key).build());
     }
 
     private static void close(InputStream stream) {

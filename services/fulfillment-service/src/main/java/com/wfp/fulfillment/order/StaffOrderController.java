@@ -1,11 +1,13 @@
 package com.wfp.fulfillment.order;
 
+import com.wfp.fulfillment.common.error.ApiException;
 import com.wfp.fulfillment.common.error.dto.ProblemResponse;
 import com.wfp.fulfillment.common.idempotency.IdempotencyService;
 import com.wfp.fulfillment.common.idempotency.RequestHasher;
 import com.wfp.fulfillment.common.security.CurrentUser;
 import com.wfp.fulfillment.common.security.CurrentUserProvider;
 import com.wfp.fulfillment.common.validation.NoNul;
+import com.wfp.fulfillment.order.dto.ConfirmPickRequest;
 import com.wfp.fulfillment.order.dto.StaffCancelOrderRequest;
 import com.wfp.fulfillment.order.dto.StaffFulfillmentOrderResponse;
 import com.wfp.fulfillment.order.dto.StaffFulfillmentOrderSummaryResponse;
@@ -50,8 +52,10 @@ class StaffOrderController {
     private static final String PROBLEM = "application/problem+json";
     private static final String STAFF = "hasAnyRole('WAREHOUSE_WORKER','WAREHOUSE_MANAGER','ADMIN')";
     private static final String CANCEL = "cancelFulfillmentOrderAsStaff";
+    private static final String PICK = "confirmFulfillmentOrderPick";
 
     private final FulfillmentOrderService orders;
+    private final PickConfirmationService picks;
     private final OrderCancellationService cancellations;
     private final CurrentUserProvider currentUser;
     private final IdempotencyService idempotency;
@@ -79,6 +83,39 @@ class StaffOrderController {
         String hash = hasher.hash(CANCEL, http.getRequestURI(), json.writeValueAsString(request));
         return idempotency.execute(user.userId(), idempotencyKey, CANCEL, hash,
                 () -> ResponseEntity.ok(cancellations.cancelByStaff(user, orderId, request)));
+    }
+
+    @PostMapping(value = "/{orderId}/pick", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasAnyRole('WAREHOUSE_WORKER','WAREHOUSE_MANAGER')")
+    @Operation(operationId = PICK, summary = "Confirm the pick of an order (worker, manager)",
+            description = "Every allocation of the pick list exactly once, with exactly its quantity and, for "
+                    + "serialized products, exactly its barcodes. There are no partial picks and no substitutions.")
+    @Parameter(name = IdempotencyService.HEADER, in = ParameterIn.HEADER, required = true,
+            description = "UUID of this request; a repeated request returns the first answer",
+            schema = @Schema(type = "string", maxLength = 64))
+    @ApiResponse(responseCode = "200", description = "The order, status PICKED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = StaffFulfillmentOrderResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types, invalid orderId, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not a worker or manager (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown, without a warehouse or in one outside the caller's scope (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "INVALID_STATE_TRANSITION, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED, or PICK_MISMATCH: "
+            + "nothing is stored and errors[] lists every difference. Codes and fields: UNKNOWN_ALLOCATION and "
+            + "DUPLICATE_ALLOCATION (allocations[i].allocationId), QUANTITY_MISMATCH (allocations[i].quantity), "
+            + "BARCODES_NOT_ALLOWED and MISSING_BARCODE (allocations[i].barcodes), UNEXPECTED_BARCODE, "
+            + "BARCODE_OF_OTHER_ALLOCATION and DUPLICATE_BARCODE (allocations[i].barcodes[j]), MISSING_ALLOCATION "
+            + "(allocations).", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> pick(@PathVariable UUID orderId,
+            @Parameter(hidden = true) @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody ConfirmPickRequest request, HttpServletRequest http) {
+        CurrentUser user = currentUser.require();
+        if (idempotencyKey == null) {
+            throw ApiException.invalidParameter(IdempotencyService.HEADER, "REQUIRED", "is required");
+        }
+        String hash = hasher.hash(PICK, http.getRequestURI(), json.writeValueAsString(request));
+        return idempotency.execute(user.userId(), idempotencyKey, PICK, hash,
+                () -> ResponseEntity.ok(picks.confirm(user, orderId, request)));
     }
 
     @GetMapping(value = "/{orderId}", produces = MediaType.APPLICATION_JSON_VALUE)

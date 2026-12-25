@@ -27,13 +27,29 @@ class TaskEvents {
         publish("warehouse.TaskCreated.v1", task, data);
     }
 
+    /** An automatic (re)assignment. */
     void assigned(Task task, UUID previousStaffMemberId, AssignmentReason reason) {
+        assigned(task, previousStaffMemberId, reason, SYSTEM_ACTOR);
+    }
+
+    void assignedManually(Task task, UUID previousStaffMemberId, UUID byUserId) {
+        assigned(task, previousStaffMemberId, AssignmentReason.MANUAL, byUserId.toString());
+    }
+
+    private void assigned(Task task, UUID previousStaffMemberId, AssignmentReason reason, String assignedBy) {
         Map<String, Object> data = common(task);
         putUser(data, "previousAssigneeUserId", previousStaffMemberId);
-        data.put("assignedByUserId", SYSTEM_ACTOR);
+        data.put("assignedByUserId", assignedBy);
         data.put("reason", reason.name());
         data.put("assignedAt", Timestamps.format(task.getAssignedAt()));
         publish("warehouse.TaskAssigned.v1", task, data);
+    }
+
+    void started(Task task, UUID startedByUserId) {
+        Map<String, Object> data = common(task);
+        data.put("startedByUserId", startedByUserId.toString());
+        data.put("startedAt", Timestamps.format(task.getStartedAt()));
+        publish("warehouse.TaskStarted.v1", task, data);
     }
 
     void unassigned(Task task, UUID previousStaffMemberId, Instant occurredAt) {

@@ -238,6 +238,21 @@ public class FulfillmentOrder {
         changed(null, now);
     }
 
+    boolean pickable() {
+        return status == OrderStatus.READY_FOR_PICKING || status == OrderStatus.PICKING;
+    }
+
+    /** UC-FULFILLMENT-010: the whole pick list was taken (BR-1). The task need not have been started (A1). */
+    void pick(UUID userId, Instant now) {
+        if (!pickable()) {
+            throw new IllegalStateException("Order " + id + " cannot be picked in " + status);
+        }
+        this.status = OrderStatus.PICKED;
+        this.pickedAt = now;
+        this.pickedBy = userId;
+        changed(userId, now);
+    }
+
     /** UC-FULFILLMENT-004: the next reservation attempt starts. */
     void retryReservation(UUID userId, Instant now) {
         require(OrderStatus.ON_HOLD);

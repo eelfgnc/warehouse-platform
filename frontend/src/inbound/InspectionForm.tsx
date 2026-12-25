@@ -14,11 +14,12 @@ import {
   toInspection,
   type InspectionValues,
 } from './inspectionValues';
-import { CHANGED_MESSAGE, codeOf, isUnconfirmed } from './outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
+import { CHANGED_MESSAGE } from './outcome';
 import { QuarantineLocationSelect } from './QuarantineLocationSelect';
 import { useInspectShipment } from './staffApi';
 import type { StaffShipment } from './types';
-import { UnsavedChangesGuard } from './UnsavedChangesGuard';
+import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard';
 
 interface InspectionFormProps {
   /** The shipment the worker is inspecting. */

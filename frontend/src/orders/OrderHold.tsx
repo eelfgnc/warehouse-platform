@@ -1,6 +1,6 @@
 import { Alert, Button, Stack, Table, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { codeOf, isUnconfirmed } from '../inbound/outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
 import { formatDateTime } from '../products/labels';
 import { useRetryReservation } from './api';
 import { holdReasonLabel, shortageReasonLabel } from './labels';

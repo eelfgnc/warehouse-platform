@@ -114,6 +114,26 @@ public class Task {
         touch(now);
     }
 
+    /** The assignee starts the work (UC-WAREHOUSE-026). */
+    void start(UUID staffMemberId, UUID byUserId, Instant now) {
+        status = TaskStatus.IN_PROGRESS;
+        startedAt = now;
+        startedByStaffMemberId = staffMemberId;
+        touch(now);
+        updatedBy = byUserId;
+    }
+
+    /** Manual assignment (UC-WAREHOUSE-027): a started task stays started and keeps its {@code started_*}. */
+    void assignManually(UUID staffMemberId, UUID byUserId, Instant now) {
+        assigneeStaffMemberId = staffMemberId;
+        assignedAt = now;
+        if (status == TaskStatus.UNASSIGNED) {
+            status = TaskStatus.ASSIGNED;
+        }
+        touch(now);
+        updatedBy = byUserId;
+    }
+
     void complete(Instant at, UUID byUserId, Instant now) {
         status = TaskStatus.COMPLETED;
         completedAt = at;
@@ -128,7 +148,7 @@ public class Task {
         touch(now);
     }
 
-    /** Every caller so far is the system, so there is no human actor. */
+    /** The system is the actor unless the caller sets {@code updatedBy} afterwards. */
     private void touch(Instant now) {
         updatedAt = now;
         updatedBy = null;

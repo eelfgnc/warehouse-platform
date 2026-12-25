@@ -52,9 +52,9 @@ class StaffOnlyAccessIntegrationTest extends IntegrationTestBase {
     @MethodSource("publicApiPaths")
     void staff_passTheDefaultRule(String path) throws Exception {
         for (String role : List.of(Roles.WAREHOUSE_WORKER, Roles.WAREHOUSE_MANAGER, Roles.ADMIN)) {
-            // these lists exist (issues #56, #59, #72); the other paths have no handler yet or, for /me, the caller
+            // these lists exist (issues #56, #59, #72, #128); the other paths have no handler yet or, for /me, the caller
             // has no staff record. Workers may not list staff.
-            int expected = List.of("/api/v1/warehouses", "/api/v1/locations").contains(path) ? 200 : 404;
+            int expected = List.of("/api/v1/warehouses", "/api/v1/locations", "/api/v1/tasks").contains(path) ? 200 : 404;
             if (path.equals("/api/v1/staff-members")) {
                 expected = role.equals(Roles.WAREHOUSE_WORKER) ? 403 : 200;
             }

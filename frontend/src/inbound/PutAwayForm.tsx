@@ -8,7 +8,7 @@ import { useCanMaintainLocations } from '../locations/access';
 import { useReloadLocations, useStorageLocations } from '../locations/api';
 import { LOCATIONS_PATH } from '../locations/paths';
 import { keepEnter, linesToCheck, useIsMounted } from './formHelpers';
-import { codeOf, isUnconfirmed } from './outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
 import { PutAwayLine } from './PutAwayLine';
 import {
   accepted,
@@ -24,7 +24,7 @@ import {
 import classes from './staff.module.css';
 import { usePutAway } from './staffApi';
 import type { StaffShipment } from './types';
-import { UnsavedChangesGuard } from './UnsavedChangesGuard';
+import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard';
 
 type Attempt = PutAwayRequest & { key: string };
 

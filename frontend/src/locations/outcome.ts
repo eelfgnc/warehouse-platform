@@ -1,5 +1,3 @@
-export { codeOf, isUnconfirmed } from '../inbound/outcome';
-
 /** Replaces the general text, which blames someone else: it may be the user's own earlier attempt. */
 export const CHANGED_MESSAGE =
   'This location was changed in the meantime, possibly by an earlier attempt of yours. Reload it and check it.';

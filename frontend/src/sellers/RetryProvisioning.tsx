@@ -2,7 +2,7 @@ import { Alert, Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useRef, useState } from 'react';
 import { errorMessage } from '../api/problemMessages';
-import { isUnconfirmed } from '../inbound/outcome';
+import { isUnconfirmed } from '../api/outcome';
 import { useRetryProvisioning } from './api';
 import type { ProvisioningStatus, Seller } from './types';
 

@@ -1,10 +1,13 @@
 package com.wfp.activity.notification;
 
+import com.wfp.activity.common.inbox.IncomingEvent;
 import com.wfp.activity.notification.dto.NotificationResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,7 +18,7 @@ import org.springframework.stereotype.Repository;
 
 /**
  * Notifications of an audience and the read marks of one user (architecture/database/activity-service.md section 3.5).
- * Every query is restricted to the caller's audience keys.
+ * Every read and read mark is restricted to the caller's audience keys.
  */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -34,6 +37,29 @@ class NotificationRepository {
             + "WHERE x.user_id = :userId AND x.notification_id = n.id)";
 
     private final JdbcClient jdbc;
+
+    /** Does nothing if a notification with this dedup key exists. */
+    void insertIfAbsent(UUID id, String dedupKey, NotificationDraft draft, String title, String body,
+                        IncomingEvent event, Instant createdAt) {
+        Audience audience = draft.audience();
+        jdbc.sql("""
+                INSERT INTO notification (id, dedup_key, type, audience_type, audience_user_id, audience_seller_id,
+                    audience_role, title, body, link_resource_type, link_resource_id, source_event_id,
+                    source_event_type, occurred_at, created_at)
+                VALUES (:id, :dedupKey, :type, :audienceType, :userId, :sellerId, :role, :title, :body, :linkType,
+                    :linkId, :eventId, :eventType, :occurredAt, :createdAt)
+                ON CONFLICT (dedup_key) DO NOTHING
+                """)
+                .param("id", id).param("dedupKey", dedupKey).param("type", draft.type().name())
+                .param("audienceType", audience.type()).param("userId", audience.userId(), Types.OTHER)
+                .param("sellerId", audience.sellerId(), Types.OTHER).param("role", audience.role(), Types.VARCHAR)
+                .param("title", title).param("body", body)
+                .param("linkType", draft.type().getLinkResourceType()).param("linkId", draft.linkId())
+                .param("eventId", event.id()).param("eventType", event.type())
+                .param("occurredAt", draft.occurredAt().atOffset(ZoneOffset.UTC))
+                .param("createdAt", createdAt.atOffset(ZoneOffset.UTC))
+                .update();
+    }
 
     /**
      * Newest first, the ID breaks ties. {@code read} is {@code null} for read and unread.

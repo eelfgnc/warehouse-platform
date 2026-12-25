@@ -13,6 +13,7 @@ import {
   type SortState,
 } from '../api/paging';
 import { errorCorrelationId, errorMessage } from '../api/problemMessages';
+import classes from './DataTable.module.css';
 import { EmptyState } from './EmptyState';
 import { ErrorState } from './ErrorState';
 import { LoadingState } from './LoadingState';
@@ -140,6 +141,7 @@ export function DataTable<T>({
         </Alert>
       )}
       <MantineDataTable<T>
+        className={touch ? classes.touch : undefined}
         withTableBorder
         striped
         highlightOnHover

@@ -155,6 +155,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{taskId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start an assigned task (its assignee) */
+        post: operations["startTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{taskId}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Assign or reassign a task (manager, admin)
+         * @description A started task stays started. Assigning to the current assignee changes nothing.
+         */
+        post: operations["assignTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff-members": {
         parameters: {
             query?: never;
@@ -348,6 +385,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List tasks
+         * @description Workers see the tasks assigned to them, managers those of their warehouses, admins all.
+         */
+        get: operations["listTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a task with its source context and assignment history */
+        get: operations["getTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff-members/me": {
         parameters: {
             query?: never;
@@ -520,6 +594,95 @@ export interface components {
              */
             version?: number;
         };
+        StartTaskRequest: {
+            /** Format: int64 */
+            version?: number;
+        };
+        TaskAssigneeResponse: {
+            /** Format: uuid */
+            staffMemberId: string;
+            displayName: string;
+        };
+        TaskAssignmentResponse: {
+            from?: components["schemas"]["TaskAssigneeResponse"];
+            to?: components["schemas"]["TaskAssigneeResponse"];
+            /** @enum {string} */
+            reason: "TASK_CREATED" | "MANUAL" | "START_OF_DAY" | "ABSENCE" | "ASSIGNEE_DEACTIVATED" | "MEMBERSHIP_CHANGED" | "WORKER_AVAILABLE";
+            /** Format: uuid */
+            changedByUserId?: string;
+            /** Format: date-time */
+            changedAt: string;
+        };
+        TaskLineResponse: {
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            /** Format: int64 */
+            quantity: number;
+            locationCode?: string;
+            /** Format: int32 */
+            unitCount?: number;
+        };
+        TaskResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "RECEIVING" | "INSPECTION" | "PUT_AWAY" | "PICKING" | "PACKING" | "DISPOSAL";
+            /** @enum {string} */
+            status: "UNASSIGNED" | "ASSIGNED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: uuid */
+            sellerId: string;
+            /** @enum {string} */
+            sourceType: "INBOUND_SHIPMENT" | "FULFILLMENT_ORDER" | "QUARANTINE_LOT";
+            /** Format: uuid */
+            sourceId: string;
+            sourceNumber: string;
+            assignee?: components["schemas"]["TaskAssigneeResponse"];
+            /** Format: date-time */
+            assignedAt?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: uuid */
+            completedByUserId?: string;
+            /** Format: date-time */
+            cancelledAt?: string;
+            cancelReason?: string;
+            source?: components["schemas"]["TaskSourceResponse"];
+            assignmentHistory: components["schemas"]["TaskAssignmentResponse"][];
+        };
+        TaskSourceAttributes: {
+            /** Format: date */
+            expectedArrivalDate?: string;
+            /** Format: int32 */
+            packageCount?: number;
+            hasDiscrepancy?: boolean;
+            orderType?: string;
+            /** Format: uuid */
+            quarantineLotId?: string;
+            decision?: string;
+            locationCode?: string;
+            sourceShipmentNumber?: string;
+            trackingMode?: string;
+        };
+        TaskSourceResponse: {
+            status?: string;
+            attributes: components["schemas"]["TaskSourceAttributes"];
+            lines: components["schemas"]["TaskLineResponse"][];
+        };
+        AssignTaskRequest: {
+            /** Format: uuid */
+            assigneeStaffMemberId: string;
+            /** Format: int64 */
+            version: number;
+        };
         CreateStaffMemberRequest: {
             firstName: string;
             lastName: string;
@@ -621,6 +784,44 @@ export interface components {
         PagedModelWarehouseResponse: {
             content: components["schemas"]["WarehouseResponse"][];
             page: components["schemas"]["PageMetadata"];
+        };
+        PagedModelTaskSummaryResponse: {
+            content: components["schemas"]["TaskSummaryResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        TaskSourceSummary: {
+            status?: string;
+            /** Format: int32 */
+            lineCount: number;
+            /** Format: int64 */
+            totalQuantity: number;
+        };
+        TaskSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "RECEIVING" | "INSPECTION" | "PUT_AWAY" | "PICKING" | "PACKING" | "DISPOSAL";
+            /** @enum {string} */
+            status: "UNASSIGNED" | "ASSIGNED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: uuid */
+            sellerId: string;
+            /** @enum {string} */
+            sourceType: "INBOUND_SHIPMENT" | "FULFILLMENT_ORDER" | "QUARANTINE_LOT";
+            /** Format: uuid */
+            sourceId: string;
+            sourceNumber: string;
+            assignee?: components["schemas"]["TaskAssigneeResponse"];
+            /** Format: date-time */
+            assignedAt?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            version: number;
+            source?: components["schemas"]["TaskSourceSummary"];
         };
         PagedModelStaffMemberSummaryResponse: {
             content: components["schemas"]["StaffMemberSummaryResponse"][];
@@ -1546,6 +1747,170 @@ export interface operations {
             };
         };
     };
+    startTask: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types, invalid taskId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a worker or manager, or an inactive one (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not found, or not visible to the caller (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description TASK_ALREADY_STARTED, INVALID_STATE_TRANSITION, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description TASK_NOT_ASSIGNED_TO_CALLER, IDEMPOTENCY_KEY_REUSED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    assignTask: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types, invalid taskId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a manager or admin, or an inactive manager (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not found, or in a warehouse of which the caller is not a member (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description CONCURRENT_MODIFICATION, INVALID_STATE_TRANSITION, IDEMPOTENCY_KEY_IN_PROGRESS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED, WAREHOUSE_INACTIVE, ASSIGNEE_INACTIVE, ASSIGNEE_NOT_IN_WAREHOUSE, IDEMPOTENCY_KEY_REUSED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     listStaffMembers: {
         parameters: {
             query?: {
@@ -2431,6 +2796,122 @@ export interface operations {
             };
             /** @description Not a service client (ACCESS_DENIED) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listTasks: {
+        parameters: {
+            query?: {
+                status?: ("UNASSIGNED" | "ASSIGNED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED")[];
+                type?: ("RECEIVING" | "INSPECTION" | "PUT_AWAY" | "PICKING" | "PACKING" | "DISPOSAL")[];
+                warehouseId?: string;
+                assigneeId?: string;
+                sourceType?: "INBOUND_SHIPMENT" | "FULFILLMENT_ORDER" | "QUARANTINE_LOT";
+                sourceId?: string;
+                page?: number;
+                size?: number;
+                /** @description createdAt, assignedAt or type with asc or desc; repeatable. Default createdAt,desc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of tasks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelTaskSummaryResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskResponse"];
+                };
+            };
+            /** @description taskId is not a UUID (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not found, or not visible to the caller (RESOURCE_NOT_FOUND) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

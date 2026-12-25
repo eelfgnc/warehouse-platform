@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /**
  * The staff view of one order (UC-FULFILLMENT-009): the seller view plus seller, warehouse, pick list, parcel, the
- * staff who did the steps and the staff-only cancellation note. Of the steps after picking has started, nothing is
+ * staff who did the steps and the staff-only cancellation note. Of the steps after picking, nothing is
  * written yet; their use cases do that.
  */
 @Schema(name = "StaffFulfillmentOrderResponse")

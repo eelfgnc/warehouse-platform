@@ -13,7 +13,7 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
 
 ## Responsibilities
 
-- **Audit log:** consume `audit.events` (`audit.AuditRecorded.v1`) from all services and store entries **append-only, kept indefinitely** (ADR-0015). Deduplicate by event ID.
+- **Audit log:** consume `audit.events` (`audit.AuditRecorded.v1`) from all services and store entries **append-only, kept indefinitely** (ADR-0015). Deduplicate by event ID. While the database is unavailable, consumption of `audit.events` pauses and retries without limit instead of dead-lettering after 3 attempts (exception to TL-9, UC-ACTIVITY-001 E2).
 - **Audit queries:**
   - Admins see everything.
   - Managers see entries of their warehouses plus entries without a warehouse (ADR-0015 + ADR-0017 A4).

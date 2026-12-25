@@ -924,6 +924,75 @@
         }
       }
     },
+    "/internal/v1/locations/{locationId}/occupancy" : {
+      "get" : {
+        "tags" : [ "internal" ],
+        "summary" : "Does this location hold any stock?",
+        "description" : "Read-only. A location that inventory does not know is a 200 with occupied = false.",
+        "operationId" : "getLocationOccupancy",
+        "parameters" : [ {
+          "name" : "locationId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The answer",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LocationOccupancyResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "locationId is not a UUID (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Role not allowed (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Manager token and a location of another warehouse (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock-summaries" : {
       "get" : {
         "tags" : [ "stock-summaries" ],
@@ -3180,6 +3249,35 @@
           }
         },
         "required" : [ "attachmentIds", "createdAt", "locationId", "lotId", "lotNumber", "productId", "quantity", "reasons", "sellerId", "sku", "sourceType", "status", "trackingMode", "units", "version", "warehouseId" ]
+      },
+      "LocationOccupancyResponse" : {
+        "type" : "object",
+        "properties" : {
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "occupied" : {
+            "type" : "boolean",
+            "description" : "True if any of the counts is above 0"
+          },
+          "stockItemCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Stock items with onHand above 0"
+          },
+          "inventoryUnitCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Serialized units located there"
+          },
+          "quarantineLotCount" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Quarantine lots whose goods are still there"
+          }
+        },
+        "required" : [ "inventoryUnitCount", "locationId", "occupied", "quarantineLotCount", "stockItemCount" ]
       },
       "PageMetadata" : {
         "type" : "object",

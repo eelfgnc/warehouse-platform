@@ -2,7 +2,7 @@
 
 The single source of truth for stock (see `architecture/services/inventory-service.md` and
 `architecture/database/inventory-service.md`). So far it has the technical code, the read models of products,
-warehouses and locations, the stock model with put away, the internal availability check, the reservation of
+warehouses and locations, the stock model with put away, the internal availability check and location occupancy query, the reservation of
 fulfillment orders, the seller views of stock totals and serialized units, and quarantine lots from inspection
 rejections with their seller and staff views, low-stock thresholds with their alerts, and stock adjustments
 (count correction, lost, found, damaged) with their history.
@@ -112,6 +112,15 @@ seller views or logs. A deactivated warehouse does not block a disposal.
 lines of an order. It takes the forwarded `SELLER` token, or `ADMIN` / `SERVICE` with `sellerId` in the body. Only
 `available` stock in active `STORAGE` locations of active warehouses counts. It reads without locks and writes nothing,
 so a later reservation can still fail. The answer names products and totals, never warehouses (TL-32).
+
+## Location occupancy (UC-INVENTORY-020)
+
+`GET /internal/v1/locations/{locationId}/occupancy` (`com.wfp.inventory.occupancy`) tells warehouse-service whether a
+location holds stock before it deactivates it or changes its type. It takes the forwarded `WAREHOUSE_MANAGER` token
+(only locations of its `warehouse_ids`, else `404`), `ADMIN` or `SERVICE`. It counts stock items with `onHand > 0`,
+units located there, and quarantine lots whose goods are still there (`AWAITING_DECISION`, `DISPOSAL_REQUESTED`,
+`RETURN_REQUESTED` not yet picked). A location missing from the read model is simply not occupied. It reads without
+locks and writes nothing.
 
 ## Reservation (UC-INVENTORY-014)
 
@@ -232,7 +241,8 @@ created under that lock.
 `reservation`, its lines, allocations and allocated units, and `reservation_attempt`, `V5__order_cancellations.sql`
 `order_cancellation`, `V6__low_stock_thresholds.sql` `low_stock_threshold`, `V7__quarantine_lots.sql` `quarantine_lot`,
 its reasons and attachments and the sequence of the lot numbers. `V8__inventory_unit_product_index.sql` indexes units by product,
-`V9__stock_adjustments.sql` `stock_adjustment`, `stock_adjustment_unit` and the lot's foreign key to its adjustment. The app role gets DML on
+`V9__stock_adjustments.sql` `stock_adjustment`, `stock_adjustment_unit` and the lot's foreign key to its adjustment,
+`V10__stock_moves.sql` `stock_move` and `stock_move_unit`. The app role gets DML on
 all tables, including later ones: a migration that adds an
 append-only table (data model, section 1) must revoke `UPDATE`, `DELETE` and `TRUNCATE` on it.
 

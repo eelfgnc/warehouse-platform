@@ -114,6 +114,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/v1/locations/{locationId}/occupancy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Does this location hold any stock?
+         * @description Read-only. A location that inventory does not know is a 200 with occupied = false.
+         */
+        get: operations["getLocationOccupancy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-summaries": {
         parameters: {
             query?: never;
@@ -802,6 +822,27 @@ export interface components {
             /** Format: uuid */
             disposedByUserId?: string;
             disposalNote?: string;
+        };
+        LocationOccupancyResponse: {
+            /** Format: uuid */
+            locationId: string;
+            /** @description True if any of the counts is above 0 */
+            occupied: boolean;
+            /**
+             * Format: int64
+             * @description Stock items with onHand above 0
+             */
+            stockItemCount: number;
+            /**
+             * Format: int64
+             * @description Serialized units located there
+             */
+            inventoryUnitCount: number;
+            /**
+             * Format: int64
+             * @description Quarantine lots whose goods are still there
+             */
+            quarantineLotCount: number;
         };
         PageMetadata: {
             /** Format: int64 */
@@ -1831,6 +1872,64 @@ export interface operations {
             };
             /** @description VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getLocationOccupancy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationOccupancyResponse"];
+                };
+            };
+            /** @description locationId is not a UUID (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Role not allowed (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Manager token and a location of another warehouse (RESOURCE_NOT_FOUND) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -139,6 +139,14 @@ without stock has zeros and stock of a product whose details have not arrived is
 product is listed without `sku`. Staff moves are left out of a unit's history. The correction history (#148) and the
 thresholds (#136) are not there yet; `low_stock_threshold` exists and is only read.
 
+## Staff views (UC-INVENTORY-003)
+
+`GET /api/v1/stock-items` (`com.wfp.inventory.stockitem`) lists stock per product and location, and
+`GET /api/v1/ops/inventory-units[/{unitId}]` (`com.wfp.inventory.unit`) serialized units with their location; the unit
+detail has the full history including moves, causes and acting staff users. Both are for `WAREHOUSE_WORKER`,
+`WAREHOUSE_MANAGER` (limited to `warehouse_ids`) and `ADMIN`. Empty stock items are listed only with
+`includeEmpty=true`. A product or location that the read model does not know yet has no `sku` or `locationCode`.
+
 ## Database
 
 `V1__technical_tables.sql` creates `pg_trgm` and the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
@@ -146,7 +154,7 @@ thresholds (#136) are not there yet; `low_stock_threshold` exists and is only re
 `V3__stock.sql` `stock_item`, `inventory_unit`, `inventory_unit_history` and `stock_movement`, `V4__reservations.sql`
 `reservation`, its lines, allocations and allocated units, and `reservation_attempt`, `V5__order_cancellations.sql`
 `order_cancellation`, `V6__low_stock_thresholds.sql` `low_stock_threshold`, `V7__quarantine_lots.sql` `quarantine_lot`,
-its reasons and attachments and the sequence of the lot numbers. The app role gets DML on
+its reasons and attachments and the sequence of the lot numbers. `V8__inventory_unit_product_index.sql` indexes units by product. The app role gets DML on
 all tables, including later ones: a migration that adds an
 append-only table (data model, section 1) must revoke `UPDATE`, `DELETE` and `TRUNCATE` on it.
 

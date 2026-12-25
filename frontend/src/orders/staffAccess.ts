@@ -2,6 +2,11 @@ import { useCurrentUser } from '../auth/useCurrentUser';
 import type { StaffOrder } from './staffTypes';
 
 export const STAFF_ORDERS_PATH = '/warehouse/orders';
+/** UC-FULFILLMENT-010 BR-4: admins do not perform warehouse work. */
+export const PICKERS = ['WAREHOUSE_WORKER', 'WAREHOUSE_MANAGER'] as const;
+
+export const isPickable = (order: StaffOrder) =>
+  order.status === 'READY_FOR_PICKING' || order.status === 'PICKING';
 
 /**
  * UC-FULFILLMENT-003 BR-1 to BR-4: only standard orders that are not picked yet. Managers cancel

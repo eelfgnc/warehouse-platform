@@ -14,10 +14,17 @@ const COLORS: Record<UnitStatus, string> = {
   LOST: 'red',
 };
 
-export function UnitStatusBadge({ status }: { status: UnitStatus }) {
+export function UnitStatusBadge({
+  status,
+  labels = STATUS_LABELS,
+}: {
+  status: UnitStatus;
+  /** Staff screens pass their own wording. */
+  labels?: Record<UnitStatus, string>;
+}) {
   return (
     <Badge color={COLORS[status]} miw="max-content">
-      {STATUS_LABELS[status] ?? status}
+      {labels[status] ?? status}
     </Badge>
   );
 }

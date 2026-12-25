@@ -52,6 +52,9 @@ public abstract class IntegrationTestBase {
         KAFKA.start();
         MINIO.start();
         createTopics("audit.events", "audit.events.dlt",
+                "inbound.inbound-shipment.events", "inbound.inbound-shipment.events.dlt",
+                "fulfillment.fulfillment-order.events", "fulfillment.fulfillment-order.events.dlt",
+                "inventory.quarantine-lot.events", "inventory.quarantine-lot.events.dlt",
                 TestEventListener.TOPIC, TestEventListener.TOPIC + ".dlt",
                 TestEventListener.TRANSIENT_TOPIC, TestEventListener.TRANSIENT_TOPIC + ".dlt",
                 TestEventListener.MAPPED_TOPIC, TestEventListener.MAPPED_TOPIC + ".dlt",
@@ -79,6 +82,8 @@ public abstract class IntegrationTestBase {
         registry.add("spring.flyway.password", () -> "owner");
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("attachment.outbox.relay-delay", () -> "100ms");
+        // the tests run the clean-up themselves
+        registry.add("attachment.cleanup.cron", () -> "-");
         registry.add("attachment.storage.endpoint",
                 () -> "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
         registry.add("attachment.storage.access-key", () -> "test-access-key");

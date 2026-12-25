@@ -18,7 +18,7 @@
 | Trigger | Tasks considered | Reason recorded |
 |---|---|---|
 | Task created from an event (UC-WAREHOUSE-022/023/024) | the new task | `TASK_CREATED` (reported via `TaskCreated`) |
-| Start-of-day job (UC-WAREHOUSE-028) | `ASSIGNED` tasks of absent workers, then all `UNASSIGNED` | `START_OF_DAY` |
+| Start-of-day job (UC-WAREHOUSE-028) | `ASSIGNED` tasks whose assignee is absent, `INACTIVE` or no longer a member of the warehouse, then all `UNASSIGNED` | `START_OF_DAY` |
 | Absence covering today recorded (UC-WAREHOUSE-018) | that member's `ASSIGNED` tasks | `ABSENCE` |
 | Staff member deactivated (UC-WAREHOUSE-014) | that member's `ASSIGNED` tasks | `ASSIGNEE_DEACTIVATED` |
 | Membership removed (UC-WAREHOUSE-013) | that member's `ASSIGNED` tasks in removed warehouses | `MEMBERSHIP_CHANGED` |

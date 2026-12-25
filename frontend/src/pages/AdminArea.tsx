@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 import { ApplicationDetailPage } from '../applications/ApplicationDetailPage';
 import { ApplicationListPage } from '../applications/ApplicationListPage';
+import { StaffAbsencesPage } from '../staff/StaffAbsencesPage';
 import { StaffCreatePage } from '../staff/StaffCreatePage';
 import { StaffDetailPage } from '../staff/StaffDetailPage';
 import { StaffEditPage, StaffWarehousesPage } from '../staff/StaffEditPages';
@@ -43,6 +44,10 @@ export default function AdminArea() {
       />
       <Route path="staff/:staffMemberId/edit" element={<StaffEditPage />} />
       <Route path="staff/:staffMemberId/warehouses" element={<StaffWarehousesPage />} />
+      <Route
+        path="staff/:staffMemberId/absences"
+        element={<StaffAbsencesPage basePath={ADMIN_STAFF_PATH} />}
+      />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

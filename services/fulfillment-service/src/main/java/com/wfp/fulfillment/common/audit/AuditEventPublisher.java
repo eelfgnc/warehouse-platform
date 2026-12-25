@@ -52,7 +52,14 @@ public class AuditEventPublisher {
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordAsSystem(String action, String resourceType, UUID resourceId, UUID sellerId,
                                Map<String, Object> details) {
-        publish(SYSTEM_ACTOR, List.of("SYSTEM"), action, resourceType, resourceId, sellerId, null, details);
+        recordAsSystem(action, resourceType, resourceId, sellerId, null, details);
+    }
+
+    /** Like above for a resource of one warehouse. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordAsSystem(String action, String resourceType, UUID resourceId, UUID sellerId, UUID warehouseId,
+                               Map<String, Object> details) {
+        publish(SYSTEM_ACTOR, List.of("SYSTEM"), action, resourceType, resourceId, sellerId, warehouseId, details);
     }
 
     private void publish(String actorId, List<String> actorRoles, String action, String resourceType,

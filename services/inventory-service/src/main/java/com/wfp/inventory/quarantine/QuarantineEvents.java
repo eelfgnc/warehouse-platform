@@ -1,0 +1,149 @@
+package com.wfp.inventory.quarantine;
+
+import com.wfp.inventory.common.audit.AuditEventPublisher;
+import com.wfp.inventory.common.outbox.OutboundEvent;
+import com.wfp.inventory.common.outbox.OutboxPublisher;
+import com.wfp.inventory.common.util.Timestamps;
+import com.wfp.inventory.quarantine.dto.ReturnRecipient;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/** Events and audit entries of a lot (architecture/services/events.md), written in the caller's transaction. */
+@Component
+@RequiredArgsConstructor
+class QuarantineEvents {
+
+    static final String TOPIC = "inventory.quarantine-lot.events";
+    static final String CREATED = "inventory.QuarantineLotCreated.v1";
+
+    static final String DECIDED = "inventory.QuarantineDispositionDecided.v1";
+
+    private final QuarantineLotRepository lots;
+    private final OutboxPublisher outbox;
+    private final AuditEventPublisher audit;
+
+    void created(NewLot lot) {
+        var inspection = lot.inspection();
+        var line = lot.line();
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("lotId", lot.id().toString());
+        data.put("lotNumber", lot.lotNumber());
+        data.put("sellerId", inspection.sellerId().toString());
+        data.put("warehouseId", inspection.warehouseId().toString());
+        data.put("locationId", lot.location().id().toString());
+        data.put("locationCode", lot.location().code());
+        data.put("productId", line.productId().toString());
+        data.put("sku", line.sku());
+        data.put("trackingMode", line.trackingMode().name());
+        data.put("quantity", line.rejectedQuantity());
+        data.put("units", line.rejectedUnits().stream().map(QuarantineEvents::unit).toList());
+        data.put("sourceType", LotSource.INSPECTION.name());
+        data.put("sourceShipmentId", inspection.shipmentId().toString());
+        data.put("sourceShipmentNumber", inspection.shipmentNumber());
+        data.put("reasons", line.rejections().stream().map(QuarantineEvents::reason).toList());
+        data.put("attachmentIds", line.attachmentIds().stream().map(UUID::toString).toList());
+        data.put("createdAt", Timestamps.format(lot.createdAt()));
+        String id = lot.id().toString();
+        outbox.publish(new OutboundEvent(TOPIC, id, CREATED, id, inspection.sellerId(), data));
+
+        // seller-visible: no location
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("lotNumber", lot.lotNumber());
+        details.put("sku", line.sku());
+        details.put("quantity", line.rejectedQuantity());
+        details.put("sourceType", LotSource.INSPECTION.name());
+        details.put("sourceShipmentNumber", inspection.shipmentNumber());
+        audit.recordAsSystem("QUARANTINE_LOT_CREATED", "QUARANTINE_LOT", lot.id(), inspection.sellerId(),
+                inspection.warehouseId(), details);
+    }
+
+    /**
+     * The recipient is personal data: it goes into the event (the consumers need it) and never into the audit details.
+     */
+    void decided(QuarantineLotRepository.Lot lot, Decision decision) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("lotId", lot.id().toString());
+        data.put("lotNumber", lot.lotNumber());
+        data.put("sellerId", lot.sellerId().toString());
+        data.put("warehouseId", lot.warehouseId().toString());
+        data.put("locationId", lot.locationId().toString());
+        // read-model rows are never deleted, and a lot is only created at a known location
+        data.put("locationCode", lots.location(lot.locationId()).orElseThrow().code());
+        data.put("productId", lot.productId().toString());
+        data.put("sku", lot.sku());
+        data.put("trackingMode", lot.trackingMode().name());
+        data.put("quantity", lot.quantity());
+        data.put("units", lots.units(lot.id()).stream()
+                .map(u -> unit(u.unitId(), u.barcode(), u.manufacturerSerial(), u.reasonCode())).toList());
+        data.put("sourceType", lot.sourceType().name());
+        putIfPresent(data, "sourceShipmentId", lot.sourceShipmentId());
+        putIfPresent(data, "sourceShipmentNumber", lot.sourceShipmentNumber());
+        putIfPresent(data, "sourceAdjustmentId", lot.sourceAdjustmentId());
+        data.put("decision", decision.decision().name());
+        if (decision.recipient() != null) {
+            data.put("returnRecipient", recipient(decision.recipient()));
+        }
+        data.put("decidedByUserId", decision.decidedBy().toString());
+        data.put("decidedAt", Timestamps.format(decision.decidedAt()));
+        String id = lot.id().toString();
+        outbox.publish(new OutboundEvent(TOPIC, id, DECIDED, id, lot.sellerId(), data));
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("lotNumber", lot.lotNumber());
+        details.put("decision", decision.decision().name());
+        audit.record("QUARANTINE_DECISION_MADE", "QUARANTINE_LOT", lot.id(), lot.sellerId(), lot.warehouseId(),
+                details);
+    }
+
+    private static Map<String, Object> recipient(ReturnRecipient r) {
+        Map<String, Object> address = new LinkedHashMap<>();
+        address.put("line1", r.address().line1());
+        putIfPresent(address, "line2", r.address().line2());
+        address.put("city", r.address().city());
+        address.put("postalCode", r.address().postalCode());
+        putIfPresent(address, "region", r.address().region());
+        address.put("country", r.address().country());
+
+        Map<String, Object> recipient = new LinkedHashMap<>();
+        recipient.put("name", r.name());
+        recipient.put("phone", r.phone());
+        recipient.put("email", r.email());
+        recipient.put("address", address);
+        return recipient;
+    }
+
+    private static void putIfPresent(Map<String, Object> target, String name, Object value) {
+        if (value != null) {
+            target.put(name, value.toString());
+        }
+    }
+
+    private static Map<String, Object> unit(InspectionCompleted.Unit u) {
+        return unit(u.unitId(), u.barcode(), u.manufacturerSerial(),
+                u.reasonCode() == null ? null : u.reasonCode().name());
+    }
+
+    private static Map<String, Object> unit(UUID unitId, String barcode, String manufacturerSerial, String reasonCode) {
+        Map<String, Object> unit = new LinkedHashMap<>();
+        unit.put("unitId", unitId.toString());
+        unit.put("barcode", barcode);
+        putIfPresent(unit, "manufacturerSerial", manufacturerSerial);
+        putIfPresent(unit, "reasonCode", reasonCode);
+        return unit;
+    }
+
+    private static Map<String, Object> reason(InspectionCompleted.Rejection r) {
+        Map<String, Object> reason = new LinkedHashMap<>();
+        reason.put("reasonCode", r.reasonCode().name());
+        reason.put("quantity", r.quantity());
+        if (r.note() != null) {
+            reason.put("note", r.note());
+        }
+        return reason;
+    }
+}

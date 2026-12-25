@@ -27,8 +27,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Rows are created through the upload API. Nothing links attachments yet (UC-ATTACHMENT-005), so linked ones are
- * seeded in the database the way that use case describes them.
+ * Rows are created through the upload API. Where a test is not about linking itself, linked ones are seeded in the
+ * database the way UC-ATTACHMENT-005 leaves them.
  */
 abstract class AttachmentApiTestBase extends IntegrationTestBase {
 

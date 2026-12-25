@@ -442,6 +442,7 @@ services:
       KEYCLOAK_TOKEN_URI: http://keycloak:8180/realms/warehouse/protocol/openid-connect/token
       CATALOG_SERVICE_URL: ${CATALOG_SERVICE_URL:-http://host.docker.internal:8082}
       WAREHOUSE_SERVICE_URL: ${WAREHOUSE_SERVICE_URL:-http://host.docker.internal:8084}
+      ATTACHMENT_SERVICE_URL: ${ATTACHMENT_SERVICE_URL:-http://host.docker.internal:8087}
       READ_MODEL_BACKFILL: ${READ_MODEL_BACKFILL:-}
       INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/inventory_db
       INVENTORY_DB_APP_USER: inventory_app

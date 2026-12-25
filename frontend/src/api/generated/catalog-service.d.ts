@@ -236,6 +236,10 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        PagedModelProductResponse: {
+            content: components["schemas"]["ProductResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
     };
     responses: never;
     parameters: never;
@@ -402,6 +406,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description A page of products */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelProductResponse"];
+                };
+            };
             /** @description Invalid query parameter (VALIDATION_FAILED) */
             400: {
                 headers: {

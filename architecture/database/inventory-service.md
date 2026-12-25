@@ -435,6 +435,7 @@ A warehouse is a candidate if every line's quantity is covered. The availability
 | `ix_inventory_unit_seller_product_status` | `(seller_id, product_id, status)` | `GET /inventory-units` (seller, filters `productId`, `status`) |
 | `ix_inventory_unit_alloc` | `(location_id, product_id, id) WHERE status = 'AVAILABLE'` | Reservation: pick `n` available units at a location |
 | `ix_inventory_unit_wh_status` | `(warehouse_id, status, product_id)` | `GET /ops/inventory-units` (scope + filters) |
+| `ix_inventory_unit_product` | `(product_id)` | `GET /ops/inventory-units` (admin, filter `productId` alone) |
 | `ix_inventory_unit_reservation` | `(current_reservation_id) WHERE current_reservation_id IS NOT NULL` | Release / pick by reservation |
 | `ix_inventory_unit_lot` | `(quarantine_lot_id) WHERE quarantine_lot_id IS NOT NULL` | Lot detail, disposal, return pick/ship |
 | `ix_inventory_unit_location` | `(location_id) WHERE location_id IS NOT NULL` | `GET /internal/v1/locations/{locationId}/occupancy` (UC-INVENTORY-020) |

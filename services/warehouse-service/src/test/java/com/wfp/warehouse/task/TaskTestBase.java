@@ -32,7 +32,7 @@ public abstract class TaskTestBase extends IntegrationTestBase {
     @AfterEach
     void emptyDatabase() {
         // as the owner: the application may not delete the task history
-        executeAsOwner("TRUNCATE task_assignment, task, task_source_context, staff_absence, keycloak_sync_job, "
+        executeAsOwner("TRUNCATE task_assignment, task, task_source_context, start_of_day_run, staff_absence, keycloak_sync_job, "
                 + "staff_membership, staff_member, location, warehouse");
     }
 

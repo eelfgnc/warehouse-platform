@@ -21,7 +21,7 @@ Scheduler tick (e.g. every minute) on every instance.
 
 1. For each **active** warehouse compute `localNow` in its time zone. It is due if `localNow.time >= dayStartTime` and no `COMPLETED` `start_of_day_run` exists for (`warehouseId`, `localNow.date`).
 2. Claim the run: insert (`warehouseId`, `businessDate`) with `status = RUNNING` and a lease; or take over a `FAILED` row or a `RUNNING` row whose lease has expired (`attempts + 1`). Only the instance that wins the claim continues.
-3. Step 1: for each `ASSIGNED` task of this warehouse whose assignee has an absence covering `businessDate`, reassign it (UC-WAREHOUSE-021, reason `START_OF_DAY`, excluding the absent worker).
+3. Step 1: for each `ASSIGNED` task of this warehouse whose assignee cannot do it today (has an absence covering `businessDate`, is `INACTIVE`, or is no longer a member of this warehouse), reassign it (UC-WAREHOUSE-021, reason `START_OF_DAY`, excluding that assignee).
 4. Step 2: for each `UNASSIGNED` task of this warehouse (oldest first), try to assign (reason `START_OF_DAY`).
 5. Each task is handled in its own short transaction under the assignment lock; the lease is renewed while running.
 6. Set the run `COMPLETED` with counters `reassignedCount`, `assignedCount`, `unassignedCount`.
@@ -34,7 +34,7 @@ sequenceDiagram
     S->>W: tick
     W->>DB: due active warehouses (local time >= dayStartTime, no COMPLETED run today)
     W->>DB: claim start_of_day_run (warehouse, local date)
-    loop ASSIGNED tasks of absent workers
+    loop ASSIGNED tasks of unavailable assignees
         W->>DB: reassign (START_OF_DAY)
     end
     loop UNASSIGNED tasks

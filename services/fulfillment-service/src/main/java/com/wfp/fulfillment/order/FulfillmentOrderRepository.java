@@ -12,6 +12,8 @@ interface FulfillmentOrderRepository extends JpaRepository<FulfillmentOrder, UUI
 
     Optional<FulfillmentOrder> findByIdAndSellerId(UUID id, UUID sellerId);
 
+    boolean existsByQuarantineLotId(UUID quarantineLotId);
+
     @NativeQuery("SELECT attachment_id FROM parcel_attachment WHERE order_id = ?1 ORDER BY position")
     List<UUID> packingAttachmentIds(UUID orderId);
 

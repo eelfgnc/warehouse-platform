@@ -2,8 +2,9 @@
 
 Stores and serves photos and PDFs for any workflow and owns their metadata (ADR-0011; see
 `architecture/services/attachment-service.md` and `architecture/database/attachment-service.md`). So far it offers
-the **upload** (UC-ATTACHMENT-001), **reading** (UC-ATTACHMENT-002), **deleting** (UC-ATTACHMENT-003) and the
-internal **reference validation** (UC-ATTACHMENT-004); linking and cleanup are separate issues.
+the **upload** (UC-ATTACHMENT-001), **reading** (UC-ATTACHMENT-002), **deleting** (UC-ATTACHMENT-003), the
+internal **reference validation** (UC-ATTACHMENT-004), **linking** by events (UC-ATTACHMENT-005) and the
+**clean-up** of orphaned and failed uploads (UC-ATTACHMENT-006).
 
 | Item | Value |
 |---|---|
@@ -72,6 +73,31 @@ tokens are `403`. The gateway does not route `/internal/**`.
 - Valid attachments get `lastValidatedAt` (and a new `version`). Nothing is linked, so the uploader can still delete
   the attachment until the linking event arrives.
 
+## Linking (events)
+
+| Topic | Event | Reference type | Link time |
+|---|---|---|---|
+| `inbound.inbound-shipment.events` | `inbound.InboundShipmentInspected.v1` | `INBOUND_SHIPMENT` | `inspectedAt` |
+| `fulfillment.fulfillment-order.events` | `fulfillment.FulfillmentOrderPacked.v1` | `FULFILLMENT_ORDER` | `packedAt` |
+| `inventory.quarantine-lot.events` | `inventory.QuarantineLotCreated.v1` | `QUARANTINE_LOT` | `createdAt` |
+
+Other event types are ignored without an inbox row. Every reference is stored; the metadata shows the one with the
+earliest link time, whatever order the events arrive in. An ID that is unknown, deleted, still uploading or of another
+seller is logged, counted (`attachment_link_rejected_total{reason}`) and acknowledged. An event without its required
+fields goes to `<topic>.dlt` at once; other errors are retried first (TL-9).
+
+## Clean-up
+
+A daily job (`ATTACHMENT_CLEANUP_CRON`, default 03:30; periods and batch size under `attachment.cleanup.*`):
+
+- deletes unlinked attachments uploaded more than 24 hours ago and never validated, or validated and uploaded more
+  than 7 days ago (audited with `system:attachment-service`);
+- gives up uploads still `UPLOADING` after 1 hour (`UPLOAD_FAILED`, not audited);
+- removes the objects of all deleted rows that still have them, also after a failed removal or a crash.
+
+It can run in several instances: rows are claimed with `SKIP LOCKED`, and removing an object twice is harmless. A
+run that is missed or fails leaves its work to the next one.
+
 ## Build and test
 
 ```
@@ -93,7 +119,7 @@ Docker image: `docker build -t attachment-service .`
 
 `V1__technical_tables.sql` creates the technical tables of ADR-0018 (`outbox_event`, `processed_event`,
 `idempotency_record`), `V2__attachment.sql` the `attachment` table, `V3__attachment_reference.sql` the references of linked
-attachments (read by the metadata; written once linking exists); no extensions. The app role gets DML on all tables, including later ones.
+attachments (written by the linking, read by the metadata); no extensions. The app role gets DML on all tables, including later ones.
 
 ## Compose profile `attachment`
 

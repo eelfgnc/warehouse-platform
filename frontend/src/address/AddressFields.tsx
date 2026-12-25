@@ -1,4 +1,5 @@
-import { Select, SimpleGrid, TextInput } from '@mantine/core';
+import { SimpleGrid, TextInput } from '@mantine/core';
+import { StableSelect } from '../components/StableSelect';
 import { COUNTRY_OPTIONS } from './countries';
 
 /** The inputs of an address; the form keeps the values under `address`. */
@@ -11,7 +12,7 @@ export function AddressFields({ inputProps }: { inputProps: (path: string) => ob
         <TextInput label="Postal code" {...inputProps('address.postalCode')} />
         <TextInput label="City" withAsterisk {...inputProps('address.city')} />
         <TextInput label="Region" {...inputProps('address.region')} />
-        <Select
+        <StableSelect
           label="Country"
           withAsterisk
           searchable

@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { createApiClient } from '../api/client';
 import type { paths } from '../api/generated/catalog-service';
-import type { PagedModel, PageQuery } from '../api/paging';
+import type { PageQuery } from '../api/paging';
 import { unwrap } from '../api/problem';
 import type { Product, ProductInput, TrackingMode } from './types';
 
@@ -31,9 +31,7 @@ export function useProducts(query: ProductListQuery) {
   return useQuery({
     queryKey: keys.list(query),
     queryFn: async ({ signal }) =>
-      unwrap(
-        await api.GET('/api/v1/products', { params: { query }, signal }),
-      ) as PagedModel<Product>,
+      unwrap(await api.GET('/api/v1/products', { params: { query }, signal })),
     placeholderData: (previous) => previous,
   });
 }
@@ -42,6 +40,7 @@ export function useProduct(id: string) {
   const api = useCatalogApi();
   return useQuery({
     queryKey: keys.detail(id),
+    enabled: id !== '',
     queryFn: async ({ signal }) =>
       unwrap(
         await api.GET('/api/v1/products/{productId}', {

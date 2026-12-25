@@ -43,6 +43,7 @@ public abstract class IntegrationTestBase {
                 "catalog.product.events", "catalog.product.events.dlt",
                 "inventory.reservation.events", "inventory.reservation.events.dlt",
                 "warehouse.task.events", "warehouse.task.events.dlt",
+                "inventory.quarantine-lot.events", "inventory.quarantine-lot.events.dlt",
                 "fulfillment.fulfillment-order.events");
     }
 

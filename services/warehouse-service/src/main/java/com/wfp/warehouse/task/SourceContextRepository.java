@@ -50,22 +50,24 @@ public class SourceContextRepository {
 
     /**
      * Writes the state of the event into the locked row. {@code status} is the status the row has from now on.
-     * The data (attributes are merged, lines replaced; null keeps them) is left alone if a newer event has been
-     * applied already.
+     * The data (attributes are merged, lines replaced; empty keeps them) of an event that is older than the last
+     * applied one never overwrites anything: it only fills attributes and lines that are still missing.
      */
     public void update(SourceRef source, Stored stored, String status, Instant eventAt,
                        Map<String, Object> attributes, Optional<List<Map<String, Object>>> lines) {
         boolean newer = !stored.lastEventAt().isAfter(eventAt);
         jdbc.sql("""
                         UPDATE task_source_context SET source_status = :status,
-                            attributes = attributes || CAST(:attributes AS jsonb),
-                            lines = COALESCE(CAST(:lines AS jsonb), lines),
+                            attributes = CASE WHEN :newer THEN attributes || CAST(:attributes AS jsonb)
+                                ELSE CAST(:attributes AS jsonb) || attributes END,
+                            lines = CASE WHEN :newer OR lines = CAST('[]' AS jsonb)
+                                THEN COALESCE(CAST(:lines AS jsonb), lines) ELSE lines END,
                             last_event_at = :at, updated_at = now()
                         WHERE source_type = :type AND source_id = :id""")
                 .param("type", source.type().name()).param("id", source.id()).param("status", status)
-                .param("attributes", json.writeValueAsString(newer ? attributes : Map.of()))
-                .param("lines", newer ? lines.map(json::writeValueAsString).orElse(null) : null,
-                        Types.VARCHAR)
+                .param("newer", newer)
+                .param("attributes", json.writeValueAsString(attributes))
+                .param("lines", lines.map(json::writeValueAsString).orElse(null), Types.VARCHAR)
                 .param("at", Timestamp.from(newer ? eventAt : stored.lastEventAt()))
                 .update();
     }

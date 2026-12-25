@@ -236,6 +236,242 @@
         }
       }
     },
+    "/api/v1/stock-adjustments" : {
+      "get" : {
+        "tags" : [ "stock-adjustments" ],
+        "summary" : "List stock adjustments (staff view)",
+        "description" : "Managers see the adjustments of their warehouses, admins all. A warehouseId outside the scope gives an empty page. createdFrom is inclusive, createdTo exclusive.",
+        "operationId" : "listStockAdjustments",
+        "parameters" : [ {
+          "name" : "warehouseId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "productId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "sellerId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "reason",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "COUNT_CORRECTION", "LOST", "FOUND", "DAMAGED" ]
+          }
+        }, {
+          "name" : "createdFrom",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "createdTo",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 21474836,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "description" : "createdAt with asc or desc. Default createdAt,desc.",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A page of adjustments",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelStockAdjustmentResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid query parameter (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a manager or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "stock-adjustments" ],
+        "summary" : "Correct stock at a location (count correction, lost, found)",
+        "operationId" : "createStockAdjustment",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "UUID of this request; a repeated request returns the first answer",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateStockAdjustmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "The adjustment",
+            "headers" : {
+              "Location" : {
+                "style" : "simple",
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockAdjustmentDetailResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a warehouse manager (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown product (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, INVALID_LOCATION, COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED, NEGATIVE_STOCK_NOT_ALLOWED, RESERVED_STOCK_PROTECTED, UNKNOWN_UNIT_BARCODE, UNIT_WAREHOUSE_MISMATCH, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/quarantine-lots/{lotId}/decide" : {
       "post" : {
         "tags" : [ "quarantine-lots" ],
@@ -632,6 +868,96 @@
         }
       }
     },
+    "/api/v1/stock-summaries/{productId}/adjustments" : {
+      "get" : {
+        "tags" : [ "stock-summaries" ],
+        "summary" : "Corrections of a product's stock, newest first",
+        "operationId" : "listStockSummaryAdjustments",
+        "parameters" : [ {
+          "name" : "productId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 21474836,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A page of corrections",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelSellerAdjustmentResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid productId or query parameter (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown or another seller's product (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock-items" : {
       "get" : {
         "tags" : [ "stock-items" ],
@@ -744,6 +1070,74 @@
           },
           "403" : {
             "description" : "Not warehouse staff or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock-adjustments/{adjustmentId}" : {
+      "get" : {
+        "tags" : [ "stock-adjustments" ],
+        "summary" : "A stock adjustment with its notes and units (staff view)",
+        "operationId" : "getStockAdjustment",
+        "parameters" : [ {
+          "name" : "adjustmentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The adjustment",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockAdjustmentDetailResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "adjustmentId is not a UUID (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a manager or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown adjustment or outside the caller's warehouses (RESOURCE_NOT_FOUND)",
             "content" : {
               "application/problem+json" : {
                 "schema" : {
@@ -1771,6 +2165,162 @@
         },
         "required" : [ "availableTotal", "productId", "reason", "requested" ]
       },
+      "CreateStockAdjustmentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "An active STORAGE location in one of the caller's warehouses"
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "COUNT_CORRECTION", "LOST", "FOUND" ]
+          },
+          "quantityDelta" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "QUANTITY products only: signed, not 0, negative for LOST, positive for FOUND",
+            "maximum" : 100000,
+            "minimum" : -100000
+          },
+          "unitBarcodes" : {
+            "type" : "array",
+            "description" : "SERIALIZED products only: the warehouse barcodes of the units, each once",
+            "items" : {
+              "type" : "string",
+              "minLength" : 1
+            },
+            "maxItems" : 100000,
+            "minItems" : 0
+          },
+          "note" : {
+            "type" : "string",
+            "description" : "For staff only; never shown to sellers",
+            "maxLength" : 1000,
+            "minLength" : 0
+          },
+          "sellerNote" : {
+            "type" : "string",
+            "description" : "The only text the seller sees (in the notification)",
+            "maxLength" : 500,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "locationId", "note", "productId", "reasonCode" ]
+      },
+      "AdjustmentUnit" : {
+        "type" : "object",
+        "properties" : {
+          "unitId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "barcode" : {
+            "type" : "string"
+          },
+          "fromStatus" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "RESERVED", "PICKED", "PACKED", "SHIPPED", "QUARANTINED", "DISPOSED", "RETURNED_TO_SELLER", "LOST" ]
+          },
+          "toStatus" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "RESERVED", "PICKED", "PACKED", "SHIPPED", "QUARANTINED", "DISPOSED", "RETURNED_TO_SELLER", "LOST" ]
+          }
+        },
+        "required" : [ "barcode", "fromStatus", "toStatus", "unitId" ]
+      },
+      "StockAdjustmentDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "adjustmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "warehouseId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationCode" : {
+            "type" : "string",
+            "description" : "Missing while the location is not known yet"
+          },
+          "quantityDelta" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "COUNT_CORRECTION", "LOST", "FOUND", "DAMAGED" ]
+          },
+          "damageReasonCode" : {
+            "type" : "string",
+            "description" : "DAMAGED only",
+            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
+          },
+          "quarantineLotId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "DAMAGED only"
+          },
+          "adjustedByUserId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "adjustedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "note" : {
+            "type" : "string",
+            "description" : "Staff only"
+          },
+          "sellerNote" : {
+            "type" : "string",
+            "description" : "What the seller was told"
+          },
+          "units" : {
+            "type" : "array",
+            "description" : "Empty for QUANTITY products",
+            "items" : {
+              "$ref" : "#/components/schemas/AdjustmentUnit"
+            }
+          },
+          "quarantineLocationId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "DAMAGED only"
+          },
+          "attachmentIds" : {
+            "type" : "array",
+            "description" : "Damage photos; DAMAGED only",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        },
+        "required" : [ "adjustedAt", "adjustedByUserId", "adjustmentId", "attachmentIds", "locationId", "note", "productId", "quantityDelta", "reasonCode", "sellerId", "sku", "units", "warehouseId" ]
+      },
       "DecideQuarantineLotRequest" : {
         "type" : "object",
         "properties" : {
@@ -2272,6 +2822,48 @@
         },
         "required" : [ "active", "available", "lowStock", "name", "onHand", "productId", "quarantined", "reserved", "sku", "trackingMode" ]
       },
+      "PagedModelSellerAdjustmentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SellerAdjustmentResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "SellerAdjustmentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "adjustmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantityDelta" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "COUNT_CORRECTION", "LOST", "FOUND", "DAMAGED" ]
+          },
+          "damageReasonCode" : {
+            "type" : "string",
+            "description" : "DAMAGED only",
+            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
+          },
+          "adjustedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "adjustedAt", "adjustmentId", "quantityDelta", "reasonCode" ]
+      },
       "PagedModelStockItemResponse" : {
         "type" : "object",
         "properties" : {
@@ -2340,6 +2932,80 @@
           }
         },
         "required" : [ "available", "locationId", "onHand", "productId", "reserved", "sellerId", "stockItemId", "trackingMode", "warehouseId" ]
+      },
+      "PagedModelStockAdjustmentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StockAdjustmentResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "StockAdjustmentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "adjustmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "warehouseId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationCode" : {
+            "type" : "string",
+            "description" : "Missing while the location is not known yet"
+          },
+          "quantityDelta" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "COUNT_CORRECTION", "LOST", "FOUND", "DAMAGED" ]
+          },
+          "damageReasonCode" : {
+            "type" : "string",
+            "description" : "DAMAGED only",
+            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
+          },
+          "quarantineLotId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "DAMAGED only"
+          },
+          "adjustedByUserId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "adjustedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "adjustedAt", "adjustedByUserId", "adjustmentId", "locationId", "productId", "quantityDelta", "reasonCode", "sellerId", "sku", "warehouseId" ]
       },
       "PagedModelQuarantineLotResponse" : {
         "type" : "object",

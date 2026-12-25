@@ -4,7 +4,8 @@ The single source of truth for stock (see `architecture/services/inventory-servi
 `architecture/database/inventory-service.md`). So far it has the technical code, the read models of products,
 warehouses and locations, the stock model with put away, the internal availability check, the reservation of
 fulfillment orders, the seller views of stock totals and serialized units, and quarantine lots from inspection
-rejections with their seller and staff views, and low-stock thresholds with their alerts.
+rejections with their seller and staff views, low-stock thresholds with their alerts, and stock adjustments
+(count correction, lost, found) with their history.
 
 | Item | Value |
 |---|---|
@@ -150,8 +151,7 @@ cause is fixed they can be replayed from there, in their order per fulfillment o
 `GET /api/v1/inventory-units[/{unitId}]` (`com.wfp.inventory.unit`) are for `SELLER` and `ADMIN`; no warehouse,
 location, reservation or actor column is read into them. A summary starts at the product read model, so a product
 without stock has zeros and stock of a product whose details have not arrived is not listed yet. A unit of such a
-product is listed without `sku`. Staff moves are left out of a unit's history. The correction history (#148) is not
-there yet.
+product is listed without `sku`. Staff moves are left out of a unit's history.
 
 ## Low stock (UC-INVENTORY-004, UC-INVENTORY-018)
 
@@ -163,13 +163,34 @@ Only a change of the state publishes `inventory.LowStockDetected.v1` or `invento
 the latter without `threshold`. Threshold changes are audited (`LOW_STOCK_THRESHOLD_CHANGED`), alerts are not. The
 stock summaries show `threshold` and `lowStock` from the same rows.
 
-**New stock writers** (adjustments #148, moves #151) need nothing: call `StockRepository.lockProducts` first, as every
+**New stock writers** (for example moves #153) need nothing: call `StockRepository.lockProducts` first, as every
 writer must, and change `product_stock` in that transaction. The lock publishes `ProductStockLocked`, and
 `LowStockDetector` evaluates those products just before the commit, so the net result of the transaction counts and a
 move, which leaves the total alone, raises nothing.
 
 **Lock order:** threshold rows come after all stock rows and are only locked or written under the `product_stock` lock
 of their product. That lock is what makes it one event per crossing, and the threshold rows cannot add a deadlock.
+
+## Stock adjustments (UC-INVENTORY-008, UC-INVENTORY-010, UC-INVENTORY-001)
+
+`com.wfp.inventory.adjustment`. `POST /api/v1/stock-adjustments` (`WAREHOUSE_MANAGER`, `Idempotency-Key` required)
+records `COUNT_CORRECTION` (QUANTITY only), `LOST` or `FOUND`, by signed quantity or, for SERIALIZED products, by unit
+barcodes; 1 to 100 000 items. The location must be an active `STORAGE` location of the caller's warehouses; inactive
+products and warehouses can be adjusted. A decrease takes only unreserved stock. `LOST` takes `AVAILABLE` units of the
+location, `FOUND` takes `LOST` units of the same warehouse. An increase at a location without stock creates the stock
+item. It publishes `inventory.StockAdjusted.v1` on `inventory.stock.events` and the audit entry `STOCK_ADJUSTED`.
+
+The `note` is staff-only: not in events, audit details, seller views or logs. The `sellerNote` is in the event only.
+
+**Lock order:** the product's `product_stock` row, the stock item, the units by ID, then lot and threshold rows.
+
+`GET /api/v1/stock-adjustments[/{adjustmentId}]` is the staff view (`WAREHOUSE_MANAGER` limited to `warehouse_ids`,
+`ADMIN`). `GET /api/v1/stock-summaries/{productId}/adjustments` (`SELLER`, `ADMIN`) is the seller's history: delta,
+reason and time.
+
+`DAMAGED` (#151) is not written yet; the tables and the read side have its columns. The adjustment's `seller_note`
+becomes the reason note of the new lot (never the staff `note`); insert the lot before the adjustment (the lot's foreign
+key is deferred).
 
 ## Staff views (UC-INVENTORY-003)
 
@@ -186,7 +207,8 @@ detail has the full history including moves, causes and acting staff users. Both
 `V3__stock.sql` `stock_item`, `inventory_unit`, `inventory_unit_history` and `stock_movement`, `V4__reservations.sql`
 `reservation`, its lines, allocations and allocated units, and `reservation_attempt`, `V5__order_cancellations.sql`
 `order_cancellation`, `V6__low_stock_thresholds.sql` `low_stock_threshold`, `V7__quarantine_lots.sql` `quarantine_lot`,
-its reasons and attachments and the sequence of the lot numbers. `V8__inventory_unit_product_index.sql` indexes units by product. The app role gets DML on
+its reasons and attachments and the sequence of the lot numbers. `V8__inventory_unit_product_index.sql` indexes units by product,
+`V9__stock_adjustments.sql` `stock_adjustment`, `stock_adjustment_unit` and the lot's foreign key to its adjustment. The app role gets DML on
 all tables, including later ones: a migration that adds an
 append-only table (data model, section 1) must revoke `UPDATE`, `DELETE` and `TRUNCATE` on it.
 

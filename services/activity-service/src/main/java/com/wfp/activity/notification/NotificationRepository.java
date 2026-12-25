@@ -1,6 +1,5 @@
 package com.wfp.activity.notification;
 
-import com.wfp.activity.common.inbox.IncomingEvent;
 import com.wfp.activity.notification.dto.NotificationResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -40,22 +39,24 @@ class NotificationRepository {
 
     /** Does nothing if a notification with this dedup key exists. */
     void insertIfAbsent(UUID id, String dedupKey, NotificationDraft draft, String title, String body,
-                        IncomingEvent event, Instant createdAt) {
+                        UUID sourceEventId, String sourceEventType, Instant createdAt) {
         Audience audience = draft.audience();
         jdbc.sql("""
                 INSERT INTO notification (id, dedup_key, type, audience_type, audience_user_id, audience_seller_id,
-                    audience_role, title, body, link_resource_type, link_resource_id, source_event_id,
-                    source_event_type, occurred_at, created_at)
-                VALUES (:id, :dedupKey, :type, :audienceType, :userId, :sellerId, :role, :title, :body, :linkType,
-                    :linkId, :eventId, :eventType, :occurredAt, :createdAt)
+                    audience_role, audience_warehouse_id, title, body, link_resource_type, link_resource_id,
+                    source_event_id, source_event_type, occurred_at, created_at)
+                VALUES (:id, :dedupKey, :type, :audienceType, :userId, :sellerId, :role, :warehouseId, :title, :body,
+                    :linkType, :linkId, :eventId, :eventType, :occurredAt, :createdAt)
                 ON CONFLICT (dedup_key) DO NOTHING
                 """)
                 .param("id", id).param("dedupKey", dedupKey).param("type", draft.type().name())
                 .param("audienceType", audience.type()).param("userId", audience.userId(), Types.OTHER)
                 .param("sellerId", audience.sellerId(), Types.OTHER).param("role", audience.role(), Types.VARCHAR)
+                .param("warehouseId", audience.warehouseId(), Types.OTHER)
                 .param("title", title).param("body", body)
                 .param("linkType", draft.type().getLinkResourceType()).param("linkId", draft.linkId())
-                .param("eventId", event.id()).param("eventType", event.type())
+                .param("eventId", sourceEventId, Types.OTHER)
+                .param("eventType", sourceEventType, Types.VARCHAR)
                 .param("occurredAt", draft.occurredAt().atOffset(ZoneOffset.UTC))
                 .param("createdAt", createdAt.atOffset(ZoneOffset.UTC))
                 .update();

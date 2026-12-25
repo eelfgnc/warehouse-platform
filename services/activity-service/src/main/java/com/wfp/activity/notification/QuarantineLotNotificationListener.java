@@ -2,18 +2,21 @@ package com.wfp.activity.notification;
 
 import com.wfp.activity.common.inbox.IdempotentConsumer;
 import com.wfp.activity.common.inbox.IncomingEvent;
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * {@code inventory.quarantine-lot.events} (UC-ACTIVITY-004): a lot needs a decision, or was disposed of.
- * {@code QuarantineDispositionDecided} notifies nobody; it only matters for the 14-day reminder (UC-ACTIVITY-006).
+ * {@code inventory.quarantine-lot.events}: a lot needs a decision, or was disposed of (UC-ACTIVITY-004). A new lot also
+ * gets its 14-day reminder, which {@code QuarantineDispositionDecided} cancels without notifying anybody
+ * (UC-ACTIVITY-006). The inbox row, the notification and the reminder are one transaction.
  */
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -22,13 +25,34 @@ class QuarantineLotNotificationListener {
     static final String TOPIC = "inventory.quarantine-lot.events";
     static final String CREATED = "inventory.QuarantineLotCreated.v1";
     static final String DISPOSED = "inventory.QuarantineLotDisposed.v1";
+    static final String DECIDED = "inventory.QuarantineDispositionDecided.v1";
 
     private final EventNotifications notifications;
     private final IdempotentConsumer inbox;
+    private final ReminderRepository reminders;
+    private final ReminderProperties properties;
+    private final Clock clock;
 
     @KafkaListener(topics = TOPIC)
     void onMessage(String json) {
-        notifications.consume(TOPIC, json, this::draft);
+        inbox.handlePrepared(TOPIC, json, this::handlerOf, (event, handler) -> handler.accept(event));
+    }
+
+    /** Empty for another event type: acknowledged without an inbox row. Payloads are checked here, before it. */
+    private Optional<Consumer<IncomingEvent>> handlerOf(IncomingEvent event) {
+        if (DECIDED.equals(event.type())) {
+            Decided data = inbox.data(event, Decided.class);
+            return Optional.of(e -> reminders.cancel(data.lotId(), data.sellerId(), e.id(), clock.instant()));
+        }
+        return draft(event).map(draft -> e -> {
+            notifications.store(e, draft);
+            if (CREATED.equals(e.type())) {
+                // The values of the notification are the seller-safe snapshot the reminder keeps.
+                reminders.schedule(draft.linkId(), draft.audience().sellerId(),
+                        draft.occurredAt().plus(properties.quarantineDecisionDelay()), draft.values(), e.id(),
+                        clock.instant());
+            }
+        });
     }
 
     Optional<NotificationDraft> draft(IncomingEvent event) {
@@ -72,6 +96,14 @@ class QuarantineLotNotificationListener {
             Payload.required(lotId, "lotId");
             Payload.required(sellerId, "sellerId");
             Payload.required(sourceType, "sourceType");
+        }
+    }
+
+    /** Any decision cancels (BR-5), so the decision itself is not read. */
+    record Decided(UUID lotId, UUID sellerId) {
+        Decided {
+            Payload.required(lotId, "lotId");
+            Payload.required(sellerId, "sellerId");
         }
     }
 

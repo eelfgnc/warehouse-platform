@@ -74,7 +74,8 @@ describe('routing and login', () => {
     renderWithProviders(<AppRoutes />);
     (await screen.findByRole('button', { name: 'Log out' })).click();
     expect(auth.signoutRedirect).toHaveBeenCalled();
-    expect(screen.getByText('Jane Doe')).toBeInTheDocument();
+    // the name is also in the menu of narrow screens
+    expect(within(screen.getByRole('banner')).getByText('Jane Doe')).toBeInTheDocument();
   });
 
   it('shows a not-found page for unknown routes', async () => {

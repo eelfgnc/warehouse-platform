@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -184,6 +185,14 @@ public class WarehouseService {
         var found = updatedFrom == null
                 ? warehouses.findAll(page) : warehouses.findByUpdatedAtGreaterThanEqual(updatedFrom, page);
         return found.map(WarehouseBackfillItem::from);
+    }
+
+    /** UC-WAREHOUSE-028: the warehouses the start-of-day job looks at. */
+    @Transactional(readOnly = true)
+    public List<StartOfDayWarehouse> activeForStartOfDay() {
+        return warehouses.findByActiveTrueOrderById().stream()
+                .map(w -> new StartOfDayWarehouse(w.getId(), w.getTimeZone(), w.getDayStartTime()))
+                .toList();
     }
 
     /**

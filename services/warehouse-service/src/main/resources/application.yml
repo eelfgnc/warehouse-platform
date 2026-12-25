@@ -29,6 +29,8 @@ spring:
       acks: all
       properties:
         enable.idempotence: true
+        # 10 MB, the message limit of every service (events.md): large events and their dead letters.
+        max.request.size: 10485760
         # Bounded blocking when Kafka is down; keep consistent with warehouse.outbox.send-timeout.
         max.block.ms: 10000
         request.timeout.ms: 10000
@@ -92,6 +94,12 @@ warehouse:
       max-backoff: 15m
       # longer than all Keycloak calls of one push or creation (timeouts above)
       lease: 2m
+  # Start-of-day job (UC-WAREHOUSE-028); every instance ticks.
+  start-of-day:
+    tick: 1m
+    initial-delay: 10s
+    # a run without progress for this long is taken over by another instance
+    lease: 5m
   # Occupancy check before a location is deactivated or changes its type (timeouts: ADR-0005).
   inventory:
     url: ${INVENTORY_SERVICE_URL:http://localhost:8085}

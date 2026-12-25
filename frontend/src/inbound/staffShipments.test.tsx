@@ -311,6 +311,52 @@ describe('record a receipt (UC-INBOUND-008)', () => {
     expect(sent()[2]?.key).not.toBe(sent()[0]?.key);
   });
 
+  it('records 5,000 serialized units and refuses 5,001 with what to do (TL-12a)', async () => {
+    const camera = SHIPMENT.lines[1] as StaffShipment['lines'][number];
+    shipment = {
+      ...SHIPMENT,
+      lines: [
+        SHIPMENT.lines[0] as StaffShipment['lines'][number],
+        camera,
+        { ...camera, id: 'l-3', lineNo: 3, sku: 'CAM-2' },
+        { ...camera, id: 'l-4', lineNo: 4, sku: 'CAM-3' },
+      ],
+    };
+    open(PAGE);
+    // the quantity line does not count
+    await count('9000', '2000', '2');
+    await userEvent.type(await quantity('CAM-2'), '2000');
+    await userEvent.type(await quantity('CAM-3'), '1001');
+    expect(screen.getByText(/add up to 5,001\./)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await userEvent.click(await button('Confirm receipt'));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /at most 5,000 .* add up to 5,001\. .*cannot be recorded like this.*Inform a manager\./,
+    );
+    expect(sent()).toHaveLength(0);
+
+    await userEvent.type(await quantity('CAM-3'), '{Backspace}0');
+    expect(screen.getByText(/5,000 of at most 5,000\./)).toBeInTheDocument();
+    await userEvent.click(await button('Confirm receipt'));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+  }, 20000);
+
+  it.each([
+    ['TOO_MANY_UNITS', 'Inform a manager.'],
+    ['REQUIRED', 'Every line is needed.'],
+  ])('shows the server error %s on lines without the field name', async (code, message) => {
+    write = () =>
+      problem(422, 'VALIDATION_FAILED', [
+        { field: 'lines', code, message: 'Every line is needed.' },
+      ]);
+    open(PAGE);
+    await count('1', '1', '1');
+    await userEvent.click(await button('Confirm receipt'));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(message);
+    expect(alert).not.toHaveTextContent('lines:');
+  });
+
   it('puts server errors on the fields', async () => {
     write = () =>
       problem(422, 'TOO_MANY_UNITS', [

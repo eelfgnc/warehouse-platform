@@ -1,3 +1,31 @@
 .touchLink {
   min-height: 44px;
 }
+
+/*
+ * One header row at every width: the end keeps the width of its controls, then the platform title
+ * gives way, and the user name takes only the room that is left.
+ */
+.headerStart {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.headerEnd {
+  flex: 1 1 0;
+}
+
+.headerFixed {
+  flex-shrink: 0;
+}
+
+/* width 0: a long name must not count when the two sides of the header are sized */
+.userName {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+
+.menuUserName {
+  overflow-wrap: anywhere;
+}

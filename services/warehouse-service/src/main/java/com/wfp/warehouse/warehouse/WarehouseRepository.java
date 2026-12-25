@@ -3,6 +3,7 @@ package com.wfp.warehouse.warehouse;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -18,6 +19,8 @@ interface WarehouseRepository extends JpaRepository<Warehouse, UUID> {
     Page<Warehouse> findByUpdatedAtGreaterThanEqual(Instant updatedFrom, Pageable page);
 
     boolean existsByCode(String code);
+
+    List<Warehouse> findByActiveTrueOrderById();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select w from Warehouse w where w.id = :id")

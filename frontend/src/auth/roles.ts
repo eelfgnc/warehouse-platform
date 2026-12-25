@@ -33,7 +33,10 @@ export const AREAS: readonly Area[] = [
     label: 'Warehouse manager',
     path: '/warehouse/manager',
     roles: ['WAREHOUSE_MANAGER', 'ADMIN'],
-    screens: [{ label: 'Staff', path: '/warehouse/manager/staff' }],
+    screens: [
+      { label: 'Staff', path: '/warehouse/manager/staff' },
+      { label: 'Audit log', path: '/warehouse/manager/audit-log' },
+    ],
   },
   {
     id: 'warehouse',
@@ -41,11 +44,14 @@ export const AREAS: readonly Area[] = [
     path: '/warehouse',
     roles: ['WAREHOUSE_WORKER', 'WAREHOUSE_MANAGER', 'ADMIN'],
     screens: [
+      { label: 'Tasks', path: '/warehouse/tasks' },
       { label: 'Inbound shipments', path: '/warehouse/inbound-shipments' },
       { label: 'Orders', path: '/warehouse/orders' },
+      { label: 'Stock', path: '/warehouse/stock' },
       { label: 'Products', path: '/warehouse/products' },
       { label: 'Sellers', path: '/warehouse/sellers' },
       { label: 'Locations', path: '/warehouse/locations' },
+      { label: 'My absences', path: '/warehouse/absences' },
     ],
   },
   {

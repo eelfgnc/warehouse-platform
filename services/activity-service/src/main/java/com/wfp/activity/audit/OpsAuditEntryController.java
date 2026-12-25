@@ -1,7 +1,10 @@
 package com.wfp.activity.audit;
 
+import static com.wfp.activity.audit.AuditQueryParameters.MAX_PAGE;
+import static com.wfp.activity.audit.AuditQueryParameters.inRange;
+import static com.wfp.activity.audit.AuditQueryParameters.present;
+
 import com.wfp.activity.audit.dto.AuditEntryResponse;
-import com.wfp.activity.common.error.ApiException;
 import com.wfp.activity.common.error.dto.ProblemResponse;
 import com.wfp.activity.common.security.CurrentUserProvider;
 import com.wfp.activity.common.validation.NoNul;
@@ -41,11 +44,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class OpsAuditEntryController {
 
-    /** Largest page index that cannot overflow {@code page * size} for size <= 100. */
-    private static final int MAX_PAGE = 21_474_836;
-    /** The range of the stored {@code occurredAt} values; PostgreSQL cannot compare with every Java instant. */
-    private static final Instant EARLIEST = Instant.parse("0001-01-01T00:00:00Z");
-    private static final Instant LATEST = Instant.parse("9999-12-31T23:59:59.999Z");
     private static final String PROBLEM = "application/problem+json";
     private static final String MANAGER = "hasAnyRole('WAREHOUSE_MANAGER','ADMIN')";
 
@@ -94,17 +92,5 @@ class OpsAuditEntryController {
     @ApiResponse(responseCode = "404", description = "Not found, or not in the caller's warehouses (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
     AuditEntryResponse get(@PathVariable UUID entryId) {
         return queries.get(currentUser.require(), entryId);
-    }
-
-    /** An empty value ({@code action=}) is no filter. */
-    private static String present(String value) {
-        return value == null || value.isBlank() ? null : value;
-    }
-
-    private static Instant inRange(String name, Instant value) {
-        if (value != null && (value.isBefore(EARLIEST) || value.isAfter(LATEST))) {
-            throw ApiException.invalidParameter(name, "OUT_OF_RANGE", "is out of range");
-        }
-        return value;
     }
 }

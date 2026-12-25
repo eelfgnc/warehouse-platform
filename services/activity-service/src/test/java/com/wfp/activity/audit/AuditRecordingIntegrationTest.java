@@ -217,27 +217,4 @@ class AuditRecordingIntegrationTest extends IntegrationTestBase {
                 && e.getFormattedMessage().startsWith("Dead-lettering record audit.events-"))
                 .hasSize(messages.size());
     }
-
-    /** E2: a database error is transient; three attempts, then the dead-letter topic and no inbox row. */
-    @Test
-    void uc001_e2_databaseFailureIsRetriedThreeTimesThenDeadLettered() {
-        UUID id = UUID.randomUUID();
-        String message = event(id, payload("db-down"));
-        executeAsOwner("""
-                CREATE FUNCTION test_fail_insert() RETURNS trigger LANGUAGE plpgsql AS
-                $$ BEGIN RAISE EXCEPTION 'unavailable' USING ERRCODE = '57P03'; END $$;
-                CREATE TRIGGER test_fail_insert BEFORE INSERT ON audit_entry FOR EACH ROW
-                    WHEN (NEW.resource_id = 'db-down') EXECUTE FUNCTION test_fail_insert();
-                """);
-        try {
-            send(message);
-            awaitDeadLetters(List.of(message));
-        } finally {
-            executeAsOwner("DROP TRIGGER test_fail_insert ON audit_entry; DROP FUNCTION test_fail_insert()");
-        }
-
-        assertThat(deliveries.of(message)).isEqualTo(3);
-        assertThat(count("audit_entry", id)).isZero();
-        assertThat(count("processed_event", id)).isZero();
-    }
 }

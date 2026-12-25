@@ -202,7 +202,9 @@ public class StaffShipmentService {
         return shipment;
     }
 
-    /** Exactly one quantity per line (BR-2), at most 2,000 for a serialized product (BR-5). */
+    /**
+     * Exactly one quantity per line (BR-2); for serialized products at most 2,000 per line and 5,000 in total (BR-5).
+     */
     private static Map<UUID, Integer> checkQuantities(InboundShipment shipment,
                                                       List<ReceiveShipmentRequest.Line> received) {
         Map<UUID, InboundShipmentLine> lines = shipment.getLines().stream()
@@ -232,6 +234,10 @@ public class StaffShipmentService {
             }
         }
         rejectIfAny("TOO_MANY_UNITS", tooMany, errors);
+        // only here: inspection and put away accept a shipment that was received before there was this limit
+        InboundShipmentService.checkShipmentUnits(quantities.entrySet().stream()
+                .filter(e -> lines.get(e.getKey()).getTrackingMode() == TrackingMode.SERIALIZED)
+                .mapToLong(Map.Entry::getValue).sum());
         return quantities;
     }
 

@@ -6,17 +6,18 @@ import type { paths } from '../api/generated/fulfillment-service';
 import { unwrap } from '../api/problem';
 import type {
   CorrectTrackingInput,
+  PickInput,
   StaffCancelOrderInput,
   StaffOrderListQuery,
 } from './staffTypes';
 
-const keys = {
+export const keys = {
   lists: ['fulfillment-orders', 'ops', 'list'] as const,
   list: (query: StaffOrderListQuery) => ['fulfillment-orders', 'ops', 'list', query] as const,
   detail: (id: string) => ['fulfillment-orders', 'ops', 'detail', id] as const,
 };
 
-function useFulfillmentApi() {
+export function useFulfillmentApi() {
   const token = useAuth().user?.access_token;
   // The generated paths already contain /api/v1.
   return useMemo(() => createApiClient<paths>(() => token, window.location.origin), [token]);
@@ -111,6 +112,31 @@ export function useStaffCancelOrder(id: string) {
     onError: () => {
       void client.invalidateQueries({ queryKey: keys.detail(id) });
       void client.invalidateQueries({ queryKey: keys.lists });
+    },
+  });
+}
+
+/** UC-FULFILLMENT-010. The caller keeps the key, to send an unanswered attempt again. */
+export function usePickOrder(id: string) {
+  const api = useFulfillmentApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ input, key }: { input: PickInput; key: string }) =>
+      unwrap(
+        await api.POST('/api/v1/ops/fulfillment-orders/{orderId}/pick', {
+          params: { path: { orderId: id }, header: { 'Idempotency-Key': key } },
+          body: input,
+        }),
+      ),
+    onSuccess: async (order) => {
+      await client.cancelQueries({ queryKey: keys.detail(order.id) });
+      client.setQueryData(keys.detail(order.id), order);
+      void client.invalidateQueries({ queryKey: keys.lists });
+    },
+    // awaited: the next confirmation needs the current version of the order
+    onError: () => {
+      void client.invalidateQueries({ queryKey: keys.lists });
+      return client.invalidateQueries({ queryKey: keys.detail(id) });
     },
   });
 }

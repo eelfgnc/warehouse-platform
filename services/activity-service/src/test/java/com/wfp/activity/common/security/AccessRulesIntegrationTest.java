@@ -38,10 +38,10 @@ class AccessRulesIntegrationTest extends IntegrationTestBase {
         List<String> auditStaff = List.of(Roles.WAREHOUSE_MANAGER, Roles.ADMIN);
         List<String> seller = List.of(Roles.SELLER);
         return Stream.of(
-                // the staff audit endpoints exist (OpsAuditEntryIntegrationTest); here only the rule of the prefix
+                // the audit endpoints exist (see their integration tests); here only the rules of the two prefixes
                 arguments("/api/v1/ops/no-such-resource", auditStaff),
                 arguments("/api/v1/ops/audit-entries/0198c3a0-0000-7000-8000-0000000000c1/none", auditStaff),
-                arguments("/api/v1/audit-entries", seller),
+                arguments("/api/v1/audit-entries/no-such/resource", seller),
                 arguments("/no/such/path", USER_ROLES),
                 arguments("/internal/v1/anything", List.of()));
     }

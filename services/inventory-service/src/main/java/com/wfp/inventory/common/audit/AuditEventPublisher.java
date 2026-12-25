@@ -36,9 +36,16 @@ public class AuditEventPublisher {
     /** Action performed by the authenticated caller. {@code details}: small, no secrets, no needless personal data. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(String action, String resourceType, UUID resourceId, UUID sellerId, Map<String, Object> details) {
+        record(action, resourceType, resourceId, sellerId, null, details);
+    }
+
+    /** As above, for a resource that belongs to a warehouse (events.md, {@code warehouseId}). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void record(String action, String resourceType, UUID resourceId, UUID sellerId, UUID warehouseId,
+                       Map<String, Object> details) {
         CurrentUser user = currentUser.require();
         publish(user.userId().toString(), List.copyOf(user.roles().stream().sorted().toList()),
-                action, resourceType, resourceId, sellerId, null, details);
+                action, resourceType, resourceId, sellerId, warehouseId, details);
     }
 
     /** Action without a human actor (event handlers, scheduled jobs). */

@@ -3,7 +3,8 @@
 The single source of truth for stock (see `architecture/services/inventory-service.md` and
 `architecture/database/inventory-service.md`). So far it has the technical code, the read models of products,
 warehouses and locations, the stock model with put away, the internal availability check, the reservation of
-fulfillment orders and the seller views of stock totals and serialized units.
+fulfillment orders, the seller views of stock totals and serialized units, and quarantine lots from inspection
+rejections with their seller and staff views, and low-stock thresholds with their alerts.
 
 | Item | Value |
 |---|---|
@@ -16,6 +17,8 @@ fulfillment orders and the seller views of stock totals and serialized units.
 The cross-cutting patterns (security, errors, correlation and logging, outbox, inbox, idempotency, audit, retention,
 OpenAPI, Lombok allowlist of ADR-0019) are copied from the reference implementation; their rules are described in
 [`services/catalog-service/README.md`](../catalog-service/README.md).
+
+Kafka messages: the producer (outbox relay and dead letters) accepts 10 MB (`max.request.size`), like the broker in `infra/docker-compose.yml` (`architecture/services/events.md`). Shipment events with up to 5,000 units arrive here; applying one is a single transaction.
 
 ## Run locally
 
@@ -70,7 +73,31 @@ location, to the product total (`product_stock`) and to the ledger (`stock_movem
 `AVAILABLE` unit with history per piece. Code that changes stock first locks the `product_stock` rows of its products in
 ascending ID order (`StockRepository.lockProducts`). A location or product missing from the read models is retried, then
 dead-lettered; a payload that contradicts them (other warehouse, other seller, existing unit ID or barcode, other
-tracking mode than the stock item) is dead-lettered at once. Low-stock detection is not there yet (#136).
+tracking mode than the stock item) is dead-lettered at once.
+
+`InboundShipmentListener` (`com.wfp.inventory.inbound`) is the only listener of the shipment topic: add further
+shipment events there.
+
+## Quarantine lots (UC-INVENTORY-012, UC-INVENTORY-005)
+
+`com.wfp.inventory.quarantine` turns every rejected line of `inbound.InboundShipmentInspected.v1` into a lot
+(`QL-` number, `AWAITING_DECISION`) at the event's quarantine location, with its reasons, photos and, for SERIALIZED
+products, `QUARANTINED` units. Only `product_stock.quarantined` rises (ledger `QUARANTINE_IN`): quarantined goods are in
+no stock item, so they cannot be reserved. It publishes `inventory.QuarantineLotCreated.v1` on
+`inventory.quarantine-lot.events` and the audit entry `QUARANTINE_LOT_CREATED`. The product need not be in the read model
+yet; the quarantine location must be (retried, then dead-lettered). An existing unit ID or barcode or another seller's
+product dead-letters the whole event. A line gets one lot, also after a replay.
+
+`GET /api/v1/quarantine-lots[/{lotId}]` is the seller view (`SELLER`, `ADMIN`), without warehouse, location or staff
+data; `GET /api/v1/ops/quarantine-lots[/{lotId}]` is the staff view, limited to the caller's `warehouse_ids`.
+Disposal, return and lots from `DAMAGED` adjustments are later issues.
+
+`POST /api/v1/quarantine-lots/{lotId}/decide` (UC-INVENTORY-006, `SELLER`, `Idempotency-Key` required) records the
+seller's final decision: `DISPOSE` sets `DISPOSAL_REQUESTED`, `RETURN_TO_SELLER` with a complete recipient sets
+`RETURN_REQUESTED`. The lot row is locked, so there is one decision per lot. It publishes
+`inventory.QuarantineDispositionDecided.v1` and the audit entry `QUARANTINE_DECISION_MADE`; counters and units do not
+change. The recipient is personal data: it is in the lot, the event and (24 hours) the idempotency record, never in logs
+or audit details.
 
 ## Availability check (UC-INVENTORY-011)
 
@@ -88,8 +115,7 @@ It publishes `inventory.InventoryReserved.v1` or `inventory.InventoryReservation
 `inventory.reservation.events`, with the audit entry, in the same transaction. Candidates and shortages come from the
 same query and rule as the availability check (`ShortageRule`). Locks: `product_stock` by product ID, then stock items
 by ID, then units by ID. An order is reserved once; every attempt is kept in `reservation_attempt`.
-`ReservationListener` is the only listener of the order topic: add further order events there. Low-stock detection
-(#136) is not there yet.
+`ReservationListener` is the only listener of the order topic: add further order events there.
 
 ## Release on cancellation (UC-INVENTORY-015)
 
@@ -118,8 +144,34 @@ cause is fixed they can be replayed from there, in their order per fulfillment o
 `GET /api/v1/inventory-units[/{unitId}]` (`com.wfp.inventory.unit`) are for `SELLER` and `ADMIN`; no warehouse,
 location, reservation or actor column is read into them. A summary starts at the product read model, so a product
 without stock has zeros and stock of a product whose details have not arrived is not listed yet. A unit of such a
-product is listed without `sku`. Staff moves are left out of a unit's history. The correction history (#148) and the
-thresholds (#136) are not there yet; `low_stock_threshold` exists and is only read.
+product is listed without `sku`. Staff moves are left out of a unit's history. The correction history (#148) is not
+there yet.
+
+## Low stock (UC-INVENTORY-004, UC-INVENTORY-018)
+
+`com.wfp.inventory.lowstock`. `GET /api/v1/low-stock-thresholds` (`SELLER`, `ADMIN`) and
+`PUT`/`DELETE /api/v1/low-stock-thresholds/{productId}` (`SELLER`; inactive products too). A threshold is compared with
+`product_stock.available`, the seller's total over all warehouses: below it the state is `LOW`, at or above it `OK`.
+Only a change of the state publishes `inventory.LowStockDetected.v1` or `inventory.LowStockResolved.v1` on
+`inventory.stock.events` (no warehouse data), in the transaction that caused it; removing a `LOW` threshold publishes
+the latter without `threshold`. Threshold changes are audited (`LOW_STOCK_THRESHOLD_CHANGED`), alerts are not. The
+stock summaries show `threshold` and `lowStock` from the same rows.
+
+**New stock writers** (adjustments #148, moves #151) need nothing: call `StockRepository.lockProducts` first, as every
+writer must, and change `product_stock` in that transaction. The lock publishes `ProductStockLocked`, and
+`LowStockDetector` evaluates those products just before the commit, so the net result of the transaction counts and a
+move, which leaves the total alone, raises nothing.
+
+**Lock order:** threshold rows come after all stock rows and are only locked or written under the `product_stock` lock
+of their product. That lock is what makes it one event per crossing, and the threshold rows cannot add a deadlock.
+
+## Staff views (UC-INVENTORY-003)
+
+`GET /api/v1/stock-items` (`com.wfp.inventory.stockitem`) lists stock per product and location, and
+`GET /api/v1/ops/inventory-units[/{unitId}]` (`com.wfp.inventory.unit`) serialized units with their location; the unit
+detail has the full history including moves, causes and acting staff users. Both are for `WAREHOUSE_WORKER`,
+`WAREHOUSE_MANAGER` (limited to `warehouse_ids`) and `ADMIN`. Empty stock items are listed only with
+`includeEmpty=true`. A product or location that the read model does not know yet has no `sku` or `locationCode`.
 
 ## Database
 
@@ -127,7 +179,8 @@ thresholds (#136) are not there yet; `low_stock_threshold` exists and is only re
 `idempotency_record`), `V2__read_models.sql` the three read models and `product_stock`,
 `V3__stock.sql` `stock_item`, `inventory_unit`, `inventory_unit_history` and `stock_movement`, `V4__reservations.sql`
 `reservation`, its lines, allocations and allocated units, and `reservation_attempt`, `V5__order_cancellations.sql`
-`order_cancellation`, `V6__low_stock_thresholds.sql` `low_stock_threshold`. The app role gets DML on
+`order_cancellation`, `V6__low_stock_thresholds.sql` `low_stock_threshold`, `V7__quarantine_lots.sql` `quarantine_lot`,
+its reasons and attachments and the sequence of the lot numbers. `V8__inventory_unit_product_index.sql` indexes units by product. The app role gets DML on
 all tables, including later ones: a migration that adds an
 append-only table (data model, section 1) must revoke `UPDATE`, `DELETE` and `TRUNCATE` on it.
 

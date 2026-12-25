@@ -1,6 +1,7 @@
 import { Alert, Anchor, Button, Checkbox, Group, Select, Stack, Title } from '@mantine/core';
 import { Link, useNavigate } from 'react-router-dom';
 import { errorMessage } from '../api/problemMessages';
+import { useCurrentUser } from '../auth/useCurrentUser';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { SearchInput } from '../components/SearchInput';
 import { SellerName } from '../inbound/SellerName';
@@ -10,16 +11,17 @@ import { formatDateTime } from '../products/labels';
 import { useWarehouses } from '../warehouses/api';
 import { STATUS_LABELS, STATUSES, TYPE_LABELS, TYPE_OPTIONS, TYPES } from './labels';
 import { OrderStatusBadge } from './OrderStatusBadge';
-import { STAFF_ORDERS_PATH } from './staffAccess';
+import { PICKERS, STAFF_ORDERS_PATH } from './staffAccess';
 import { useStaffOrders } from './staffApi';
+import { PackShipButtons } from './PackShipButtons';
 import type { StaffOrderSummary } from './staffTypes';
 import type { OrderStatus, OrderType } from './types';
 
 /** The work lists of the warehouse: what is to do next, by the status of the order. */
-const WORK_LISTS: { label: string; title: string; status: OrderStatus[] }[] = [
+const WORK_LISTS: { label: string; title: string; status: OrderStatus[]; step?: boolean }[] = [
   { label: 'To pick', title: 'Orders to pick', status: ['READY_FOR_PICKING', 'PICKING'] },
-  { label: 'To pack', title: 'Orders to pack', status: ['PICKED'] },
-  { label: 'To ship', title: 'Orders to ship', status: ['PACKED'] },
+  { label: 'To pack', title: 'Orders to pack', status: ['PICKED'], step: true },
+  { label: 'To ship', title: 'Orders to ship', status: ['PACKED'], step: true },
   { label: 'All orders', title: 'Orders', status: [] },
 ];
 
@@ -66,6 +68,8 @@ export function StaffOrderListPage() {
   });
   const filtered = Boolean(status || type || q || warehouseId || sellerId);
   const workList = WORK_LISTS.find((w) => sameStatuses(w.status, status ?? []));
+  const roles = useCurrentUser()?.roles ?? [];
+  const canWork = PICKERS.some((role) => roles.includes(role));
   const codes = new Map(warehouses.data?.map((w) => [w.id, w.code]));
 
   // The list shows no recipient name, only the country (UC-FULFILLMENT-009 BR-4).
@@ -85,6 +89,16 @@ export function StaffOrderListPage() {
         </Anchor>
       ),
     },
+    // the lists to pack and to ship are worked through from here
+    ...(workList?.step && canWork
+      ? [
+          {
+            accessor: 'step',
+            title: 'Next step',
+            render: (o: StaffOrderSummary) => <PackShipButtons order={o} inList />,
+          },
+        ]
+      : []),
     { accessor: 'status', title: 'Status', render: (o) => <OrderStatusBadge status={o.status} /> },
     { accessor: 'type', title: 'Type', render: (o) => TYPE_LABELS[o.type] ?? o.type },
     { accessor: 'sellerId', title: 'Seller', render: (o) => <SellerName sellerId={o.sellerId} /> },

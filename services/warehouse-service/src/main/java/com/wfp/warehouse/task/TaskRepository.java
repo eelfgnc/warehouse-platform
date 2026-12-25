@@ -28,4 +28,10 @@ interface TaskRepository extends JpaRepository<Task, UUID> {
             where t.warehouseId = :warehouseId and t.status = com.wfp.warehouse.task.TaskStatus.UNASSIGNED
             order by t.createdAt, t.id""")
     List<UUID> unassignedIds(UUID warehouseId);
+
+    @Query("""
+            select t.id from Task t
+            where t.assigneeStaffMemberId = :staffMemberId and t.status = com.wfp.warehouse.task.TaskStatus.ASSIGNED
+            order by t.createdAt, t.id""")
+    List<UUID> assignedIds(UUID staffMemberId);
 }

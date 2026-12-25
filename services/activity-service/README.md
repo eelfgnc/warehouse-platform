@@ -1,6 +1,6 @@
 # activity-service
 
-Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). It records the audit log (UC-ACTIVITY-001, package `audit`), which staff query (UC-ACTIVITY-003), and stores and serves notifications (UC-ACTIVITY-007, package `notification`). It creates notifications from business events (UC-ACTIVITY-004). There is no seller view of the audit log yet.
+Records the platform-wide audit log and delivers in-app notifications (see `architecture/services/activity-service.md`). It records the audit log (UC-ACTIVITY-001, package `audit`), which staff query (UC-ACTIVITY-003), and stores and serves notifications (UC-ACTIVITY-007, package `notification`). It creates notifications from business events (UC-ACTIVITY-004) and about warehouse tasks (UC-ACTIVITY-005). There is no seller view of the audit log yet.
 
 | Item | Value |
 |---|---|
@@ -20,7 +20,7 @@ Staff read it with `GET /api/v1/ops/audit-entries` and `/{entryId}` (UC-ACTIVITY
 
 `GET /api/v1/notifications` (filter `read`, newest first), `GET .../unread-count`, `POST .../{id}/mark-read`, `POST .../mark-all-read`. A notification is stored once per audience (a user, a seller, a role, or a role in a warehouse); `notification.AudienceKeys` derives the caller's keys from the token at read time, so `ADMIN` is not unrestricted here. Read state is a row per user in `notification_read`. A notification outside the caller's audience is `404`. The list reads one ordered index range per audience key: a single `IN (...)` makes PostgreSQL walk the creation time index and read the whole table for a caller with few notifications. Purging them after 90 days comes with a later issue.
 
-Creating them (UC-ACTIVITY-004): one `*NotificationListener` per consumed topic turns an event into a `NotificationDraft`; `EventNotifications` does inbox, text and insert (`dedup_key` = `<eventId>:<type>`). Events that notify nobody leave no inbox row. The texts are in `src/main/resources/notification-messages.properties`; a longer text is cut with an ellipsis. A missing or unusable field sends the event to `<topic>.dlt` without retries. Task notifications and the 14-day quarantine reminder come with later issues.
+Creating them (UC-ACTIVITY-004 and 005): one `*NotificationListener` per consumed topic turns an event into `NotificationDraft`s; `EventNotifications` does inbox, text and insert (`dedup_key` = `<eventId>:<type>`). Events that notify nobody leave no inbox row. The texts are in `src/main/resources/notification-messages.properties`; a longer text is cut with an ellipsis. A missing or unusable field sends the event to `<topic>.dlt` without retries. The 14-day quarantine reminder comes with a later issue.
 
 | Topic | Events that notify |
 |---|---|
@@ -29,6 +29,9 @@ Creating them (UC-ACTIVITY-004): one `*NotificationListener` per consumed topic 
 | `inventory.stock.events` | stock adjusted, low stock |
 | `inventory.quarantine-lot.events` | lot created, lot disposed |
 | `fulfillment.fulfillment-order.events` | order put on hold, shipped |
+| `warehouse.task.events` | task created or assigned (the assignee), task without a worker (the managers of its warehouse) |
+
+Task notifications follow each event as it arrives: an earlier assignee keeps the notification of a task that has moved on, nobody is told why it moved, and many reassignments at once mean one notification per task. A new task with an assignee who has no user ID notifies nobody (inbox row and warning); a `TaskAssigned` without one is dead-lettered, since warehouse-service only assigns active members, and those have a login. The service keeps no staff data: managers are matched from the `warehouse_ids` of their token when they read, so a change of warehouses applies to older notifications too.
 
 ## Run locally
 

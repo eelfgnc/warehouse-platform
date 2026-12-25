@@ -83,6 +83,11 @@ fulfillment:
     url: ${INVENTORY_SERVICE_URL:http://localhost:8085}
     connect-timeout: 2s
     read-timeout: 5s
+  # validates the packing photos with the caller's token (UC-ATTACHMENT-004)
+  attachment:
+    url: ${ATTACHMENT_SERVICE_URL:http://localhost:8087}
+    connect-timeout: 2s
+    read-timeout: 5s
   # fills an empty product read model on start (UC-FULFILLMENT-013); READ_MODEL_BACKFILL=force reads everything again
   backfill:
     mode: ${READ_MODEL_BACKFILL:}

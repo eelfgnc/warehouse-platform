@@ -99,8 +99,12 @@ export const parcelValidation = Object.fromEntries(
   ]),
 );
 
-/** For values that passed `parcelValidation`. The photos of #133 go into `attachmentIds`. */
-export function toPackInput(values: ParcelValues, version: number): PackInput {
+/** For values that passed `parcelValidation`. Without photos no `attachmentIds` is sent. */
+export function toPackInput(
+  values: ParcelValues,
+  version: number,
+  attachmentIds: string[] = [],
+): PackInput {
   const of = (field: ParcelField) => {
     const parsed = parseMeasure(values[field], field, unitOf(values, field));
     return 'value' in parsed ? parsed.value : 0;
@@ -111,6 +115,7 @@ export function toPackInput(values: ParcelValues, version: number): PackInput {
     lengthMm: of('lengthMm'),
     widthMm: of('widthMm'),
     heightMm: of('heightMm'),
+    ...(attachmentIds.length ? { attachmentIds } : {}),
   };
 }
 

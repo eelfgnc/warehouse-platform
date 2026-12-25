@@ -1,7 +1,10 @@
 import { Alert, Button, Group, Radio, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AttachmentUploader } from '../attachments/AttachmentUploader';
+import { refusedFiles } from '../attachments/errors';
+import { useAttachmentUploads } from '../attachments/useAttachmentUploads';
 import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard';
 import { keepEnter } from '../inbound/formHelpers';
 import { CommandFooter } from './CommandFooter';
@@ -18,7 +21,7 @@ import {
   type ParcelValues,
 } from './parcelValues';
 import { STAFF_ORDERS_PATH, isPackable } from './staffAccess';
-import type { StaffOrder } from './staffTypes';
+import type { PackInput, StaffOrder } from './staffTypes';
 import { useOrderCommand } from './useOrderCommand';
 import { useWayBack } from './wayBack';
 
@@ -96,9 +99,17 @@ export function PackForm({ order }: { order: StaffOrder }) {
     initialValues: emptyParcel(),
     validate: parcelValidation,
   });
+  const photos = useAttachmentUploads({ sellerId: order.sellerId });
+  // once a confirmation was tried, what still stands in the way of it is shown
+  const [tried, setTried] = useState(false);
   const command = useOrderCommand({
     form,
-    fields: PARCEL_FIELDS,
+    // the files show at their own tiles that they were refused
+    fields: [...PARCEL_FIELDS, 'attachmentIds.*'],
+    onFailure: (error, input: PackInput, unconfirmed) => {
+      if (unconfirmed) photos.keep(input.attachmentIds ?? []);
+      else photos.markInvalid(refusedFiles(error, () => input.attachmentIds));
+    },
     send: pack.mutateAsync,
     next: back.path,
     done: (packed) => `${packed.orderNumber} is packed.`,
@@ -109,9 +120,13 @@ export function PackForm({ order }: { order: StaffOrder }) {
 
   const { getValues } = form;
   const { isCompleted } = command;
+  const { hasFiles } = photos;
   const hasChanges = useCallback(
-    () => open && !isCompleted() && PARCEL_FIELDS.some((field) => getValues()[field] !== ''),
-    [open, isCompleted, getValues],
+    () =>
+      open &&
+      !isCompleted() &&
+      (hasFiles() || PARCEL_FIELDS.some((field) => getValues()[field] !== '')),
+    [open, isCompleted, getValues, hasFiles],
   );
 
   if (!open && !command.saving) return <NotPackable order={order} entered={values} />;
@@ -152,7 +167,11 @@ export function PackForm({ order }: { order: StaffOrder }) {
       noValidate
       onSubmit={(event) => {
         command.clearFailure();
-        form.onSubmit((entered) => command.submit(toPackInput(entered, order.version)))(event);
+        setTried(true);
+        form.onSubmit((entered) => {
+          if (photos.problem()) return;
+          command.submit(toPackInput(entered, order.version, photos.ids('parcel')));
+        })(event);
       }}
       // a scale or scanner that sends Enter must not record the packing
       onKeyDown={keepEnter}
@@ -171,7 +190,13 @@ export function PackForm({ order }: { order: StaffOrder }) {
           {measure('widthMm')}
           {measure('heightMm')}
         </Group>
-        {/* The packing photos of #133 go here; their IDs are sent as `attachmentIds`. */}
+        <AttachmentUploader
+          uploads={photos}
+          group="parcel"
+          label="Packing photos"
+          disabled={locked}
+          error={tried ? photos.problem() : undefined}
+        />
 
         <CommandFooter command={command} what="packing" submitLabel="Confirm packing" back={back} />
       </Stack>

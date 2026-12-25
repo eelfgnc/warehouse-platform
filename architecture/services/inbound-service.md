@@ -38,7 +38,7 @@ Roles: Seller = `SELLER`, Worker = `WAREHOUSE_WORKER`, Manager = `WAREHOUSE_MANA
   - Concurrent put aways are serialized with a row lock on the shipment, so the client `version` is not required.
   - The shipment is completed when all accepted items are placed.
 - Validate products (active, belongs to the seller, tracking mode) and locations (active, in the shipment's warehouse, right type) against read models.
-- **Limits** (phase-4 decision TL-12; `422 VALIDATION_FAILED`): max **100 lines** per shipment; max **50 packages** per shipment; quantity per line **1–100 000** (SERIALIZED lines additionally at most 2,000 units, `TOO_MANY_UNITS`); max **10 photos** per inspection line.
+- **Limits** (phase-4 decision TL-12; `422 VALIDATION_FAILED`): max **100 lines** per shipment; max **50 packages** per shipment; quantity per line **1–100 000** (SERIALIZED lines additionally at most 2,000 units, `TOO_MANY_UNITS`); max **5,000 serialized units** per shipment over all lines, checked on create, edit, submit and receive (`errors[].field = "lines"`, code `TOO_MANY_UNITS`) but not on inspection and put away; max **5,000 items** per put-away request; max **10 photos** per inspection line.
 
 ## Not responsible for
 

@@ -18,6 +18,8 @@ The cross-cutting patterns (security, errors, correlation and logging, outbox, i
 OpenAPI, Lombok allowlist of ADR-0019) are copied from the reference implementation; their rules are described in
 [`services/catalog-service/README.md`](../catalog-service/README.md).
 
+Kafka messages: the producer (outbox relay and dead letters) accepts 10 MB (`max.request.size`), like the broker in `infra/docker-compose.yml` (`architecture/services/events.md`).
+
 ## Run locally
 
 Requires the infrastructure from `infra/` (PostgreSQL, Kafka, Keycloak, MinIO) and `JAVA_HOME` pointing to JDK 25.

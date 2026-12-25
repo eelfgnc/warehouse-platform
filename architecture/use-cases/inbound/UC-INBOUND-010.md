@@ -92,6 +92,7 @@ sequenceDiagram
 | Field / operation | Rule | Error result |
 |---|---|---|
 | `items` | Non-empty array | `422 VALIDATION_FAILED` |
+| `items` | At most 5,000 entries (TL-12a) | `422 VALIDATION_FAILED` |
 | `items[i].lineId` | Line of this shipment | `422 VALIDATION_FAILED` |
 | `items[i].locationId` | Active `STORAGE` location in the shipment's warehouse (location read model) | `422 INVALID_LOCATION` |
 | `items[i].quantity` (QUANTITY line) | Integer > 0; sum per line ≤ accepted − already placed | `422 VALIDATION_FAILED` / `422 PUT_AWAY_EXCEEDS_ACCEPTED` |
@@ -136,6 +137,7 @@ sequenceDiagram
 - [ ] A `QUARANTINE` or inactive location, or a location of another warehouse, returns `422 INVALID_LOCATION`.
 - [ ] A barcode of a rejected unit, of another shipment, or already placed returns `422 UNKNOWN_UNIT_BARCODE`; a barcode with surrounding whitespace matches, a different letter case does not.
 - [ ] The same (line, location) twice in one request returns `422 VALIDATION_FAILED`.
+- [ ] A request with 5,001 items returns `422 VALIDATION_FAILED` on `items`; larger put aways are done in several requests.
 - [ ] The event `items[].units[]` lists exactly the barcodes placed in that put away.
 - [ ] A put away on a `RECEIVED` or `COMPLETED` shipment returns `409 INVALID_STATE_TRANSITION`.
 - [ ] A replay with the same `Idempotency-Key` creates no second put-away record.

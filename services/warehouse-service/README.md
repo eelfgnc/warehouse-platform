@@ -10,6 +10,8 @@ Manages warehouses, locations, warehouse staff and the task queue (see `architec
 | Local defaults | database `warehouse_db`, Kafka `localhost:9094`, realm `warehouse` |
 | Database roles | `warehouse_owner` (Flyway only), `warehouse_app` (runtime), ADR-0018 |
 
+Kafka messages: the producer (outbox relay and dead letters) accepts 10 MB (`max.request.size`), like the broker in `infra/docker-compose.yml` (`architecture/services/events.md`).
+
 ## Run locally
 
 Requires the infrastructure from `infra/` (PostgreSQL, Kafka, Keycloak) and `JAVA_HOME` pointing to JDK 25.

@@ -61,6 +61,7 @@ sequenceDiagram
 - **E7 — A line is missing, appears twice, or a `lineId` does not belong to the shipment:** `422 VALIDATION_FAILED`.
 - **E8 — Negative quantity, quantity above 100 000, or negative package count:** `422 VALIDATION_FAILED`.
 - **E9 — SERIALIZED line with received quantity > 2,000:** `422 TOO_MANY_UNITS`.
+- **E9a — More than 5,000 received units over all SERIALIZED lines:** `422 VALIDATION_FAILED` with a field error on `lines` (code `TOO_MANY_UNITS`); nothing is recorded. This holds even if the announced quantities were within the limit.
 - **E10 — Unknown `packageId` or unknown flag value:** `422 VALIDATION_FAILED`.
 
 ## Business rules
@@ -69,7 +70,7 @@ sequenceDiagram
 - **BR-2:** Every line of the shipment must get a received quantity ≥ 0. Over- and under-delivery are allowed.
 - **BR-3:** Only quantity differences per line count as a discrepancy (`hasDiscrepancy`); the discrepancy is kept and shown to the seller. Package count and flags are informational.
 - **BR-4:** Products that arrive without a line are **not recorded** in v1.
-- **BR-5:** SERIALIZED lines: received quantity ≤ 2,000 (ADR-0018).
+- **BR-5:** SERIALIZED lines: received quantity ≤ 2,000 per line (ADR-0018) and ≤ 5,000 over all lines (TL-12a).
 - **BR-6:** Package flags are a closed list in v1: `NOT_ARRIVED`, `DAMAGED_PACKAGING`; a package may carry several or none.
 - **BR-7:** Any in-scope worker or manager may receive; task assignment is **not a lock**. The audit log records who did it.
 - **BR-8:** Concurrent receive attempts are serialized by the row lock and `version`; the second one fails with `409`.
@@ -83,6 +84,7 @@ sequenceDiagram
 | `lines` | Exactly one entry per shipment line, no unknown `lineId` | `422 VALIDATION_FAILED` |
 | `lines[i].receivedQuantity` | Integer 0–100 000 (TL-12) | `422 VALIDATION_FAILED` |
 | `lines[i].receivedQuantity` (SERIALIZED) | ≤ 2,000 | `422 TOO_MANY_UNITS` |
+| `lines` (sum of the SERIALIZED quantities) | ≤ 5,000 | `422 VALIDATION_FAILED`, field `lines`, code `TOO_MANY_UNITS` |
 | `packagesReceivedCount` | Required integer ≥ 0 | `422 VALIDATION_FAILED` |
 | `packageFlags[i].packageId` | Package of this shipment, at most one entry per package | `422 VALIDATION_FAILED` |
 | `packageFlags[i].flags[]` | Each in `NOT_ARRIVED`, `DAMAGED_PACKAGING`, no duplicates | `422 VALIDATION_FAILED` |
@@ -119,6 +121,7 @@ sequenceDiagram
 - [ ] One `InboundShipmentReceived` event and one `INBOUND_RECEIPT_RECORDED` audit event (with `warehouseId`) are written in the same transaction.
 - [ ] Omitting a line, adding an unknown `lineId`, or a negative quantity returns `422 VALIDATION_FAILED`.
 - [ ] A SERIALIZED line with 2,001 received units returns `422 TOO_MANY_UNITS`.
+- [ ] 5,001 received units over several SERIALIZED lines return `422 VALIDATION_FAILED` on `lines`; 5,000 are accepted.
 - [ ] A flag other than `NOT_ARRIVED`/`DAMAGED_PACKAGING` returns `422 VALIDATION_FAILED`.
 - [ ] Receiving a `CANCELLED` or already `RECEIVED` shipment returns `409 INVALID_STATE_TRANSITION`; receiving a `DRAFT` returns `404 RESOURCE_NOT_FOUND`.
 - [ ] Two concurrent receive requests with the same `version`: exactly one succeeds, the other returns `409`.

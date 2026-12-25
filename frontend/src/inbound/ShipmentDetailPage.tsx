@@ -5,6 +5,7 @@ import { formatAddress } from '../address/address';
 import { errorMessage } from '../api/problemMessages';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
+import { HistoryPanel } from '../history/HistoryPanel';
 import { formatDateTime } from '../products/labels';
 import { useShipment } from './api';
 import { InspectionResult } from './InspectionResult';
@@ -118,6 +119,7 @@ function ShipmentDetail({ basePath, shipmentId }: { basePath: string; shipmentId
         packages={shipment.packages}
         receivedCount={shipment.packagesReceivedCount}
       />
+      <HistoryPanel resourceType="INBOUND_SHIPMENT" resourceId={shipment.id} />
     </Stack>
   );
 }

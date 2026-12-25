@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router-dom';
 import { errorMessage } from '../api/problemMessages';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
+import { HistoryPanel } from '../history/HistoryPanel';
 import { useProduct, useToggleProductActive } from './api';
 import { formatDateTime, TRACKING_MODE_LABELS } from './labels';
 import { ProductStatus } from './ProductStatus';
@@ -18,6 +19,8 @@ interface ProductDetailPageProps {
   /** Seller and admin (UC-CATALOG-004). */
   canChangeStatus?: boolean;
   showSeller?: boolean;
+  /** The activity history is the seller's own view (UC-ACTIVITY-002); staff would get a 403. */
+  showHistory?: boolean;
 }
 
 export function ProductDetailPage({
@@ -25,6 +28,7 @@ export function ProductDetailPage({
   canEdit = false,
   canChangeStatus = false,
   showSeller = false,
+  showHistory = false,
 }: ProductDetailPageProps) {
   const { productId = '' } = useParams();
   const query = useProduct(productId);
@@ -87,6 +91,7 @@ export function ProductDetailPage({
           ))}
         </Table.Tbody>
       </Table>
+      {showHistory && <HistoryPanel resourceId={product.id} />}
     </Stack>
   );
 }

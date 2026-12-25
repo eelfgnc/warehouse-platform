@@ -5,6 +5,7 @@ import { errorMessage } from '../api/problemMessages';
 import { AttachmentGallery } from '../attachments/AttachmentGallery';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
+import { HistoryPanel } from '../history/HistoryPanel';
 import { formatDateTime } from '../products/labels';
 import { useOrder } from './api';
 import { CancelOrderAction } from './CancelOrderAction';
@@ -171,6 +172,7 @@ function OrderDetail({ basePath, orderId }: { basePath: string; orderId: string 
           <AttachmentGallery ids={order.packingAttachmentIds} label="Packing photos" />
         </>
       )}
+      <HistoryPanel resourceType="FULFILLMENT_ORDER" resourceId={order.id} />
     </Stack>
   );
 }

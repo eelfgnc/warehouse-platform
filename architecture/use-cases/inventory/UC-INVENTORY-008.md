@@ -86,7 +86,7 @@ sequenceDiagram
 | `reasonCode` | `COUNT_CORRECTION`, `LOST`, `FOUND` (or `DAMAGED`, UC-INVENTORY-009) | `422 VALIDATION_FAILED` |
 | `reasonCode` vs tracking mode | `COUNT_CORRECTION` only for QUANTITY | `422 COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED` |
 | `quantityDelta` (QUANTITY) | Required integer ≠ 0; `< 0` for `LOST`, `> 0` for `FOUND`; absolute value 1–100 000 (TL-12) | `422 VALIDATION_FAILED` |
-| `unitBarcodes` (SERIALIZED) | Required, non-empty, unique, 1–100 000 entries (TL-12); exact match after trimming | `422 VALIDATION_FAILED` / `422 UNKNOWN_UNIT_BARCODE` |
+| `unitBarcodes` (SERIALIZED) | Required, non-empty, unique, 1–2 000 entries (the limit of a SERIALIZED shipment line, ADR-0018); exact match after trimming | `422 VALIDATION_FAILED` / `422 UNKNOWN_UNIT_BARCODE` |
 | `unitBarcodes` (`FOUND`) | Unit's last warehouse = location's warehouse | `422 UNIT_WAREHOUSE_MISMATCH` |
 | `note` | Required, not blank, max 1,000; staff-only | `422 VALIDATION_FAILED` |
 | `sellerNote` | Optional, max 500; shown to the seller | `422 VALIDATION_FAILED` |

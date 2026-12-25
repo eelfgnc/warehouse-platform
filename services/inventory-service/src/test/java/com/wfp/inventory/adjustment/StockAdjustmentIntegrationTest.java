@@ -311,6 +311,34 @@ class StockAdjustmentIntegrationTest extends StaffViewTestBase {
         assertNothingAdjusted(phone);
     }
 
+    /** The limit of issue #148: 2 000 units in one request, whose event stays below Kafka's default record size. */
+    @Test
+    void aSerializedAdjustmentTakesAtMostTwoThousandUnits() throws Exception {
+        UUID phone = serialized();
+        stock(phone, warehouseA, location, 2001, 0, "SERIALIZED");
+        // with the longest manufacturer serial, the largest unit an event can carry in ASCII
+        jdbc.sql("""
+                        INSERT INTO inventory_unit (id, barcode, manufacturer_serial, seller_id, product_id,
+                                                    warehouse_id, location_id, status, source_shipment_id)
+                        SELECT gen_random_uuid(), 'IU' || lpad((7000000000 + n)::text, 10, '0'), repeat('S', 128), ?, ?,
+                               ?, ?, 'AVAILABLE', gen_random_uuid()
+                        FROM generate_series(1, 2001) n""")
+                .params(seller, phone, warehouseA, location).update();
+        String[] barcodes = java.util.stream.IntStream.rangeClosed(1, 2001)
+                .mapToObj(n -> "IU" + (7_000_000_000L + n)).toArray(String[]::new);
+
+        JsonNode problem = problem(send(units(phone, location, "LOST", barcodes)), 422, "VALIDATION_FAILED");
+        assertThat(problem.path("errors").get(0).path("field").asString()).isEqualTo("unitBarcodes");
+        assertNothingAdjusted(phone);
+
+        created(send(units(phone, location, "LOST", Arrays.copyOf(barcodes, 2000))));
+
+        assertThat(totals(phone)).isEqualTo("1:0:1");
+        assertThat(event(phone).path("data").path("units").size()).isEqualTo(2000);
+        assertThat(jdbc.sql("SELECT octet_length(payload::text) FROM outbox_event WHERE subject = ? AND topic = ?")
+                .params(phone.toString(), TOPIC).query(Integer.class).single()).isLessThan(1_000_000);
+    }
+
     /** A3, E10: a replay answers as before and changes nothing; a failed request leaves its key free. */
     @Test
     void theIdempotencyKeyAdjustsOnce() throws Exception {

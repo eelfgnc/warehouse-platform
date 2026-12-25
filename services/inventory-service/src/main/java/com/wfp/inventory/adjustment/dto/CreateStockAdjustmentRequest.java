@@ -24,14 +24,16 @@ public record CreateStockAdjustmentRequest(
         @Min(-CreateStockAdjustmentRequest.MAX_QUANTITY) @Max(CreateStockAdjustmentRequest.MAX_QUANTITY)
         Integer quantityDelta,
         @Schema(description = "SERIALIZED products only: the warehouse barcodes of the units, each once")
-        @Size(max = CreateStockAdjustmentRequest.MAX_QUANTITY) List<@NotBlank @NoNul String> unitBarcodes,
+        @Size(max = CreateStockAdjustmentRequest.MAX_UNITS) List<@NotBlank @NoNul String> unitBarcodes,
         @Schema(description = "For staff only; never shown to sellers")
         @NotBlank @Size(max = 1000) @NoNul String note,
         @Schema(description = "The only text the seller sees (in the notification)")
         @Size(max = 500) @NoNul String sellerNote) {
 
-    /** Items of one adjustment (TL-12). */
+    /** Items of one adjustment by quantity (TL-12). */
     static final int MAX_QUANTITY = 100_000;
+    /** Units of one SERIALIZED adjustment, so that its event stays below 1 MB (as ADR-0018 for shipment lines). */
+    static final int MAX_UNITS = 2_000;
 
     public CreateStockAdjustmentRequest {
         // a null element stays one, for @NotBlank to report

@@ -175,7 +175,7 @@ of their product. That lock is what makes it one event per crossing, and the thr
 
 `com.wfp.inventory.adjustment`. `POST /api/v1/stock-adjustments` (`WAREHOUSE_MANAGER`, `Idempotency-Key` required)
 records `COUNT_CORRECTION` (QUANTITY only), `LOST` or `FOUND`, by signed quantity or, for SERIALIZED products, by unit
-barcodes; 1 to 100 000 items. The location must be an active `STORAGE` location of the caller's warehouses; inactive
+barcodes; a quantity of 1 to 100 000, or 1 to 2 000 barcodes (so that the event stays below Kafka's 1 MB). The location must be an active `STORAGE` location of the caller's warehouses; inactive
 products and warehouses can be adjusted. A decrease takes only unreserved stock. `LOST` takes `AVAILABLE` units of the
 location, `FOUND` takes `LOST` units of the same warehouse. An increase at a location without stock creates the stock
 item. It publishes `inventory.StockAdjusted.v1` on `inventory.stock.events` and the audit entry `STOCK_ADJUSTED`.

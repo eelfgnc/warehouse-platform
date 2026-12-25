@@ -20,6 +20,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/fulfillment-orders/{orderId}/pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the packing of a picked order (worker, manager) */
+        post: operations["packFulfillmentOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ops/fulfillment-orders/{orderId}/cancel": {
         parameters: {
             query?: never;
@@ -367,6 +384,23 @@ export interface components {
             correlationId: string;
             errors?: components["schemas"]["FieldViolation"][];
         };
+        PackOrderRequest: {
+            /**
+             * Format: int64
+             * @description The current version of the order
+             */
+            version: number;
+            /** Format: int32 */
+            weightGrams: number;
+            /** Format: int32 */
+            lengthMm: number;
+            /** Format: int32 */
+            widthMm: number;
+            /** Format: int32 */
+            heightMm: number;
+            /** @description At most 10 packing photos of the order's seller, each once, in display order */
+            attachmentIds?: string[];
+        };
         StaffCancelFulfillmentOrderRequest: {
             /**
              * Format: int64
@@ -632,6 +666,98 @@ export interface operations {
             };
             /** @description VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED, or PICK_MISMATCH: nothing is stored and errors[] lists every difference. Codes and fields: UNKNOWN_ALLOCATION and DUPLICATE_ALLOCATION (allocations[i].allocationId), QUANTITY_MISMATCH (allocations[i].quantity), BARCODES_NOT_ALLOWED and MISSING_BARCODE (allocations[i].barcodes), UNEXPECTED_BARCODE, BARCODE_OF_OTHER_ALLOCATION and DUPLICATE_BARCODE (allocations[i].barcodes[j]), MISSING_ALLOCATION (allocations). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    packFulfillmentOrder: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional UUID of this request; a repeated request returns the first answer */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description The order, status PACKED */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffFulfillmentOrderResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types, invalid orderId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a worker or manager (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown, without a warehouse or in one outside the caller's scope (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description INVALID_STATE_TRANSITION, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED, TOO_MANY_ATTACHMENTS, INVALID_ATTACHMENT (errors[] lists attachmentIds[i]), IDEMPOTENCY_KEY_REUSED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description The photos cannot be checked; the order is unchanged (SERVICE_UNAVAILABLE) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

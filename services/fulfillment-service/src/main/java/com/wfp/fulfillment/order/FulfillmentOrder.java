@@ -266,6 +266,17 @@ public class FulfillmentOrder {
         changed(userId, now);
     }
 
+    /** UC-FULFILLMENT-012: the parcel is handed to the carrier. SHIPPED is final (BR-4). */
+    void ship(String carrier, String trackingNumber, UUID userId, Instant now) {
+        require(OrderStatus.PACKED);
+        this.status = OrderStatus.SHIPPED;
+        this.carrier = carrier;
+        this.trackingNumber = trackingNumber;
+        this.shippedAt = now;
+        this.shippedBy = userId;
+        changed(userId, now);
+    }
+
     /** UC-FULFILLMENT-004: the next reservation attempt starts. */
     void retryReservation(UUID userId, Instant now) {
         require(OrderStatus.ON_HOLD);

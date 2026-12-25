@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 import { AuditLogPage } from '../audit/AuditLogPage';
 import { MANAGER_STAFF_PATH } from '../staff/paths';
+import { StaffAbsencesPage } from '../staff/StaffAbsencesPage';
 import { StaffDetailPage } from '../staff/StaffDetailPage';
 import { StaffListPage } from '../staff/StaffListPage';
 import { AreaPage } from './AreaPage';
@@ -15,6 +16,10 @@ export default function ManagerArea() {
       <Route
         path="staff/:staffMemberId"
         element={<StaffDetailPage basePath={MANAGER_STAFF_PATH} />}
+      />
+      <Route
+        path="staff/:staffMemberId/absences"
+        element={<StaffAbsencesPage basePath={MANAGER_STAFF_PATH} />}
       />
       <Route path="*" element={<NotFound />} />
     </Routes>

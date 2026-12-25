@@ -4,7 +4,8 @@ Runs outbound orders: standard fulfillment orders and return-to-seller orders, w
 `architecture/services/fulfillment-service.md` and `architecture/database/fulfillment-service.md`). So far sellers
 can create standard orders, see their orders and retry an on-hold order, and the reservation results of
 inventory-service are applied; a standard order can be cancelled; staff see the orders of their warehouses, and a
-started picking task moves an order to `PICKING`, and staff confirm the pick, record the packing and ship the order.
+started picking task moves an order to `PICKING`, staff confirm the pick, record the packing and ship the order, and
+managers and admins can correct carrier and tracking number afterwards.
 
 | Item | Value |
 |---|---|
@@ -132,8 +133,16 @@ required) takes `{"version": n, "carrier", "trackingNumber"}` from `PACKED`. Bot
 characters after surrounding blanks are removed; a missing or blank tracking number is
 `422 TRACKING_NUMBER_REQUIRED`, everything else `422 VALIDATION_FAILED`. It sets `SHIPPED`, which is final, and writes
 `FulfillmentOrderShipped` (with all serialized units of the order) and the audit entry `ORDER_SHIPPED`. The seller
-view then shows carrier, tracking number and the time of shipping. Correcting the two values (UC-FULFILLMENT-014) is
-not implemented yet.
+view then shows carrier, tracking number and the time of shipping.
+
+## Correcting carrier and tracking number (UC-FULFILLMENT-014)
+
+`POST /api/v1/ops/fulfillment-orders/{orderId}/correct-tracking` (managers of the order's warehouse and admins,
+`Idempotency-Key` optional) takes `{"version": n, "carrier", "trackingNumber"}`, with the field rules of shipping, for
+a `SHIPPED` `STANDARD` order; anything else is `409 INVALID_STATE_TRANSITION`. Return-to-seller orders are excluded
+because inventory-service keeps a copy of their carrier and tracking number on the quarantine lot. The status and the
+time and actor of shipping stay. The only thing published is the audit entry `ORDER_TRACKING_CORRECTED` with the old
+and new values: no business event, no notification. Values equal to the stored ones write nothing.
 
 ## Product read model and backfill (UC-FULFILLMENT-013)
 

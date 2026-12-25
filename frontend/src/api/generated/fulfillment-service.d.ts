@@ -57,6 +57,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/fulfillment-orders/{orderId}/correct-tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct carrier and tracking number of a shipped order (manager, admin)
+         * @description Standard orders only; the values of a return-to-seller order are final. Both values are required, as for shipping. Values equal to the stored ones change nothing and leave the version as it is. The status, the time of shipping and who shipped stay.
+         */
+        post: operations["correctFulfillmentOrderTracking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ops/fulfillment-orders/{orderId}/cancel": {
         parameters: {
             query?: never;
@@ -429,6 +449,15 @@ export interface components {
             heightMm: number;
             /** @description At most 10 packing photos of the order's seller, each once, in display order */
             attachmentIds?: string[];
+        };
+        CorrectTrackingRequest: {
+            /**
+             * Format: int64
+             * @description The current version of the order
+             */
+            version: number;
+            carrier: string;
+            trackingNumber: string;
         };
         StaffCancelFulfillmentOrderRequest: {
             /**
@@ -870,6 +899,89 @@ export interface operations {
             };
             /** @description The photos cannot be checked; the order is unchanged (SERVICE_UNAVAILABLE) */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    correctFulfillmentOrderTracking: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional UUID of this request; a repeated request returns the first answer */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectTrackingRequest"];
+            };
+        };
+        responses: {
+            /** @description The order, still SHIPPED */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffFulfillmentOrderResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types, invalid orderId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a manager or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown, or (manager) without a warehouse or in one outside the caller's scope (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description INVALID_STATE_TRANSITION (not shipped, or a return-to-seller order), CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED, TRACKING_NUMBER_REQUIRED, IDEMPOTENCY_KEY_REUSED */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

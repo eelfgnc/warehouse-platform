@@ -89,6 +89,17 @@ public class Attachment {
         return status == AttachmentStatus.UPLOADED || status == AttachmentStatus.LINKED;
     }
 
+    /** UC-ATTACHMENT-005: a committed business record references it. {@code LINKED} is terminal (BR-3). */
+    void markLinked(Instant eventTime, Instant now) {
+        if (status != AttachmentStatus.UPLOADED) {
+            throw new IllegalStateException("Attachment " + id + " is " + status + ", not UPLOADED");
+        }
+        status = AttachmentStatus.LINKED;
+        linkedAt = eventTime;
+        updatedAt = now;
+        updatedBy = null;
+    }
+
     /** UC-ATTACHMENT-003: only an unlinked attachment. The bytes are removed afterwards. */
     void markDeletedByUser(UUID userId, Instant now) {
         if (status != AttachmentStatus.UPLOADED) {

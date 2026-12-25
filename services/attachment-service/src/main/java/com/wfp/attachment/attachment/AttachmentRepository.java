@@ -17,6 +17,11 @@ public interface AttachmentRepository extends JpaRepository<Attachment, UUID> {
     @Query("select a from Attachment a where a.id = :id")
     Optional<Attachment> findForUpdate(UUID id);
 
+    /** Locks the rows in ID order (as the validation does), so overlapping events cannot deadlock. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Attachment a where a.id in :ids order by a.id")
+    List<Attachment> findAllForUpdate(Collection<UUID> ids);
+
     /**
      * Records the validation of those IDs that are visible and of this seller, and returns exactly them. Check and
      * write are one statement: a row that a concurrent delete holds is waited for and checked again, so it is not

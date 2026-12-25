@@ -22,7 +22,7 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
                 """).query(String.class).list();
 
         assertThat(tables).containsExactly("flyway_schema_history", "idempotency_record", "keycloak_sync_job", "location", "outbox_event",
-                "processed_event", "staff_absence", "staff_member", "staff_membership", "task", "task_assignment",
+                "processed_event", "staff_absence", "staff_member", "staff_membership", "start_of_day_run", "task", "task_assignment",
                 "task_source_context", "warehouse");
     }
 

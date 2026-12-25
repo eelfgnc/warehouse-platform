@@ -95,6 +95,13 @@ attachment:
     access-key: ${ATTACHMENT_S3_ACCESS_KEY:}
     secret-key: ${ATTACHMENT_S3_SECRET_KEY:}
     call-timeout: 20s
+  # UC-ATTACHMENT-006: daily; unlinked uploads are deleted by age (since upload), the rest is left to the next run.
+  cleanup:
+    cron: ${ATTACHMENT_CLEANUP_CRON:0 30 3 * * *}
+    unvalidated-after: 24h
+    validated-after: 7d
+    stale-upload-after: 1h
+    batch-size: 100
   outbox:
     relay-delay: 500ms
     batch-size: 100

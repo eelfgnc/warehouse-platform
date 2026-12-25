@@ -114,6 +114,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Activity history of the seller's own data (seller)
+         * @description Only seller-visible actions on the caller's own data, without details, actor identity or warehouse data. An action that is not visible gives an empty page. occurredFrom is inclusive, occurredTo exclusive.
+         */
+        get: operations["listAuditEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -201,6 +221,21 @@ export interface components {
         PagedModelNotificationResponse: {
             content: components["schemas"]["NotificationResponse"][];
             page: components["schemas"]["PageMetadata"];
+        };
+        PagedModelSellerAuditEntryResponse: {
+            content: components["schemas"]["SellerAuditEntryResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        SellerAuditEntryResponse: {
+            /** Format: uuid */
+            id: string;
+            action: string;
+            resourceType: string;
+            resourceId: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** @description Roles of the actor, never who it was. SYSTEM for automatic actions; empty for a user without a platform role. */
+            actorRoles: string[];
         };
     };
     responses: never;
@@ -492,6 +527,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnreadCountResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ACCESS_DENIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listAuditEntries: {
+        parameters: {
+            query?: {
+                resourceType?: string;
+                resourceId?: string;
+                action?: string;
+                occurredFrom?: string;
+                occurredTo?: string;
+                page?: number;
+                size?: number;
+                /** @description occurredAt with asc or desc. Default occurredAt,desc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of audit entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelSellerAuditEntryResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description UNAUTHENTICATED */

@@ -1,6 +1,6 @@
-import { Alert, Button, Group, Select, SimpleGrid, Stack, TextInput } from '@mantine/core';
+import { Alert, Button, Group, SimpleGrid, Stack, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ADDRESS_FIELDS,
@@ -13,6 +13,7 @@ import { AddressFields } from '../address/AddressFields';
 import { ApiError } from '../api/problem';
 import { applyProblemToForm } from '../api/problemForm';
 import { errorMessage } from '../api/problemMessages';
+import { StableSelect } from '../components/StableSelect';
 import type { Warehouse, WarehouseInput } from './api';
 
 const FIELDS = ['code', 'name', 'timeZone', 'dayStartTime', ...ADDRESS_FIELDS];
@@ -39,6 +40,7 @@ export function WarehouseForm({
 }: WarehouseFormProps) {
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [conflict, setConflict] = useState(false);
+  const zones = useMemo(() => timeZones(warehouse?.timeZone), [warehouse?.timeZone]);
   const form = useForm({
     initialValues: {
       code: warehouse?.code ?? '',
@@ -108,11 +110,11 @@ export function WarehouseForm({
         <TextInput label="Name" withAsterisk {...form.getInputProps('name')} />
         <AddressFields inputProps={form.getInputProps} />
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
-          <Select
+          <StableSelect
             label="Time zone"
             withAsterisk
             searchable
-            data={timeZones(warehouse?.timeZone)}
+            data={zones}
             {...form.getInputProps('timeZone')}
           />
           <TextInput

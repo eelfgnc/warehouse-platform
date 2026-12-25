@@ -343,6 +343,113 @@
         }
       }
     },
+    "/api/v1/ops/quarantine-lots/{lotId}/record-disposal" : {
+      "post" : {
+        "tags" : [ "ops-quarantine-lots" ],
+        "summary" : "Record that the goods of a lot were disposed of (staff)",
+        "operationId" : "recordQuarantineDisposal",
+        "parameters" : [ {
+          "name" : "lotId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "UUID of this request; a repeated request returns the first answer",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecordDisposalRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The lot, status DISPOSED",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaffQuarantineLotDetailResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, invalid lotId, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a warehouse worker or manager (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown lot or outside the caller's warehouses (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "LOT_NOT_AWAITING_DISPOSAL, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock-summaries" : {
       "get" : {
         "tags" : [ "stock-summaries" ],
@@ -1923,6 +2030,160 @@
         },
         "required" : [ "address", "email", "name", "phone" ]
       },
+      "RecordDisposalRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The current version of the lot"
+          },
+          "note" : {
+            "type" : "string",
+            "description" : "For staff only, e.g. how the goods were disposed of; never shown to sellers",
+            "maxLength" : 500,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "version" ]
+      },
+      "StaffQuarantineLotDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "lotId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lotNumber" : {
+            "type" : "string"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "trackingMode" : {
+            "type" : "string",
+            "enum" : [ "QUANTITY", "SERIALIZED" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "AWAITING_DECISION", "DISPOSAL_REQUESTED", "RETURN_REQUESTED", "DISPOSED", "RETURNED" ]
+          },
+          "sourceType" : {
+            "type" : "string",
+            "enum" : [ "INSPECTION", "ADJUSTMENT" ]
+          },
+          "sourceShipmentNumber" : {
+            "type" : "string",
+            "description" : "Lots from an inspection only"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "warehouseId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "locationCode" : {
+            "type" : "string"
+          },
+          "sourceShipmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sourceAdjustmentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "reasons" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/QuarantineLotReason"
+            }
+          },
+          "attachmentIds" : {
+            "type" : "array",
+            "description" : "Photos in attachment-service",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "units" : {
+            "type" : "array",
+            "description" : "Serialized lots only",
+            "items" : {
+              "$ref" : "#/components/schemas/QuarantineLotUnit"
+            }
+          },
+          "decision" : {
+            "type" : "string",
+            "enum" : [ "DISPOSE", "RETURN_TO_SELLER" ]
+          },
+          "decidedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "decidedByUserId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "returnRecipient" : {
+            "$ref" : "#/components/schemas/QuarantineReturnRecipient",
+            "description" : "Only after the decision RETURN_TO_SELLER"
+          },
+          "returnOrderId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "returnPickedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "returnedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "returnCarrier" : {
+            "type" : "string"
+          },
+          "returnTrackingNumber" : {
+            "type" : "string"
+          },
+          "disposedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "disposedByUserId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "disposalNote" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "attachmentIds", "createdAt", "locationId", "lotId", "lotNumber", "productId", "quantity", "reasons", "sellerId", "sku", "sourceType", "status", "trackingMode", "units", "version", "warehouseId" ]
+      },
       "PageMetadata" : {
         "type" : "object",
         "properties" : {
@@ -2220,143 +2481,6 @@
           }
         },
         "required" : [ "createdAt", "locationId", "lotId", "lotNumber", "productId", "quantity", "sellerId", "sku", "sourceType", "status", "trackingMode", "version", "warehouseId" ]
-      },
-      "StaffQuarantineLotDetailResponse" : {
-        "type" : "object",
-        "properties" : {
-          "lotId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "lotNumber" : {
-            "type" : "string"
-          },
-          "productId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "sku" : {
-            "type" : "string"
-          },
-          "trackingMode" : {
-            "type" : "string",
-            "enum" : [ "QUANTITY", "SERIALIZED" ]
-          },
-          "quantity" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "status" : {
-            "type" : "string",
-            "enum" : [ "AWAITING_DECISION", "DISPOSAL_REQUESTED", "RETURN_REQUESTED", "DISPOSED", "RETURNED" ]
-          },
-          "sourceType" : {
-            "type" : "string",
-            "enum" : [ "INSPECTION", "ADJUSTMENT" ]
-          },
-          "sourceShipmentNumber" : {
-            "type" : "string",
-            "description" : "Lots from an inspection only"
-          },
-          "createdAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "version" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "sellerId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "warehouseId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "locationId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "locationCode" : {
-            "type" : "string"
-          },
-          "sourceShipmentId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "sourceAdjustmentId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "reasons" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/QuarantineLotReason"
-            }
-          },
-          "attachmentIds" : {
-            "type" : "array",
-            "description" : "Photos in attachment-service",
-            "items" : {
-              "type" : "string",
-              "format" : "uuid"
-            }
-          },
-          "units" : {
-            "type" : "array",
-            "description" : "Serialized lots only",
-            "items" : {
-              "$ref" : "#/components/schemas/QuarantineLotUnit"
-            }
-          },
-          "decision" : {
-            "type" : "string",
-            "enum" : [ "DISPOSE", "RETURN_TO_SELLER" ]
-          },
-          "decidedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "decidedByUserId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "returnRecipient" : {
-            "$ref" : "#/components/schemas/QuarantineReturnRecipient",
-            "description" : "Only after the decision RETURN_TO_SELLER"
-          },
-          "returnOrderId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "returnPickedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "returnedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "returnCarrier" : {
-            "type" : "string"
-          },
-          "returnTrackingNumber" : {
-            "type" : "string"
-          },
-          "disposedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "disposedByUserId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "disposalNote" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "attachmentIds", "createdAt", "locationId", "lotId", "lotNumber", "productId", "quantity", "reasons", "sellerId", "sku", "sourceType", "status", "trackingMode", "units", "version", "warehouseId" ]
       },
       "PagedModelStaffUnitResponse" : {
         "type" : "object",

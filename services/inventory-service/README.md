@@ -90,7 +90,7 @@ product dead-letters the whole event. A line gets one lot, also after a replay.
 
 `GET /api/v1/quarantine-lots[/{lotId}]` is the seller view (`SELLER`, `ADMIN`), without warehouse, location or staff
 data; `GET /api/v1/ops/quarantine-lots[/{lotId}]` is the staff view, limited to the caller's `warehouse_ids`.
-Disposal, return and lots from `DAMAGED` adjustments are later issues.
+Return and lots from `DAMAGED` adjustments are later issues.
 
 `POST /api/v1/quarantine-lots/{lotId}/decide` (UC-INVENTORY-006, `SELLER`, `Idempotency-Key` required) records the
 seller's final decision: `DISPOSE` sets `DISPOSAL_REQUESTED`, `RETURN_TO_SELLER` with a complete recipient sets
@@ -98,6 +98,14 @@ seller's final decision: `DISPOSE` sets `DISPOSAL_REQUESTED`, `RETURN_TO_SELLER`
 `inventory.QuarantineDispositionDecided.v1` and the audit entry `QUARANTINE_DECISION_MADE`; counters and units do not
 change. The recipient is personal data: it is in the lot, the event and (24 hours) the idempotency record, never in logs
 or audit details.
+
+`POST /api/v1/ops/quarantine-lots/{lotId}/record-disposal` (UC-INVENTORY-007, `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER`,
+`Idempotency-Key` required) disposes of a whole `DISPOSAL_REQUESTED` lot: the lot becomes `DISPOSED`, its units become
+`DISPOSED` without a location, `product_stock.quarantined` falls (ledger `QUARANTINE_DISPOSED`), and
+`inventory.QuarantineLotDisposed.v1` and the audit entry `QUARANTINE_DISPOSED` are written. It locks the product's
+`product_stock` row, then the lot. `available` does not change, so there is no low stock alert. The optional `note` is
+staff-only: it is in the lot, the staff view and (24 hours) the idempotency record, never in events, audit details,
+seller views or logs. A deactivated warehouse does not block a disposal.
 
 ## Availability check (UC-INVENTORY-011)
 

@@ -2,6 +2,8 @@ package com.wfp.inventory.quarantine;
 
 import com.wfp.inventory.common.util.Ids;
 import com.wfp.inventory.readmodel.TrackingMode;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Optional;
@@ -12,7 +14,8 @@ import org.springframework.stereotype.Repository;
 
 /**
  * Writes of lots. For a new lot the caller holds the product lock, and {@code created_by} and {@code updated_by} stay
- * {@code NULL}: system actions. A decision locks the lot row only.
+ * {@code NULL}: system actions. A decision locks the lot row only; a disposal holds the product lock and then locks the
+ * lot row, and names the staff user in what it writes.
  */
 @Repository
 @RequiredArgsConstructor
@@ -21,7 +24,7 @@ class QuarantineLotRepository {
     record Location(UUID id, UUID warehouseId, String code) {
     }
 
-    /** A locked lot: what a decision checks and what its event carries (common lot fields of events.md). */
+    /** A lot: what a decision or disposal checks and what their events carry (common lot fields of events.md). */
     record Lot(UUID id, String lotNumber, UUID sellerId, UUID warehouseId, UUID locationId, UUID productId,
                String sku, TrackingMode trackingMode, int quantity, LotSource sourceType, UUID sourceShipmentId,
                String sourceShipmentNumber, UUID sourceAdjustmentId, LotStatus status, long version) {
@@ -153,23 +156,37 @@ class QuarantineLotRepository {
                 .update();
     }
 
+    private static final String LOT = """
+            SELECT id, lot_number, seller_id, warehouse_id, location_id, product_id, sku, tracking_mode, quantity,
+                   source_type, source_shipment_id, source_shipment_number, source_adjustment_id, status, version
+            FROM quarantine_lot WHERE id = ?""";
+
     /** Empty for an unknown lot and for another seller's lot. */
     Optional<Lot> lockOwn(UUID sellerId, UUID lotId) {
-        return jdbc.sql("""
-                        SELECT lot_number, warehouse_id, location_id, product_id, sku, tracking_mode, quantity,
-                               source_type, source_shipment_id, source_shipment_number, source_adjustment_id, status,
-                               version
-                        FROM quarantine_lot WHERE id = ? AND seller_id = ? FOR UPDATE""")
+        return jdbc.sql(LOT + " AND seller_id = ? FOR UPDATE")
                 .params(lotId, sellerId)
-                .query((rs, row) -> new Lot(lotId, rs.getString("lot_number"), sellerId,
-                        rs.getObject("warehouse_id", UUID.class), rs.getObject("location_id", UUID.class),
-                        rs.getObject("product_id", UUID.class), rs.getString("sku"),
-                        TrackingMode.valueOf(rs.getString("tracking_mode")), rs.getInt("quantity"),
-                        LotSource.valueOf(rs.getString("source_type")),
-                        rs.getObject("source_shipment_id", UUID.class), rs.getString("source_shipment_number"),
-                        rs.getObject("source_adjustment_id", UUID.class),
-                        LotStatus.valueOf(rs.getString("status")), rs.getLong("version")))
+                .query(QuarantineLotRepository::lot)
                 .optional();
+    }
+
+    /** Without a lock: only for what never changes (seller, product, warehouse), before the product lock is taken. */
+    Optional<Lot> find(UUID lotId) {
+        return jdbc.sql(LOT).param(lotId).query(QuarantineLotRepository::lot).optional();
+    }
+
+    /** Lots are never deleted. The caller holds the product lock. */
+    Lot lock(UUID lotId) {
+        return jdbc.sql(LOT + " FOR UPDATE").param(lotId).query(QuarantineLotRepository::lot).single();
+    }
+
+    private static Lot lot(ResultSet rs, int row) throws SQLException {
+        return new Lot(rs.getObject("id", UUID.class), rs.getString("lot_number"),
+                rs.getObject("seller_id", UUID.class), rs.getObject("warehouse_id", UUID.class),
+                rs.getObject("location_id", UUID.class), rs.getObject("product_id", UUID.class), rs.getString("sku"),
+                TrackingMode.valueOf(rs.getString("tracking_mode")), rs.getInt("quantity"),
+                LotSource.valueOf(rs.getString("source_type")), rs.getObject("source_shipment_id", UUID.class),
+                rs.getString("source_shipment_number"), rs.getObject("source_adjustment_id", UUID.class),
+                LotStatus.valueOf(rs.getString("status")), rs.getLong("version"));
     }
 
     void decide(UUID lotId, Decision decision) {
@@ -189,6 +206,58 @@ class QuarantineLotRepository {
                         address == null ? null : address.city(), address == null ? null : address.postalCode(),
                         address == null ? null : address.region(), address == null ? null : address.country(),
                         Timestamp.from(decision.decidedAt()), decision.decidedBy(), lotId)
+                .update();
+    }
+
+    void dispose(UUID lotId, Disposal disposal) {
+        jdbc.sql("""
+                        UPDATE quarantine_lot SET status = 'DISPOSED', disposed_at = ?, disposed_by = ?,
+                            disposal_note = ?, updated_at = ?, updated_by = ?, version = version + 1
+                        WHERE id = ?""")
+                .params(Timestamp.from(disposal.disposedAt()), disposal.disposedBy(), disposal.note(),
+                        Timestamp.from(disposal.disposedAt()), disposal.disposedBy(), lotId)
+                .update();
+    }
+
+    /** The units of the lot leave their location, each with a history entry. A QUANTITY lot has none. */
+    void disposeUnits(Lot lot, Disposal disposal) {
+        List<UUID> disposed = jdbc.sql("""
+                        UPDATE inventory_unit SET status = 'DISPOSED', location_id = NULL, updated_at = ?,
+                            updated_by = ?, version = version + 1
+                        WHERE quarantine_lot_id = ? AND status = 'QUARANTINED'
+                        RETURNING id""")
+                .params(Timestamp.from(disposal.disposedAt()), disposal.disposedBy(), lot.id())
+                .query(UUID.class)
+                .list();
+        for (UUID unitId : disposed) {
+            jdbc.sql("""
+                            INSERT INTO inventory_unit_history (id, unit_id, seller_id, from_status, to_status,
+                                                                warehouse_id, cause, cause_id, occurred_at,
+                                                                created_by)
+                            VALUES (?, ?, ?, 'QUARANTINED', 'DISPOSED', ?, 'DISPOSAL', ?, ?, ?)""")
+                    .params(Ids.newId(), unitId, lot.sellerId(), lot.warehouseId(), lot.id(),
+                            Timestamp.from(disposal.disposedAt()), disposal.disposedBy())
+                    .update();
+        }
+    }
+
+    void removeFromQuarantined(Lot lot, Disposal disposal) {
+        jdbc.sql("""
+                        UPDATE product_stock SET quarantined = quarantined - ?, updated_at = ?, updated_by = ?,
+                            version = version + 1
+                        WHERE product_id = ?""")
+                .params(lot.quantity(), Timestamp.from(disposal.disposedAt()), disposal.disposedBy(), lot.productId())
+                .update();
+    }
+
+    void insertDisposalMovement(Lot lot, Disposal disposal) {
+        jdbc.sql("""
+                        INSERT INTO stock_movement (id, seller_id, product_id, warehouse_id, location_id,
+                                                    quarantine_lot_id, movement_type, quarantined_delta, source_type,
+                                                    source_id, occurred_at, created_by)
+                        VALUES (?, ?, ?, ?, ?, ?, 'QUARANTINE_DISPOSED', ?, 'QUARANTINE_LOT', ?, ?, ?)""")
+                .params(Ids.newId(), lot.sellerId(), lot.productId(), lot.warehouseId(), lot.locationId(), lot.id(),
+                        -lot.quantity(), lot.id(), Timestamp.from(disposal.disposedAt()), disposal.disposedBy())
                 .update();
     }
 

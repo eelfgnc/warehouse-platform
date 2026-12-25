@@ -9,8 +9,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Turns a put away into sellable stock (UC-INVENTORY-013). No audit event (BR-3: inbound audits the put away) and no
- * low-stock evaluation yet (issue #136).
+ * Turns a put away into sellable stock (UC-INVENTORY-013). No audit event (BR-3: inbound audits the put away).
  *
  * <p>A location or product that is not in the read model yet throws {@link IllegalStateException}: retried, then
  * dead-lettered. A payload that contradicts what inventory knows throws {@link NonRetryableEventException}.

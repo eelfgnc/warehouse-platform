@@ -29,6 +29,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.util.List;
 import java.util.Objects;
@@ -61,6 +62,8 @@ class StaffController {
 
     /** Largest page index that cannot overflow {@code page * size} for size <= 100. */
     private static final int MAX_PAGE = 21_474_836;
+    /** Keeps the query string small enough for the default request-line limits; a page can hold them all. */
+    private static final int MAX_USER_IDS = 50;
     private static final String PROBLEM = "application/problem+json";
     private static final String ADMIN = "hasRole('ADMIN')";
     private static final String MANAGER = "hasAnyRole('WAREHOUSE_MANAGER','ADMIN')";
@@ -127,7 +130,7 @@ class StaffController {
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize(MANAGER)
     @Operation(operationId = "listStaffMembers", summary = "List staff members (manager, admin)",
-            description = "Managers see the members of their warehouses. q is part of the username, a name or the e-mail address.")
+            description = "Managers see the members of their warehouses. q is part of the username, a name or the e-mail address. userId looks members up by their user ID; a user ID that is unknown or not visible to the caller is left out.")
     @Parameter(name = "sort", in = ParameterIn.QUERY,
             description = "lastName, username or createdAt with asc or desc; repeatable. Default createdAt,desc.",
             array = @ArraySchema(schema = @Schema(type = "string")))
@@ -140,13 +143,15 @@ class StaffController {
             @RequestParam(required = false) List<StaffStatus> status,
             @RequestParam(required = false) UUID warehouseId,
             @RequestParam(required = false) @NoNul String q,
+            @Parameter(description = "User IDs (token sub), repeatable, at most 50. Use size to get all of them in one page.")
+            @RequestParam(required = false) @Size(max = MAX_USER_IDS) List<UUID> userId,
             @RequestParam(defaultValue = "0") @Min(0) @Max(MAX_PAGE) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size, HttpServletRequest http) {
         var sort = SortParameter.parse(http.getParameterValues("sort"), Sort.by("createdAt").descending(),
                 Set.of("lastName", "username", "createdAt"));
         // an empty value ("role=") is no filter
         return new PagedModel<>(queries.list(currentUser.require(), present(role), present(status), warehouseId, q,
-                page, size, sort));
+                present(userId), page, size, sort));
     }
 
     private static <T> List<T> present(List<T> values) {

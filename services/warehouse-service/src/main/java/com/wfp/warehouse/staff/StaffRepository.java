@@ -42,7 +42,7 @@ class StaffRepository {
 
     /** Filters of the list; null or empty means "not filtered". */
     record Filter(Collection<StaffRole> roles, Collection<StaffStatus> statuses, UUID warehouseId, String q,
-                  Collection<UUID> scope) {
+                  Collection<UUID> userIds, Collection<UUID> scope) {
     }
 
     /**
@@ -339,6 +339,10 @@ class StaffRepository {
             conditions.add("EXISTS (SELECT 1 FROM staff_membership m WHERE m.staff_member_id = s.id "
                     + "AND m.warehouse_id = :warehouseId)");
             params.put("warehouseId", filter.warehouseId());
+        }
+        if (filter.userIds() != null && !filter.userIds().isEmpty()) {
+            conditions.add("s.keycloak_user_id IN (:userIds)");
+            params.put("userIds", filter.userIds());
         }
         if (filter.scope() != null) {
             conditions.add("EXISTS (SELECT 1 FROM staff_membership m WHERE m.staff_member_id = s.id "

@@ -19,9 +19,9 @@
 
 ## Main flow
 
-1. **List:** filters `role`, `warehouseId`, `status` (`PROVISIONING`, `ACTIVE`, `INACTIVE`), `q` (case-insensitive substring of username, first name, last name, e-mail). Admin: all staff. Manager: staff who are members of at least one of the Manager's warehouses. Default sort `createdAt,desc`; allowed sort fields `lastName`, `username`, `createdAt`.
-2. Each item: `id`, `username`, `firstName`, `lastName`, `email`, `role`, `status`, `warehouseIds` (for a Manager caller: only the IDs that overlap the Manager's own warehouses), `keycloakSyncStatus` (`CREATE_PENDING`, `PENDING`, `SYNCED`, `FAILED`).
-3. **Detail:** the item fields plus `keycloakUserId`, `activatedAt`, `deactivatedAt`, `createdAt`, `updatedAt`, `version`, and sync details: `lastSyncedAt` for all callers; `lastErrorCode`, `lastErrorMessage`, `attempts` for **Admin only** (TL-19).
+1. **List:** filters `role`, `warehouseId`, `status` (`PROVISIONING`, `ACTIVE`, `INACTIVE`), `q` (case-insensitive substring of username, first name, last name, e-mail), `userId` (user ID = token `sub`, repeatable, at most 50; used to show the names of the actors of orders and tasks). All filters combine with AND. A `userId` that is unknown or belongs to a member the caller may not see is left out without an error; a caller sends a `size` of at least the number of IDs to get them in one page. Admin: all staff. Manager: staff who are members of at least one of the Manager's warehouses. Default sort `createdAt,desc`; allowed sort fields `lastName`, `username`, `createdAt`.
+2. Each item: `id`, `username`, `firstName`, `lastName`, `email`, `role`, `status`, `warehouseIds` (for a Manager caller: only the IDs that overlap the Manager's own warehouses), `keycloakSyncStatus` (`CREATE_PENDING`, `PENDING`, `SYNCED`, `FAILED`), `keycloakUserId` (the user ID; left out while no account is linked).
+3. **Detail:** the item fields plus `activatedAt`, `deactivatedAt`, `createdAt`, `updatedAt`, `version`, and sync details: `lastSyncedAt` for all callers; `lastErrorCode`, `lastErrorMessage`, `attempts` for **Admin only** (TL-19).
 4. **Me:** resolves the staff member by `keycloak_user_id = sub` and returns own profile and own warehouses (`id`, `code`, `name`, `active` of each).
 
 ```mermaid
@@ -62,6 +62,7 @@ sequenceDiagram
 |---|---|---|
 | `role`, `status` | Valid enum values | `400 VALIDATION_FAILED` |
 | `warehouseId` | UUID | `400 VALIDATION_FAILED` |
+| `userId` | UUIDs, at most 50 values (repeats count) | `400 VALIDATION_FAILED` |
 | paging | api-conventions §6 | `400 VALIDATION_FAILED` |
 | `sort` | `lastName`, `username`, `createdAt` + `asc`/`desc` | `400 VALIDATION_FAILED` |
 
@@ -92,5 +93,7 @@ sequenceDiagram
 - [ ] A Manager of W1 viewing a worker of W1 and W2 sees `warehouseIds = [W1]` and no `lastErrorCode`/`lastErrorMessage`/`attempts`; an Admin sees all of them.
 - [ ] A Worker gets `403` on list/detail and `200` on `/me` with own warehouses.
 - [ ] `/me` reflects a membership change immediately.
+- [ ] `userId` returns the members with these user IDs; unknown IDs are left out.
+- [ ] A Manager does not find a member of other warehouses by `userId`.
 - [ ] Error flows return the specified HTTP status and error code.
 - [ ] Unauthorized roles get 403; missing/invalid credentials get 401.

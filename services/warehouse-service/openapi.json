@@ -1307,7 +1307,7 @@
       "get" : {
         "tags" : [ "staff-members" ],
         "summary" : "List staff members (manager, admin)",
-        "description" : "Managers see the members of their warehouses. q is part of the username, a name or the e-mail address.",
+        "description" : "Managers see the members of their warehouses. q is part of the username, a name or the e-mail address. userId looks members up by their user ID; a user ID that is unknown or not visible to the caller is left out.",
         "operationId" : "listStaffMembers",
         "parameters" : [ {
           "name" : "role",
@@ -1345,6 +1345,20 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "name" : "userId",
+          "in" : "query",
+          "description" : "User IDs (token sub), repeatable, at most 50. Use size to get all of them in one page.",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 50,
+            "minItems" : 0
           }
         }, {
           "name" : "page",
@@ -4155,6 +4169,11 @@
           "keycloakSyncStatus" : {
             "type" : "string",
             "enum" : [ "CREATE_PENDING", "PENDING", "SYNCED", "FAILED" ]
+          },
+          "keycloakUserId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "The user ID (token sub); left out while no account is linked."
           }
         },
         "required" : [ "email", "firstName", "id", "keycloakSyncStatus", "lastName", "role", "status", "username", "warehouseIds" ]

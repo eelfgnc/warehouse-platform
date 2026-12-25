@@ -88,7 +88,7 @@ Warehouse scope: Managers and Workers only see warehouses, locations, staff and 
 
 | Method | Path | Description | Roles |
 |---|---|---|---|
-| GET | `/api/v1/staff-members` | List, filter `role`, `warehouseId`, `status`, `q` | Manager (members of own warehouses), Admin |
+| GET | `/api/v1/staff-members` | List, filter `role`, `warehouseId`, `status`, `q`, `userId` (repeatable, at most 50; unknown or out-of-scope IDs are left out); items carry the user ID (`keycloakUserId`) | Manager (members of own warehouses), Admin |
 | POST | `/api/v1/staff-members` | Create worker/manager account (first/last name, username, e-mail, role, warehouses). Response contains a **one-time temporary password**, shown once; Keycloak forces a change at first login (ADR-0017 B3). An idempotent replay never returns the password. `503` if Keycloak fails (record stays `PROVISIONING`); `409 USERNAME_TAKEN` / `409 EMAIL_TAKEN` | Admin |
 | GET | `/api/v1/staff-members/me` | Own profile and warehouses | Worker, Manager |
 | GET | `/api/v1/staff-members/{staffMemberId}` | Details incl. Keycloak sync status | Manager (own warehouses), Admin |

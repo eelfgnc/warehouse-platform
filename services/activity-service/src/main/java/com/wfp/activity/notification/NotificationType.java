@@ -4,7 +4,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
- * The notification types that are created from events (UC-ACTIVITY-004), each with the resource type its link
+ * The notification types that are created from events (UC-ACTIVITY-004 and 005), each with the resource type its link
  * points to. Title and body of a type are in {@code notification-messages.properties}. The values are the ones
  * allowed by {@code ck_notification_type} and {@code ck_notification_link_resource_type}.
  */
@@ -22,7 +22,9 @@ enum NotificationType {
     LOW_STOCK("PRODUCT"),
     STOCK_ADJUSTED("PRODUCT"),
     FULFILLMENT_ORDER_ON_HOLD("FULFILLMENT_ORDER"),
-    FULFILLMENT_ORDER_SHIPPED("FULFILLMENT_ORDER");
+    FULFILLMENT_ORDER_SHIPPED("FULFILLMENT_ORDER"),
+    TASK_ASSIGNED("TASK"),
+    TASK_WITHOUT_WORKER("TASK");
 
     private final String linkResourceType;
 }

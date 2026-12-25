@@ -44,7 +44,7 @@ sequenceDiagram
 
 ## Alternative flows
 
-- **A1 — Cancel before `ReadyForPicking`** (order on hold or awaiting reservation): no task exists; context only.
+- **A1 — Cancel before `ReadyForPicking`** (order on hold or awaiting reservation): no task exists. If the event names no warehouse, only the inbox row is written; otherwise context only.
 - **A2 — Cancel in the same moment as a task start:** the task is cancelled even if `IN_PROGRESS` (accepted race; the worker sees it cancelled).
 - **A3 — Return-to-seller orders:** handled exactly like standard orders (they are never cancelled by fulfillment).
 - **A4 — Non-creating event arrives and no context row exists:** the context row is created from the event's common fields.

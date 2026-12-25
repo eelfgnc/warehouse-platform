@@ -5,6 +5,7 @@ import com.wfp.activity.common.inbox.IncomingEvent;
 import com.wfp.activity.common.inbox.NonRetryableEventException;
 import com.wfp.activity.common.util.Ids;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import lombok.AccessLevel;
@@ -12,7 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * Creates the notification of a consumed event (UC-ACTIVITY-004 main flow). Each consumed topic has exactly one
+ * Creates the notifications of a consumed event (UC-ACTIVITY-004 and 005 main flow). Each consumed topic has exactly one
  * listener, which only says what an event of its topic turns into; inbox, text and insert are the same for all.
  */
 @Component
@@ -29,7 +30,18 @@ class EventNotifications {
      *                without an inbox row
      */
     void consume(String topic, String json, Function<IncomingEvent, Optional<NotificationDraft>> draftOf) {
-        inbox.handlePrepared(topic, json, draftOf, this::store);
+        consumeAll(topic, json, draftOf.andThen(draft -> draft.map(List::of)));
+    }
+
+    /**
+     * For a topic where an event can have other than one notification.
+     *
+     * @param draftsOf empty for an ignored event (no inbox row); an empty list records the event in the inbox
+     *                 without notifying anybody
+     */
+    void consumeAll(String topic, String json, Function<IncomingEvent, Optional<List<NotificationDraft>>> draftsOf) {
+        inbox.handlePrepared(topic, json, draftsOf,
+                (event, drafts) -> drafts.forEach(draft -> store(event, draft)));
     }
 
     private void store(IncomingEvent event, NotificationDraft draft) {

@@ -3,8 +3,8 @@ import { useForm } from '@mantine/form';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AddressFields } from '../address/AddressFields';
 import { applyProblemToForm } from '../api/problemForm';
-import { codeOf, isUnconfirmed } from '../inbound/outcome';
-import { UnsavedChangesGuard } from '../inbound/UnsavedChangesGuard';
+import { codeOf, isUnconfirmed } from '../api/outcome';
+import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard';
 import type { Profile, ProfileInput } from './api';
 import { FIELDS, toInput, toValues, validation, type ProfileValues } from './formValues';
 

@@ -25,10 +25,11 @@ import {
   validation,
   type ShipmentValues,
 } from './formValues';
-import { CHANGED_MESSAGE, codeOf, isUnconfirmed } from './outcome';
-import { ProductPicker } from './ProductPicker';
+import { codeOf, isUnconfirmed } from '../api/outcome';
+import { CHANGED_MESSAGE } from './outcome';
+import { ProductPicker } from '../components/ProductPicker';
 import type { Shipment, ShipmentInput } from './types';
-import { UnsavedChangesGuard } from './UnsavedChangesGuard';
+import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard';
 
 /** The draft was changed or moved on elsewhere; only a reload helps. */
 const CONFLICTS = ['CONCURRENT_MODIFICATION', 'INVALID_STATE_TRANSITION'];

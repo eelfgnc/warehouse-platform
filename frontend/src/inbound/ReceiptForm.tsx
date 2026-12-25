@@ -18,7 +18,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { applyProblemToForm } from '../api/problemForm';
 import { TRACKING_MODE_LABELS } from '../products/labels';
 import { receiptFlagLabel } from './labels';
-import { CHANGED_MESSAGE, codeOf, isUnconfirmed } from './outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
+import { CHANGED_MESSAGE } from './outcome';
 import {
   emptyReceipt,
   lineDifference,
@@ -28,7 +29,7 @@ import {
 } from './receiptValues';
 import { useReceiveShipment } from './staffApi';
 import type { PackageFlag, StaffShipment } from './types';
-import { UnsavedChangesGuard } from './UnsavedChangesGuard';
+import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard';
 
 const FLAGS: PackageFlag[] = ['NOT_ARRIVED', 'DAMAGED_PACKAGING'];
 const FIELDS = ['packagesReceivedCount', 'lines.*.receivedQuantity'];

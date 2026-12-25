@@ -1,0 +1,13 @@
+/* Touch targets of lists on warehouse screens (ADR-0016): sort headers, rows and links in rows. */
+.touch :global(.mantine-datatable-header-cell-sortable),
+.touch :global(.mantine-datatable-row) {
+  /* table cells treat a height as their minimum */
+  height: 44px;
+}
+
+.touch :global(.mantine-datatable-row .mantine-Anchor-root) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+}

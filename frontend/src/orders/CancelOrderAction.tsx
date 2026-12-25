@@ -3,7 +3,7 @@ import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 import { applyProblemToForm } from '../api/problemForm';
-import { codeOf, isUnconfirmed } from '../inbound/outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
 import { useActionDialog } from '../inbound/useActionDialog';
 import { useCancelOrder } from './api';
 import { CHANGED_MESSAGE, STALE_MESSAGE } from './outcome';

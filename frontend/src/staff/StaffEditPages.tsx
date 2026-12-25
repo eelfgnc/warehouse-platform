@@ -8,7 +8,7 @@ import { mapProblemErrors } from '../api/problemForm';
 import { errorMessage } from '../api/problemMessages';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
-import { codeOf, isUnconfirmed } from '../inbound/outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
 import { useWarehouses } from '../warehouses/api';
 import { useReplaceStaffWarehouses, useStaffMember, useUpdateStaffMember } from './api';
 import { STAFF_FIELD_RULES } from './fieldRules';

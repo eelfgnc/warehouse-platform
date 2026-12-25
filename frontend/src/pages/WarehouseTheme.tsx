@@ -6,7 +6,10 @@ import { warehouseTheme } from '../theme';
 export function WarehouseTheme() {
   return (
     <MantineThemeProvider theme={warehouseTheme}>
-      <Outlet />
+      {/* the marker for the touch targets in theme.module.css */}
+      <div data-warehouse-area>
+        <Outlet />
+      </div>
     </MantineThemeProvider>
   );
 }

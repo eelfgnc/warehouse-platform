@@ -10,3 +10,30 @@
   min-height: 44px;
   padding-inline-start: var(--mantine-spacing-sm);
 }
+
+/*
+ * Small buttons inside other components. They are selected by the marker of `WarehouseTheme` on
+ * <body>, because notifications and dialogs are drawn outside of the warehouse screens' subtree.
+ */
+:global(body:has([data-warehouse-area]))
+  :global(
+    :is(
+      .mantine-Notification-closeButton,
+      .mantine-Modal-close,
+      .mantine-InputClearButton-root,
+      .mantine-Pill-remove
+    )
+  ) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* A pill with a remove button is as high as that button. */
+:global(body:has([data-warehouse-area]) .mantine-Pill-root) {
+  height: 44px;
+  align-items: center;
+}
+
+:global(body:has([data-warehouse-area]) .mantine-Pill-label) {
+  line-height: 44px;
+}

@@ -57,6 +57,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quarantine-lots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List quarantine lots (seller view)
+         * @description A seller sees own lots only (a sellerId parameter is ignored); an admin sees all and may filter by sellerId.
+         */
+        get: operations["listQuarantineLots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quarantine-lots/{lotId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A quarantine lot with reasons, photos and units (seller view) */
+        get: operations["getQuarantineLot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/quarantine-lots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List quarantine lots with their location (staff view)
+         * @description Workers and managers see the lots of their warehouses, admins all. A warehouseId outside the scope gives an empty page.
+         */
+        get: operations["listStaffQuarantineLots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/quarantine-lots/{lotId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A quarantine lot with location, reasons, photos and units (staff view) */
+        get: operations["getStaffQuarantineLot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory-units": {
         parameters: {
             query?: never;
@@ -201,6 +275,194 @@ export interface components {
              */
             threshold?: number;
             lowStock: boolean;
+        };
+        PagedModelQuarantineLotResponse: {
+            content: components["schemas"]["QuarantineLotResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        QuarantineLotResponse: {
+            /** Format: uuid */
+            lotId: string;
+            lotNumber: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            /** @enum {string} */
+            trackingMode: "QUANTITY" | "SERIALIZED";
+            /** Format: int32 */
+            quantity: number;
+            /** @enum {string} */
+            status: "AWAITING_DECISION" | "DISPOSAL_REQUESTED" | "RETURN_REQUESTED" | "DISPOSED" | "RETURNED";
+            /** @enum {string} */
+            sourceType: "INSPECTION" | "ADJUSTMENT";
+            /** @description Lots from an inspection only */
+            sourceShipmentNumber?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        QuarantineLotDetailResponse: {
+            /** Format: uuid */
+            lotId: string;
+            lotNumber: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            /** @enum {string} */
+            trackingMode: "QUANTITY" | "SERIALIZED";
+            /** Format: int32 */
+            quantity: number;
+            /** @enum {string} */
+            status: "AWAITING_DECISION" | "DISPOSAL_REQUESTED" | "RETURN_REQUESTED" | "DISPOSED" | "RETURNED";
+            /** @enum {string} */
+            sourceType: "INSPECTION" | "ADJUSTMENT";
+            /** @description Lots from an inspection only */
+            sourceShipmentNumber?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            version: number;
+            reasons: components["schemas"]["QuarantineLotReason"][];
+            /** @description Photos in attachment-service */
+            attachmentIds: string[];
+            /** @description Serialized lots only */
+            units: components["schemas"]["QuarantineLotUnit"][];
+            /** @enum {string} */
+            decision?: "DISPOSE" | "RETURN_TO_SELLER";
+            /** Format: date-time */
+            decidedAt?: string;
+            /** @description Only after the decision RETURN_TO_SELLER */
+            returnRecipient?: components["schemas"]["QuarantineReturnRecipient"];
+            /** Format: date-time */
+            returnedAt?: string;
+            returnCarrier?: string;
+            returnTrackingNumber?: string;
+            /** Format: date-time */
+            disposedAt?: string;
+        };
+        QuarantineLotReason: {
+            /** @enum {string} */
+            reasonCode: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
+            /** Format: int32 */
+            quantity: number;
+            note?: string;
+        };
+        QuarantineLotUnit: {
+            /** Format: uuid */
+            unitId: string;
+            barcode: string;
+            manufacturerSerial?: string;
+            /** @enum {string} */
+            reasonCode?: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
+            /** @enum {string} */
+            status: "AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST";
+        };
+        QuarantineReturnAddress: {
+            line1: string;
+            line2?: string;
+            city: string;
+            postalCode: string;
+            region?: string;
+            country: string;
+        };
+        QuarantineReturnRecipient: {
+            name: string;
+            phone: string;
+            email: string;
+            address: components["schemas"]["QuarantineReturnAddress"];
+        };
+        PagedModelStaffQuarantineLotResponse: {
+            content: components["schemas"]["StaffQuarantineLotResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        StaffQuarantineLotResponse: {
+            /** Format: uuid */
+            lotId: string;
+            lotNumber: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            /** @enum {string} */
+            trackingMode: "QUANTITY" | "SERIALIZED";
+            /** Format: int32 */
+            quantity: number;
+            /** @enum {string} */
+            status: "AWAITING_DECISION" | "DISPOSAL_REQUESTED" | "RETURN_REQUESTED" | "DISPOSED" | "RETURNED";
+            /** @enum {string} */
+            sourceType: "INSPECTION" | "ADJUSTMENT";
+            /** @description Lots from an inspection only */
+            sourceShipmentNumber?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: uuid */
+            sellerId: string;
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: uuid */
+            locationId: string;
+            locationCode?: string;
+        };
+        StaffQuarantineLotDetailResponse: {
+            /** Format: uuid */
+            lotId: string;
+            lotNumber: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            /** @enum {string} */
+            trackingMode: "QUANTITY" | "SERIALIZED";
+            /** Format: int32 */
+            quantity: number;
+            /** @enum {string} */
+            status: "AWAITING_DECISION" | "DISPOSAL_REQUESTED" | "RETURN_REQUESTED" | "DISPOSED" | "RETURNED";
+            /** @enum {string} */
+            sourceType: "INSPECTION" | "ADJUSTMENT";
+            /** @description Lots from an inspection only */
+            sourceShipmentNumber?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: uuid */
+            sellerId: string;
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: uuid */
+            locationId: string;
+            locationCode?: string;
+            /** Format: uuid */
+            sourceShipmentId?: string;
+            /** Format: uuid */
+            sourceAdjustmentId?: string;
+            reasons: components["schemas"]["QuarantineLotReason"][];
+            /** @description Photos in attachment-service */
+            attachmentIds: string[];
+            /** @description Serialized lots only */
+            units: components["schemas"]["QuarantineLotUnit"][];
+            /** @enum {string} */
+            decision?: "DISPOSE" | "RETURN_TO_SELLER";
+            /** Format: date-time */
+            decidedAt?: string;
+            /** Format: uuid */
+            decidedByUserId?: string;
+            /** @description Only after the decision RETURN_TO_SELLER */
+            returnRecipient?: components["schemas"]["QuarantineReturnRecipient"];
+            /** Format: uuid */
+            returnOrderId?: string;
+            /** Format: date-time */
+            returnPickedAt?: string;
+            /** Format: date-time */
+            returnedAt?: string;
+            returnCarrier?: string;
+            returnTrackingNumber?: string;
+            /** Format: date-time */
+            disposedAt?: string;
+            /** Format: uuid */
+            disposedByUserId?: string;
+            disposalNote?: string;
         };
         PagedModelUnitResponse: {
             content: components["schemas"]["UnitResponse"][];
@@ -421,6 +683,232 @@ export interface operations {
                 };
             };
             /** @description Unknown or another seller's product (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listQuarantineLots: {
+        parameters: {
+            query?: {
+                productId?: string;
+                sellerId?: string;
+                status?: ("AWAITING_DECISION" | "DISPOSAL_REQUESTED" | "RETURN_REQUESTED" | "DISPOSED" | "RETURNED")[];
+                page?: number;
+                size?: number;
+                /** @description createdAt with asc or desc. Default createdAt,desc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lots */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelQuarantineLotResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a seller or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getQuarantineLot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lotId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantineLotDetailResponse"];
+                };
+            };
+            /** @description lotId is not a UUID (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a seller or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown or another seller's lot (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listStaffQuarantineLots: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+                sellerId?: string;
+                status?: ("AWAITING_DECISION" | "DISPOSAL_REQUESTED" | "RETURN_REQUESTED" | "DISPOSED" | "RETURNED")[];
+                page?: number;
+                size?: number;
+                /** @description createdAt with asc or desc. Default createdAt,desc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of lots */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelStaffQuarantineLotResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not warehouse staff or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getStaffQuarantineLot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lotId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffQuarantineLotDetailResponse"];
+                };
+            };
+            /** @description lotId is not a UUID (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not warehouse staff or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown lot or outside the caller's warehouses (RESOURCE_NOT_FOUND) */
             404: {
                 headers: {
                     [name: string]: unknown;

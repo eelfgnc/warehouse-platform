@@ -11,9 +11,9 @@ import java.util.UUID;
  * The fields inventory reads from {@code inbound.InboundPutAwayRecorded.v1} (architecture/services/events.md). What
  * can never be applied fails here, so the event is dead-lettered without retries (UC-INVENTORY-013 validations, TL-9).
  */
-record PutAwayRecorded(UUID shipmentId, UUID sellerId, UUID warehouseId, List<Item> items, Instant recordedAt) {
+public record PutAwayRecorded(UUID shipmentId, UUID sellerId, UUID warehouseId, List<Item> items, Instant recordedAt) {
 
-    PutAwayRecorded {
+    public PutAwayRecorded {
         requireNonNull(shipmentId, "shipmentId");
         requireNonNull(sellerId, "sellerId");
         requireNonNull(warehouseId, "warehouseId");
@@ -22,9 +22,9 @@ record PutAwayRecorded(UUID shipmentId, UUID sellerId, UUID warehouseId, List<It
         require(!items.isEmpty(), "items is empty");
     }
 
-    record Item(UUID productId, TrackingMode trackingMode, UUID locationId, int quantity, List<Unit> units) {
+    public record Item(UUID productId, TrackingMode trackingMode, UUID locationId, int quantity, List<Unit> units) {
 
-        Item {
+        public Item {
             requireNonNull(productId, "productId");
             requireNonNull(trackingMode, "trackingMode");
             requireNonNull(locationId, "locationId");
@@ -36,9 +36,9 @@ record PutAwayRecorded(UUID shipmentId, UUID sellerId, UUID warehouseId, List<It
     }
 
     /** The lengths are those of the columns: a longer value could never be stored. */
-    record Unit(UUID unitId, String barcode, String manufacturerSerial) {
+    public record Unit(UUID unitId, String barcode, String manufacturerSerial) {
 
-        Unit {
+        public Unit {
             requireNonNull(unitId, "unitId");
             require(barcode != null && !barcode.isBlank() && barcode.length() <= 20, "barcode");
             require(manufacturerSerial == null || manufacturerSerial.length() <= 128, "manufacturerSerial");

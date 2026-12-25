@@ -3,7 +3,8 @@
 The single source of truth for stock (see `architecture/services/inventory-service.md` and
 `architecture/database/inventory-service.md`). So far it has the technical code, the read models of products,
 warehouses and locations, the stock model with put away, the internal availability check, the reservation of
-fulfillment orders and the seller views of stock totals and serialized units.
+fulfillment orders, the seller views of stock totals and serialized units, and quarantine lots from inspection
+rejections with their seller and staff views.
 
 | Item | Value |
 |---|---|
@@ -72,6 +73,23 @@ ascending ID order (`StockRepository.lockProducts`). A location or product missi
 dead-lettered; a payload that contradicts them (other warehouse, other seller, existing unit ID or barcode, other
 tracking mode than the stock item) is dead-lettered at once. Low-stock detection is not there yet (#136).
 
+`InboundShipmentListener` (`com.wfp.inventory.inbound`) is the only listener of the shipment topic: add further
+shipment events there.
+
+## Quarantine lots (UC-INVENTORY-012, UC-INVENTORY-005)
+
+`com.wfp.inventory.quarantine` turns every rejected line of `inbound.InboundShipmentInspected.v1` into a lot
+(`QL-` number, `AWAITING_DECISION`) at the event's quarantine location, with its reasons, photos and, for SERIALIZED
+products, `QUARANTINED` units. Only `product_stock.quarantined` rises (ledger `QUARANTINE_IN`): quarantined goods are in
+no stock item, so they cannot be reserved. It publishes `inventory.QuarantineLotCreated.v1` on
+`inventory.quarantine-lot.events` and the audit entry `QUARANTINE_LOT_CREATED`. The product need not be in the read model
+yet; the quarantine location must be (retried, then dead-lettered). An existing unit ID or barcode or another seller's
+product dead-letters the whole event. A line gets one lot, also after a replay.
+
+`GET /api/v1/quarantine-lots[/{lotId}]` is the seller view (`SELLER`, `ADMIN`), without warehouse, location or staff
+data; `GET /api/v1/ops/quarantine-lots[/{lotId}]` is the staff view, limited to the caller's `warehouse_ids`. Decision,
+disposal, return and lots from `DAMAGED` adjustments are later issues.
+
 ## Availability check (UC-INVENTORY-011)
 
 `POST /internal/v1/availability-checks` (`com.wfp.inventory.availability`) answers whether one warehouse can ship all
@@ -127,7 +145,8 @@ thresholds (#136) are not there yet; `low_stock_threshold` exists and is only re
 `idempotency_record`), `V2__read_models.sql` the three read models and `product_stock`,
 `V3__stock.sql` `stock_item`, `inventory_unit`, `inventory_unit_history` and `stock_movement`, `V4__reservations.sql`
 `reservation`, its lines, allocations and allocated units, and `reservation_attempt`, `V5__order_cancellations.sql`
-`order_cancellation`, `V6__low_stock_thresholds.sql` `low_stock_threshold`. The app role gets DML on
+`order_cancellation`, `V6__low_stock_thresholds.sql` `low_stock_threshold`, `V7__quarantine_lots.sql` `quarantine_lot`,
+its reasons and attachments and the sequence of the lot numbers. The app role gets DML on
 all tables, including later ones: a migration that adds an
 append-only table (data model, section 1) must revoke `UPDATE`, `DELETE` and `TRUNCATE` on it.
 

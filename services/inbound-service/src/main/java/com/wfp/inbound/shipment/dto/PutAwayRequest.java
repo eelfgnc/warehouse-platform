@@ -3,7 +3,6 @@ package com.wfp.inbound.shipment.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -12,7 +11,8 @@ import java.util.UUID;
 /** UC-INBOUND-010: what was placed where. Whether it fits the shipment is checked against the shipment itself. */
 public record PutAwayRequest(
         @Schema(description = "Optional; if sent, it must be the current version") Long version,
-        @Schema(description = "Each line and location only once") @NotEmpty List<@NotNull @Valid Item> items) {
+        @Schema(description = "Each line and location only once")
+        @NotNull @Size(min = 1, max = 5000) List<@NotNull @Valid Item> items) {
 
     @Schema(name = "PutAwayItem")
     public record Item(

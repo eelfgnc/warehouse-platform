@@ -63,6 +63,7 @@ sequenceDiagram
 - **E7a — `expectedArrivalDate` in the past:** the date is before today in the time zone of the current default-for-inbound warehouse (e.g. a draft saved earlier whose date has passed): `422 VALIDATION_FAILED` with a field error on `expectedArrivalDate` (PO-6).
 - **E8 — A product is no longer active:** `422 PRODUCT_INACTIVE` (field error on the line).
 - **E9 — A product no longer exists in the read model:** `422 PRODUCT_NOT_FOUND`.
+- **E9a — More than 5,000 serialized units over all lines** (a draft saved before the limit, or a product that is tracked by serial by now): `422 VALIDATION_FAILED` with a field error on `lines` (code `TOO_MANY_UNITS`).
 - **E10 — Assigned warehouse inactive and no active default exists:** `422 NO_RECEIVING_WAREHOUSE` (seller-safe detail, no warehouse name).
 - **E11 — Any error:** nothing changes, no event is written.
 

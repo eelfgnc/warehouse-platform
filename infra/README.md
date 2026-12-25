@@ -18,6 +18,10 @@ docker compose -f infra/docker-compose.yml --profile "*" down -v   # stop everyt
 Always pass `--profile "*"` to `down`: without it Compose ignores containers of profiles that are not enabled
 (gateway, services, Kafka UI), leaves them running and still exits with 0.
 
+Kafka accepts messages of up to **10 MB** (`KAFKA_MESSAGE_MAX_BYTES`, see `architecture/services/events.md`). It is the broker default, so it also applies to topics and dead-letter topics that exist already, but only after the
+broker was recreated: in an existing setup run `docker compose -f infra/docker-compose.yml up -d` once (the data is kept) and rebuild or restart the services (`up -d --build` with their profiles), so that their producers have the new limit too.
+Do both: a service with the new limit against an old broker cannot send a large event.
+
 Kafka data lives in the `kafka-data` volume (`KAFKA_LOG_DIRS`, fixed `CLUSTER_ID`) and survives `down`/`up`.
 Init scripts (PostgreSQL databases/roles) and the Keycloak realm import run **only on first
 start of an empty volume**. After changing them, run `--profile "*" down -v` and start again.

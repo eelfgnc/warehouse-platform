@@ -28,6 +28,8 @@ public abstract class IntegrationTestBase {
             .withInitScript("test-db-init.sql");
     // The start sometimes fails with "testcontainers_start.sh: Text file busy" (exit code 126).
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.0")
+            // the message limit of infra/docker-compose.yml
+            .withEnv("KAFKA_MESSAGE_MAX_BYTES", "10485760")
             .withStartupAttempts(3);
 
     static {

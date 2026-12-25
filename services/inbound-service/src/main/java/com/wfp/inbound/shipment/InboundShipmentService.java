@@ -45,6 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class InboundShipmentService {
 
     private static final int MAX_SERIALIZED_UNITS = 2_000;
+    /** Over all lines: an event with every unit of the shipment has to fit into one Kafka message (TL-12). */
+    private static final int MAX_SERIALIZED_UNITS_PER_SHIPMENT = 5_000;
     /** Java knows far later dates than PostgreSQL can store. */
     private static final int MAX_YEAR = 9999;
 
@@ -217,7 +219,19 @@ public class InboundShipmentService {
         rejectLines(lines, line -> line.expectedQuantity() > MAX_SERIALIZED_UNITS
                         && products.get(line.productId()).trackingMode() == TrackingMode.SERIALIZED,
                 "expectedQuantity", "TOO_MANY_UNITS", "A line of a serialized product can hold at most 2,000 units.");
+        checkShipmentUnits(lines.stream()
+                .filter(line -> products.get(line.productId()).trackingMode() == TrackingMode.SERIALIZED)
+                .mapToLong(ShipmentLineRequest::expectedQuantity).sum());
         return products;
+    }
+
+    /** The error is on {@code lines}: no single line is wrong. */
+    static void checkShipmentUnits(long serializedUnits) {
+        if (serializedUnits > MAX_SERIALIZED_UNITS_PER_SHIPMENT) {
+            String message = "A shipment can hold at most 5,000 serialized units in total, over all lines.";
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED", message,
+                    List.of(new FieldViolation("lines", "TOO_MANY_UNITS", message)));
+        }
     }
 
     private static void rejectLines(List<ShipmentLineRequest> lines, Predicate<ShipmentLineRequest> wrong, String field,

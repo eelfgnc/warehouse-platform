@@ -88,8 +88,8 @@ It publishes `inventory.InventoryReserved.v1` or `inventory.InventoryReservation
 `inventory.reservation.events`, with the audit entry, in the same transaction. Candidates and shortages come from the
 same query and rule as the availability check (`ShortageRule`). Locks: `product_stock` by product ID, then stock items
 by ID, then units by ID. An order is reserved once; every attempt is kept in `reservation_attempt`.
-`ReservationListener` is the only listener of the order topic: add further order events there. Consumption (#106) and
-low-stock detection (#136) are not there yet.
+`ReservationListener` is the only listener of the order topic: add further order events there. Low-stock detection
+(#136) is not there yet.
 
 ## Release on cancellation (UC-INVENTORY-015)
 
@@ -99,6 +99,18 @@ written in the same transaction, with the same lock order. A released reservatio
 dead-letters the event. An order without a reservation is remembered in `order_cancellation`, and the reservation skips
 it, so a late or replayed created or retry event never reserves it. Both sides first take an advisory lock on the order
 ID, so they cannot miss each other. The rows are never deleted.
+
+## Picking, packing and shipping (UC-INVENTORY-016, UC-INVENTORY-017)
+
+`fulfillment.FulfillmentOrderPicked.v1` of a standard order consumes the `ACTIVE` reservation: `onHand` and `reserved`
+fall at the allocated locations and in the product total (`available` stays), units become `PICKED` and lose their
+location, the ledger gets `PICK` rows and the reservation is `CONSUMED`. `picked[]` must equal the allocations.
+`FulfillmentOrderPacked` moves the listed units `PICKED -> PACKED`, `FulfillmentOrderShipped` `PACKED -> SHIPPED`; all
+listed units or none. Nothing is published or audited.
+
+A pick without an `ACTIVE` reservation, a pick that differs from it, a unit of another order or in another status, and
+for now a pick or shipment of a return-to-seller order (#144) go to the dead-letter topic without retries. After the
+cause is fixed they can be replayed from there, in their order per fulfillment order.
 
 ## Seller views (UC-INVENTORY-001, UC-INVENTORY-002)
 

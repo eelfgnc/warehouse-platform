@@ -33,7 +33,12 @@ public abstract class IntegrationTestBase {
     static {
         POSTGRES.start();
         KAFKA.start();
-        createTopics("audit.events", "audit.events.dlt");
+        createTopics("audit.events", "audit.events.dlt",
+                "seller.seller-application.events", "seller.seller-application.events.dlt",
+                "inbound.inbound-shipment.events", "inbound.inbound-shipment.events.dlt",
+                "inventory.stock.events", "inventory.stock.events.dlt",
+                "inventory.quarantine-lot.events", "inventory.quarantine-lot.events.dlt",
+                "fulfillment.fulfillment-order.events", "fulfillment.fulfillment-order.events.dlt");
     }
 
     /** Created up front: on a busy machine the automatic creation can take longer than the producer waits. */

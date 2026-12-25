@@ -32,7 +32,6 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,7 +54,7 @@ public class FulfillmentOrderService {
     private final PickListRepository pickList;
     private final InventoryClient inventory;
     private final OrderEvents events;
-    private final JdbcClient jdbc;
+    private final OrderNumbers numbers;
     private final JsonMapper json;
     private final Clock clock;
 
@@ -81,7 +80,7 @@ public class FulfillmentOrderService {
                                            Map<UUID, ProductSummary> own) {
         UUID sellerId = requireSeller(user);
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-        var order = FulfillmentOrder.standard(nextNumber(), sellerId, request.externalOrderReference(),
+        var order = FulfillmentOrder.standard(numbers.next(OrderType.STANDARD), sellerId, request.externalOrderReference(),
                 request.salesChannel(), request.recipient(), user.userId(), now);
         request.lines().forEach(l -> order.addLine(own.get(l.productId()), l.quantity()));
         orders.saveAndFlush(order);
@@ -270,10 +269,5 @@ public class FulfillmentOrderService {
         if (year < 1 || year > MAX_YEAR) {
             throw ApiException.invalidParameter(parameter, "INVALID_FORMAT", "must be between the years 1 and 9999");
         }
-    }
-
-    private String nextNumber() {
-        return "FO-%08d".formatted(jdbc.sql("SELECT nextval('fulfillment_order_number_seq')")
-                .query(Long.class).single());
     }
 }

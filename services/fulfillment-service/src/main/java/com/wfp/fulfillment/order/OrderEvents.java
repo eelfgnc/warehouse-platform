@@ -46,6 +46,20 @@ class OrderEvents {
                         "recipientCountry", o.getRecipient().getCountry()));
     }
 
+    /**
+     * A return-to-seller order is created ready for picking, so both events go out at once. A system action with an
+     * audit entry of its own (UC-FULFILLMENT-007).
+     */
+    void returnCreated(FulfillmentOrder o, List<Allocation> pickList, String lotNumber, String decidedByUserId) {
+        publish(o, CREATED, orderPlaced(o));
+        readyForPicking(o, pickList);
+
+        audit.recordAsSystem("RETURN_TO_SELLER_ORDER_CREATED", RESOURCE, o.getId(), o.getSellerId(),
+                o.getWarehouseId(), Map.of("orderNumber", o.getOrderNumber(),
+                        "quarantineLotId", o.getQuarantineLotId().toString(), "lotNumber", lotNumber,
+                        "decidedByUserId", decidedByUserId));
+    }
+
     /** The same data as on creation, so inventory can reserve again, plus which attempt this is. */
     void retried(FulfillmentOrder o, UUID userId, Instant at) {
         Map<String, Object> data = orderPlaced(o);

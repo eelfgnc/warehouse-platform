@@ -20,13 +20,15 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * UC-WAREHOUSE-012 to 014, admin only. Each change locks the member, writes it, queues the Keycloak sync and records
- * the audit entry in one transaction. Moving the tasks of the member comes with the task queue (issue #135).
+ * the audit entry in one transaction. The tasks are moved after the commit, by the listener of the published event
+ * (lock order of the assignment engine).
  */
 @Service
 @Transactional
@@ -36,6 +38,7 @@ class StaffChangeService {
     private final StaffRepository staff;
     private final WarehouseService warehouses;
     private final AuditEventPublisher audit;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     /** UC-WAREHOUSE-012. A request that changes nothing writes nothing (TL-7). */
@@ -68,6 +71,9 @@ class StaffChangeService {
         if (roleChanged) {
             record("STAFF_ROLE_CHANGED", before,
                     Map.of("previousRole", before.role().name(), "newRole", request.role().name()));
+            if (before.status() == StaffStatus.ACTIVE && request.role() == StaffRole.WAREHOUSE_WORKER) {
+                events.publishEvent(new StaffBecameAvailable(before.warehouseIds()));
+            }
         }
         return response(id);
     }
@@ -108,6 +114,7 @@ class StaffChangeService {
         StaffRecord after = staff.findById(id).orElseThrow();
         record("STAFF_MEMBERSHIP_CHANGED", after, Map.of("previousWarehouseIds", strings(before.warehouseIds()),
                 "newWarehouseIds", strings(after.warehouseIds())));
+        events.publishEvent(new StaffMembershipChanged(id, added, removed));
         return response(after);
     }
 
@@ -128,6 +135,7 @@ class StaffChangeService {
             staff.queueSync(id, true, now);
         }
         record("STAFF_MEMBER_DEACTIVATED", member, Map.of());
+        events.publishEvent(new StaffDeactivated(id));
         return response(id);
     }
 
@@ -144,6 +152,10 @@ class StaffChangeService {
             staff.queueSync(id, true, now);
         }
         record("STAFF_MEMBER_REACTIVATED", member, Map.of());
+        // a member without an account goes back to PROVISIONING and is no candidate yet
+        if (linked && member.role() == StaffRole.WAREHOUSE_WORKER) {
+            events.publishEvent(new StaffBecameAvailable(member.warehouseIds()));
+        }
         return response(id);
     }
 

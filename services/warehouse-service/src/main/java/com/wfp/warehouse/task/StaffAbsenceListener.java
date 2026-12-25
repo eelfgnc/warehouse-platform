@@ -24,7 +24,6 @@ class StaffAbsenceListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     void onRemoved(StaffAbsenceRemoved event) {
-        event.warehouseIds().forEach(warehouseId ->
-                assignment.retryUnassigned(warehouseId, AssignmentReason.WORKER_AVAILABLE));
+        assignment.retryUnassigned(event.warehouseIds(), AssignmentReason.WORKER_AVAILABLE);
     }
 }

@@ -7,9 +7,15 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +35,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class TaskAssignmentService {
+
+    private static final BooleanSupplier ALWAYS = () -> true;
 
     private final TaskRepository tasks;
     private final AssignmentRepository assignments;
@@ -72,36 +80,134 @@ class TaskAssignmentService {
 
     /**
      * Moves the not started tasks of a member away from them, in the warehouses where their absence covers today
-     * (UC-WAREHOUSE-018). Each task in its own short transaction; one that fails is logged and stays.
+     * (UC-WAREHOUSE-018). Like every batch here: each task in its own short transaction; one that fails is logged
+     * and stays.
      */
     public void reassignAbsent(UUID staffMemberId, AssignmentReason reason) {
-        var transaction = newTransaction();
-        List<UUID> ids = transaction.execute(status -> tasks.assignedIds(staffMemberId));
-        for (UUID id : ids) {
+        each(assignedIds(staffMemberId), ALWAYS,
+                id -> reassignIf(id, staffMemberId, reason, absent(staffMemberId)));
+    }
+
+    /** UC-WAREHOUSE-014: the not started tasks of a member who is still inactive, in every warehouse. */
+    void reassignDeactivated(UUID staffMemberId) {
+        each(assignedIds(staffMemberId), ALWAYS, id -> reassignIf(id, staffMemberId,
+                AssignmentReason.ASSIGNEE_DEACTIVATED, (task, warehouse) -> assignments.lockAndCheckInactive(
+                        staffMemberId)));
+    }
+
+    /** UC-WAREHOUSE-013: the not started tasks of a member in the warehouses they no longer belong to. */
+    void reassignRemoved(UUID staffMemberId, Collection<UUID> warehouseIds) {
+        each(assignedIds(staffMemberId), ALWAYS, id -> {
+            // the warehouse of a task never changes
+            if (!warehouseIds.contains(tasks.warehouseIdOf(id).orElseThrow())) {
+                return false;
+            }
+            return reassignIf(id, staffMemberId, AssignmentReason.MEMBERSHIP_CHANGED,
+                    (task, warehouse) -> assignments.lockAndCheckNotMember(staffMemberId, task.getWarehouseId()));
+        });
+    }
+
+    /**
+     * Step 1 of the start of day (UC-WAREHOUSE-028): the not started tasks of workers who are absent on the
+     * business date. Counts the tasks that went to another worker.
+     *
+     * @param proceed asked before each task; false stops the batch
+     */
+    Batch reassignAbsentIn(UUID warehouseId, LocalDate businessDate, BooleanSupplier proceed) {
+        var listed = newTransaction().execute(status -> assignments.assignedToAbsent(warehouseId, businessDate));
+        Map<UUID, UUID> assignees = new LinkedHashMap<>();
+        listed.forEach(task -> assignees.put(task.taskId(), task.staffMemberId()));
+        // an inactive warehouse is skipped, also one deactivated while the job runs
+        return each(assignees.keySet(), proceed, id -> reassignIf(id, assignees.get(id), AssignmentReason.START_OF_DAY,
+                (task, warehouse) -> warehouse.active()
+                        && assignments.lockAndCheckAbsent(assignees.get(id), today(warehouse))));
+    }
+
+    /** Retries each warehouse on its own, so one that fails does not stop the others. */
+    void retryUnassigned(Collection<UUID> warehouseIds, AssignmentReason reason) {
+        for (UUID warehouseId : warehouseIds) {
             try {
-                transaction.executeWithoutResult(status -> reassignIfAbsent(id, staffMemberId, reason));
+                retryUnassigned(warehouseId, reason);
             } catch (RuntimeException e) {
-                log.error("Could not reassign task {}", id, e);
+                log.error("Could not retry the unassigned tasks of warehouse {}", warehouseId, e);
             }
         }
     }
 
-    /** Asks again under the locks: the task may be started or moved, the absence removed. */
-    private void reassignIfAbsent(UUID taskId, UUID staffMemberId, AssignmentReason reason) {
+    /**
+     * Retries the {@code UNASSIGNED} tasks of a warehouse, oldest first, each in its own short transaction
+     * (UC-WAREHOUSE-021 A2). A task that fails is logged and stays as it is for a later trigger.
+     */
+    public void retryUnassigned(UUID warehouseId, AssignmentReason reason) {
+        retryUnassigned(warehouseId, reason, ALWAYS);
+    }
+
+    /** Counts the tasks that got a worker. */
+    Batch retryUnassigned(UUID warehouseId, AssignmentReason reason, BooleanSupplier proceed) {
+        List<UUID> ids = newTransaction().execute(status -> {
+            // waits for running decisions, so a task one of them just left without a worker is listed too
+            assignments.lockDecisions();
+            return tasks.unassignedIds(warehouseId);
+        });
+        return each(ids, proceed, id -> assignUnassigned(id, warehouseId, reason));
+    }
+
+    /** {@code firstFailure} names the first task that failed and the kind of error, never its message. */
+    record Batch(int changed, int failed, String firstFailure) {
+    }
+
+    private List<UUID> assignedIds(UUID staffMemberId) {
+        return newTransaction().execute(status -> tasks.assignedIds(staffMemberId));
+    }
+
+    private Batch each(Collection<UUID> ids, BooleanSupplier proceed, Predicate<UUID> step) {
+        var transaction = newTransaction();
+        int changed = 0;
+        int failed = 0;
+        String firstFailure = null;
+        for (UUID id : ids) {
+            if (!proceed.getAsBoolean()) {
+                break;
+            }
+            try {
+                if (Boolean.TRUE.equals(transaction.execute(status -> step.test(id)))) {
+                    changed++;
+                }
+            } catch (RuntimeException e) {
+                log.error("Could not decide the assignment of task {}", id, e);
+                failed++;
+                if (firstFailure == null) {
+                    firstFailure = "task " + id + ": " + e.getClass().getSimpleName();
+                }
+            }
+        }
+        return new Batch(changed, failed, firstFailure);
+    }
+
+    private BiPredicate<Task, TaskWarehouse> absent(UUID staffMemberId) {
+        return (task, warehouse) -> assignments.lockAndCheckAbsent(staffMemberId, today(warehouse));
+    }
+
+    /**
+     * Asks again under the locks: the task may be started or moved, the reason to move it gone. {@code still} locks
+     * the member, so whoever takes the reason away waits until the task is moved and then sees it.
+     *
+     * @return true if the task went to another worker
+     */
+    private boolean reassignIf(UUID taskId, UUID staffMemberId, AssignmentReason reason,
+                               BiPredicate<Task, TaskWarehouse> still) {
         UUID warehouseId = tasks.warehouseIdOf(taskId).orElseThrow();
         TaskWarehouse warehouse = warehouses.lockForTasks(warehouseId);
         Task task = lockTask(taskId);
         if (task.getStatus() != TaskStatus.ASSIGNED || !staffMemberId.equals(task.getAssigneeStaffMemberId())) {
-            return;
+            return false;
         }
         assignments.lockDecisions();
-        // the lock keeps a removal of the absence waiting until the task is moved, so its retry sees the task
-        if (assignments.lockAndCheckAbsent(staffMemberId, today(warehouse))) {
-            move(task, warehouse, reason);
-        }
+        return still.test(task, warehouse) && move(task, warehouse, reason);
     }
 
-    private void move(Task task, TaskWarehouse warehouse, AssignmentReason reason) {
+    /** @return true if another worker got the task, false if it is {@code UNASSIGNED} now */
+    private boolean move(Task task, TaskWarehouse warehouse, AssignmentReason reason) {
         UUID taskId = task.getId();
         UUID warehouseId = task.getWarehouseId();
         UUID previous = task.getAssigneeStaffMemberId();
@@ -120,44 +226,27 @@ class TaskAssignmentService {
         } else {
             events.assigned(task, previous, reason);
         }
+        return next != null;
     }
 
-    /**
-     * Retries the {@code UNASSIGNED} tasks of a warehouse, oldest first, each in its own short transaction
-     * (UC-WAREHOUSE-021 A2). A task that fails is logged and stays as it is for a later trigger.
-     */
-    public void retryUnassigned(UUID warehouseId, AssignmentReason reason) {
-        var transaction = newTransaction();
-        List<UUID> ids = transaction.execute(status -> {
-            // waits for running decisions, so a task one of them just left without a worker is listed too
-            assignments.lockDecisions();
-            return tasks.unassignedIds(warehouseId);
-        });
-        for (UUID id : ids) {
-            try {
-                transaction.executeWithoutResult(status -> assignUnassigned(id, warehouseId, reason));
-            } catch (RuntimeException e) {
-                log.error("Could not retry the assignment of task {}", id, e);
-            }
-        }
-    }
-
-    private void assignUnassigned(UUID taskId, UUID warehouseId, AssignmentReason reason) {
+    private boolean assignUnassigned(UUID taskId, UUID warehouseId, AssignmentReason reason) {
         TaskWarehouse warehouse = warehouses.lockForTasks(warehouseId);
         if (!warehouse.active()) {
-            return;
+            return false;
         }
         Task task = lockTask(taskId);
         if (task.getStatus() != TaskStatus.UNASSIGNED) {
-            return;
+            return false;
         }
-        choose(warehouse, warehouseId, null).ifPresent(candidate -> {
+        var candidate = choose(warehouse, warehouseId, null);
+        candidate.ifPresent(chosen -> {
             Instant now = now();
-            task.assignTo(candidate.staffMemberId(), now);
+            task.assignTo(chosen.staffMemberId(), now);
             tasks.saveAndFlush(task);
-            assignments.insertHistory(taskId, null, candidate.staffMemberId(), reason, now);
+            assignments.insertHistory(taskId, null, chosen.staffMemberId(), reason, now);
             events.assigned(task, null, reason);
         });
+        return candidate.isPresent();
     }
 
     private TransactionTemplate newTransaction() {

@@ -71,6 +71,37 @@ class AssignmentRepository {
                 .params(staffMemberId, day, day).query(Boolean.class).single();
     }
 
+    record AssignedTask(UUID taskId, UUID staffMemberId) {
+    }
+
+    /** The {@code ASSIGNED} tasks of a warehouse whose assignee has an absence covering the day, oldest first. */
+    List<AssignedTask> assignedToAbsent(UUID warehouseId, LocalDate day) {
+        return jdbc.sql("""
+                        SELECT t.id, t.assignee_staff_member_id FROM task t
+                        WHERE t.warehouse_id = :warehouse AND t.status = 'ASSIGNED'
+                            AND EXISTS (SELECT 1 FROM staff_absence b
+                                WHERE b.staff_member_id = t.assignee_staff_member_id
+                                    AND b.from_date <= :day AND b.to_date >= :day)
+                        ORDER BY t.created_at, t.id""")
+                .param("warehouse", warehouseId).param("day", day)
+                .query((rs, i) -> new AssignedTask(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)))
+                .list();
+    }
+
+    /** Locks the member until the end of the transaction, then tells whether they are inactive. */
+    boolean lockAndCheckInactive(UUID staffMemberId) {
+        return "INACTIVE".equals(jdbc.sql("SELECT status FROM staff_member WHERE id = ? FOR SHARE")
+                .param(staffMemberId).query(String.class).single());
+    }
+
+    /** Locks the member until the end of the transaction, then tells whether they are outside the warehouse. */
+    boolean lockAndCheckNotMember(UUID staffMemberId, UUID warehouseId) {
+        jdbc.sql("SELECT id FROM staff_member WHERE id = ? FOR SHARE").param(staffMemberId).query(UUID.class).list();
+        return jdbc.sql("SELECT NOT EXISTS (SELECT 1 FROM staff_membership WHERE staff_member_id = ? "
+                        + "AND warehouse_id = ?)")
+                .params(staffMemberId, warehouseId).query(Boolean.class).single();
+    }
+
     Optional<UUID> userIdOf(UUID staffMemberId) {
         return jdbc.sql("SELECT keycloak_user_id FROM staff_member WHERE id = ?").param(staffMemberId)
                 .query(UUID.class).optional();

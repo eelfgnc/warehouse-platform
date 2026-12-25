@@ -280,6 +280,50 @@ class ConsumptionListenerIntegrationTest extends ReservationTestBase {
                 .param(product).query(Integer.class).single()).isEqualTo(5);
     }
 
+    /**
+     * UC-INVENTORY-003 criterion 3, BR-2 and BR-4: the staff counts of a serialized product equal its AVAILABLE and
+     * RESERVED units at the location, before and after a pick, and picked units have no location.
+     */
+    @Test
+    void theStaffViewCountsTheUnitsAtTheLocation() throws Exception {
+        UUID product = product(UUID.randomUUID(), "SERIALIZED");
+        stock(product, location(warehouse("WH-A", "DE"), "A-01"), 5);
+        UUID order = reserve(line(product, 3));
+        List<UUID> units = unitsOf(order);
+
+        assertStaffCounts(product, 5, 3);
+
+        processed(send(PICKED, order, pickData(order)));
+
+        assertStaffCounts(product, 2, 0);
+        JsonNode picked = staffView("/api/v1/ops/inventory-units/" + units.getFirst());
+        assertThat(picked.path("status").asString()).isEqualTo("PICKED");
+        assertThat(picked.path("locationId").isMissingNode()).isTrue();
+        assertThat(picked.path("locationCode").isMissingNode()).isTrue();
+        assertThat(picked.path("reservationId").asString()).isNotEmpty();
+        assertThat(picked.path("history").valueStream().map(e -> e.path("cause").asString()))
+                .containsExactly("RESERVED", "PICKED");
+        assertThat(picked.path("history").get(0).path("locationCode").asString()).isEqualTo("A-01");
+        assertThat(picked.path("history").get(1).path("locationId").isMissingNode()).isTrue();
+    }
+
+    private void assertStaffCounts(UUID product, int onHand, int reserved) throws Exception {
+        JsonNode item = staffView("/api/v1/stock-items?productId=" + product).path("content").get(0);
+        assertThat(item.path("onHand").asInt()).isEqualTo(onHand);
+        assertThat(item.path("reserved").asInt()).isEqualTo(reserved);
+        assertThat(item.path("available").asInt()).isEqualTo(onHand - reserved);
+        String units = "/api/v1/ops/inventory-units?productId=" + product + "&locationId="
+                + item.path("locationId").asString();
+        assertThat(staffView(units + "&status=AVAILABLE&status=RESERVED").path("page").path("totalElements").asInt())
+                .isEqualTo(onHand);
+        assertThat(staffView(units + "&status=RESERVED").path("page").path("totalElements").asInt())
+                .isEqualTo(reserved);
+    }
+
+    private JsonNode staffView(String uri) throws Exception {
+        return read(TestTokens.token(UUID.randomUUID().toString(), List.of("ADMIN"), null, null), uri);
+    }
+
     private UUID reserve(Line... lines) {
         UUID order = UUID.randomUUID();
         processed(send(CREATED, order, orderData(order, "DE", lines)));
@@ -349,7 +393,10 @@ class ConsumptionListenerIntegrationTest extends ReservationTestBase {
     }
 
     private JsonNode view(String uri) throws Exception {
-        String token = TestTokens.token(UUID.randomUUID().toString(), List.of("SELLER"), seller.toString(), null);
+        return read(TestTokens.token(UUID.randomUUID().toString(), List.of("SELLER"), seller.toString(), null), uri);
+    }
+
+    private JsonNode read(String token, String uri) throws Exception {
         var response = mvc.perform(get(uri).header("Authorization", "Bearer " + token)).andReturn().getResponse();
         assertThat(response.getStatus()).isEqualTo(200);
         return json.readTree(response.getContentAsString());

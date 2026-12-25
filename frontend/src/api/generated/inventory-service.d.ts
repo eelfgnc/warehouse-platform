@@ -57,6 +57,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List stock per product and location (staff view)
+         * @description Workers and managers see the stock of their warehouses, admins all. A warehouseId or locationId outside the scope gives an empty page. Items with nothing on hand and nothing reserved are left out unless includeEmpty=true.
+         */
+        get: operations["listStockItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/quarantine-lots": {
         parameters: {
             query?: never;
@@ -123,6 +143,43 @@ export interface paths {
         };
         /** A quarantine lot with location, reasons, photos and units (staff view) */
         get: operations["getStaffQuarantineLot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/inventory-units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List serialized units with their location (staff view)
+         * @description Workers and managers see the units of their warehouses, admins all. A warehouseId or locationId outside the scope gives an empty page. barcode is a whole barcode, case-sensitive.
+         */
+        get: operations["listStaffInventoryUnits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ops/inventory-units/{unitId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A serialized unit with its location and full history (staff view) */
+        get: operations["getStaffInventoryUnit"];
         put?: never;
         post?: never;
         delete?: never;
@@ -275,6 +332,36 @@ export interface components {
              */
             threshold?: number;
             lowStock: boolean;
+        };
+        PagedModelStockItemResponse: {
+            content: components["schemas"]["StockItemResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        StockItemResponse: {
+            /** Format: uuid */
+            stockItemId: string;
+            /** Format: uuid */
+            productId: string;
+            /** @description Missing while the product's details are unknown to inventory */
+            sku?: string;
+            /** Format: uuid */
+            sellerId: string;
+            /** @enum {string} */
+            trackingMode: "QUANTITY" | "SERIALIZED";
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: uuid */
+            locationId: string;
+            /** @description Missing while the location is unknown to inventory */
+            locationCode?: string;
+            /** Format: int32 */
+            onHand: number;
+            /** Format: int32 */
+            reserved: number;
+            /** Format: int32 */
+            available: number;
+            /** Format: date-time */
+            lastMovementAt?: string;
         };
         PagedModelQuarantineLotResponse: {
             content: components["schemas"]["QuarantineLotResponse"][];
@@ -463,6 +550,108 @@ export interface components {
             /** Format: uuid */
             disposedByUserId?: string;
             disposalNote?: string;
+        };
+        PagedModelStaffUnitResponse: {
+            content: components["schemas"]["StaffUnitResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        StaffUnitResponse: {
+            /** Format: uuid */
+            unitId: string;
+            barcode: string;
+            manufacturerSerial?: string;
+            /** Format: uuid */
+            productId: string;
+            /** @description Missing while the product's details are unknown to inventory */
+            sku?: string;
+            /** Format: uuid */
+            sellerId: string;
+            /** @enum {string} */
+            status: "AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST";
+            /**
+             * Format: uuid
+             * @description Where the unit is or was last
+             */
+            warehouseId: string;
+            /**
+             * Format: uuid
+             * @description Missing once the unit has left its location (picked and later)
+             */
+            locationId?: string;
+            /** @description Missing without a location, or while it is unknown to inventory */
+            locationCode?: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        StaffUnitDetailResponse: {
+            /** Format: uuid */
+            unitId: string;
+            barcode: string;
+            manufacturerSerial?: string;
+            /** Format: uuid */
+            productId: string;
+            /** @description Missing while the product's details are unknown to inventory */
+            sku?: string;
+            /** Format: uuid */
+            sellerId: string;
+            /** @enum {string} */
+            status: "AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST";
+            /**
+             * Format: uuid
+             * @description Where the unit is or was last
+             */
+            warehouseId: string;
+            /**
+             * Format: uuid
+             * @description Missing once the unit has left its location (picked and later)
+             */
+            locationId?: string;
+            /** @description Missing without a location, or while it is unknown to inventory */
+            locationCode?: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /**
+             * Format: uuid
+             * @description Set while reserved and kept after picking and shipping
+             */
+            reservationId?: string;
+            /**
+             * Format: uuid
+             * @description Set if the unit is or was quarantined
+             */
+            quarantineLotId?: string;
+            history: components["schemas"]["StaffUnitHistoryEntry"][];
+        };
+        StaffUnitHistoryEntry: {
+            /**
+             * @description Missing for the first entry
+             * @enum {string}
+             */
+            fromStatus?: "AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST";
+            /** @enum {string} */
+            toStatus: "AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST";
+            /** @enum {string} */
+            cause: "PUT_AWAY" | "INSPECTION_REJECTED" | "RESERVED" | "RELEASED" | "PICKED" | "PACKED" | "SHIPPED" | "ADJUSTMENT" | "DISPOSAL" | "RETURN_SHIPPED" | "MOVE";
+            /**
+             * Format: uuid
+             * @description Shipment, reservation, order, adjustment, move or lot
+             */
+            causeId?: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            warehouseId: string;
+            /**
+             * Format: uuid
+             * @description Location after the change
+             */
+            locationId?: string;
+            locationCode?: string;
+            /**
+             * Format: uuid
+             * @description The staff user; missing for system actions
+             */
+            actorUserId?: string;
         };
         PagedModelUnitResponse: {
             content: components["schemas"]["UnitResponse"][];
@@ -693,6 +882,63 @@ export interface operations {
             };
         };
     };
+    listStockItems: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+                locationId?: string;
+                productId?: string;
+                sellerId?: string;
+                includeEmpty?: boolean;
+                page?: number;
+                size?: number;
+                /** @description createdAt, lastMovementAt or sku with asc or desc; repeatable. Default createdAt,desc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of stock items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelStockItemResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not warehouse staff or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     listQuarantineLots: {
         parameters: {
             query?: {
@@ -909,6 +1155,122 @@ export interface operations {
                 };
             };
             /** @description Unknown lot or outside the caller's warehouses (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listStaffInventoryUnits: {
+        parameters: {
+            query?: {
+                barcode?: string;
+                productId?: string;
+                status?: ("AVAILABLE" | "RESERVED" | "PICKED" | "PACKED" | "SHIPPED" | "QUARANTINED" | "DISPOSED" | "RETURNED_TO_SELLER" | "LOST")[];
+                warehouseId?: string;
+                locationId?: string;
+                sellerId?: string;
+                page?: number;
+                size?: number;
+                /** @description createdAt, updatedAt or barcode with asc or desc; repeatable. Default createdAt,desc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of units */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelStaffUnitResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not warehouse staff or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getStaffInventoryUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unitId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The unit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffUnitDetailResponse"];
+                };
+            };
+            /** @description unitId is not a UUID (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not warehouse staff or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown unit or outside the caller's warehouses (RESOURCE_NOT_FOUND) */
             404: {
                 headers: {
                     [name: string]: unknown;

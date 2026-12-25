@@ -1,13 +1,9 @@
 package com.wfp.inventory.adjustment;
 
 import com.wfp.inventory.common.util.Ids;
-import com.wfp.inventory.readmodel.LocationType;
-import com.wfp.inventory.readmodel.TrackingMode;
 import com.wfp.inventory.unit.UnitStatus;
 import java.sql.Timestamp;
 import java.sql.Types;
-import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -22,71 +18,7 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class StockAdjustmentRepository {
 
-    record Product(UUID sellerId, String sku, TrackingMode trackingMode) {
-    }
-
-    record Location(UUID warehouseId, LocationType type, boolean active) {
-    }
-
-    record Item(UUID id, int onHand, int reserved) {
-    }
-
-    record Unit(UUID id, String barcode, String manufacturerSerial, UnitStatus status, UUID warehouseId,
-                UUID locationId) {
-    }
-
     private final JdbcClient jdbc;
-
-    Optional<Product> product(UUID productId) {
-        return jdbc.sql("SELECT seller_id, sku, tracking_mode FROM product_summary WHERE product_id = ?")
-                .param(productId)
-                .query((rs, row) -> new Product(rs.getObject("seller_id", UUID.class), rs.getString("sku"),
-                        TrackingMode.valueOf(rs.getString("tracking_mode"))))
-                .optional();
-    }
-
-    Optional<Location> location(UUID locationId) {
-        return jdbc.sql("SELECT warehouse_id, type, active FROM location_summary WHERE location_id = ?")
-                .param(locationId)
-                .query((rs, row) -> new Location(rs.getObject("warehouse_id", UUID.class),
-                        LocationType.valueOf(rs.getString("type")), rs.getBoolean("active")))
-                .optional();
-    }
-
-    Optional<Item> lockItem(UUID locationId, UUID productId) {
-        return jdbc.sql("""
-                        SELECT id, on_hand, reserved FROM stock_item WHERE location_id = ? AND product_id = ?
-                        FOR UPDATE""")
-                .params(locationId, productId)
-                .query((rs, row) -> new Item(rs.getObject("id", UUID.class), rs.getInt("on_hand"),
-                        rs.getInt("reserved")))
-                .optional();
-    }
-
-    /** A new stock item with zero counters. Every creator holds the product lock, so there is no race. */
-    Item createItem(UUID sellerId, UUID productId, TrackingMode mode, UUID warehouseId, UUID locationId, UUID user) {
-        UUID id = Ids.newId();
-        jdbc.sql("""
-                        INSERT INTO stock_item (id, seller_id, product_id, tracking_mode, warehouse_id, location_id,
-                                                created_by, updated_by)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)""")
-                .params(id, sellerId, productId, mode.name(), warehouseId, locationId, user, user)
-                .update();
-        return new Item(id, 0, 0);
-    }
-
-    /** The units of the product with these barcodes, locked in ascending ID order. */
-    List<Unit> lockUnits(UUID productId, List<String> barcodes) {
-        return jdbc.sql("""
-                        SELECT id, barcode, manufacturer_serial, status, warehouse_id, location_id FROM inventory_unit
-                        WHERE product_id = :product AND barcode = ANY(:barcodes) ORDER BY id FOR UPDATE""")
-                .param("product", productId)
-                .param("barcodes", barcodes.toArray(String[]::new))
-                .query((rs, row) -> new Unit(rs.getObject("id", UUID.class), rs.getString("barcode"),
-                        rs.getString("manufacturer_serial"), UnitStatus.valueOf(rs.getString("status")),
-                        rs.getObject("warehouse_id", UUID.class), rs.getObject("location_id", UUID.class)))
-                .list();
-    }
 
     /** Guarded: the stock item never loses reserved stock, whatever the caller checked. */
     void changeCounters(NewAdjustment adjustment) {

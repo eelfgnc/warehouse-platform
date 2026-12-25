@@ -1,9 +1,9 @@
 package com.wfp.inventory.adjustment;
 
-import com.wfp.inventory.adjustment.StockAdjustmentRepository.Item;
-import com.wfp.inventory.adjustment.StockAdjustmentRepository.Location;
-import com.wfp.inventory.adjustment.StockAdjustmentRepository.Product;
-import com.wfp.inventory.adjustment.StockAdjustmentRepository.Unit;
+import com.wfp.inventory.stock.StockRowRepository.Item;
+import com.wfp.inventory.stock.StockRowRepository.Location;
+import com.wfp.inventory.stock.StockRowRepository.Product;
+import com.wfp.inventory.stock.StockRowRepository.Unit;
 import com.wfp.inventory.adjustment.dto.CreateStockAdjustmentRequest;
 import com.wfp.inventory.adjustment.dto.RequestedReason;
 import com.wfp.inventory.adjustment.dto.StockAdjustmentDetailResponse;
@@ -18,6 +18,7 @@ import com.wfp.inventory.quarantine.RejectionReason;
 import com.wfp.inventory.readmodel.LocationType;
 import com.wfp.inventory.readmodel.TrackingMode;
 import com.wfp.inventory.stock.StockRepository;
+import com.wfp.inventory.stock.StockRowRepository;
 import com.wfp.inventory.unit.UnitStatus;
 import java.time.Clock;
 import java.time.Instant;
@@ -29,8 +30,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -49,6 +48,7 @@ class StockAdjustmentService {
     private final StockAdjustmentRepository adjustments;
     private final StockAdjustmentQueryRepository queries;
     private final StockRepository stock;
+    private final StockRowRepository rows;
     private final StockAdjustmentEvents events;
     private final DamagedLotService damagedLots;
     private final AttachmentClient attachments;
@@ -92,11 +92,11 @@ class StockAdjustmentService {
         boolean serialized = product.trackingMode() == TrackingMode.SERIALIZED;
 
         stock.lockProducts(List.of(request.productId()), product.sellerId());
-        Item item = adjustments.lockItem(request.locationId(), request.productId()).orElse(null);
+        Item item = rows.lockItem(request.locationId(), request.productId()).orElse(null);
         List<Unit> units = serialized ? units(reason, request, location) : List.of();
         requireUnreserved(item, delta);
         if (item == null) {
-            item = adjustments.createItem(product.sellerId(), request.productId(), product.trackingMode(),
+            item = rows.createItem(product.sellerId(), request.productId(), product.trackingMode(),
                     location.warehouseId(), request.locationId(), user.userId());
         }
 
@@ -127,7 +127,7 @@ class StockAdjustmentService {
     }
 
     private Checked check(CurrentUser user, CreateStockAdjustmentRequest request) {
-        Product product = adjustments.product(request.productId())
+        Product product = rows.product(request.productId())
                 .orElseThrow(() -> ApiException.notFound("Product not found."));
         var reason = AdjustmentReason.valueOf(request.reasonCode().name());
         boolean serialized = product.trackingMode() == TrackingMode.SERIALIZED;
@@ -150,7 +150,7 @@ class StockAdjustmentService {
             }
         }
         // E4: every way a location cannot be used is the same answer, so nothing about other warehouses leaks
-        Location location = adjustments.location(request.locationId())
+        Location location = rows.location(request.locationId())
                 .filter(l -> l.active() && l.type() == LocationType.STORAGE
                         && user.warehouseScope().canAccess(l.warehouseId()))
                 .orElseThrow(() -> ApiException.unprocessable("INVALID_LOCATION",
@@ -163,7 +163,7 @@ class StockAdjustmentService {
 
     /** TL-35: a damaged lot never stays in a storage location. */
     private void requireQuarantineLocation(UUID id, UUID warehouseId) {
-        boolean usable = id != null && adjustments.location(id)
+        boolean usable = id != null && rows.location(id)
                 .filter(l -> l.active() && l.type() == LocationType.QUARANTINE
                         && l.warehouseId().equals(warehouseId))
                 .isPresent();
@@ -274,8 +274,8 @@ class StockAdjustmentService {
      */
     private List<Unit> units(AdjustmentReason reason, CreateStockAdjustmentRequest request, Location location) {
         List<String> barcodes = request.unitBarcodes();
-        List<Unit> locked = adjustments.lockUnits(request.productId(), barcodes);
-        Map<String, Unit> byBarcode = locked.stream().collect(Collectors.toMap(Unit::barcode, Function.identity()));
+        List<Unit> locked = rows.lockUnits(request.productId(), barcodes);
+        Map<String, Unit> byBarcode = StockRowRepository.byBarcode(locked);
         boolean found = reason == AdjustmentReason.FOUND;
 
         List<FieldViolation> unknown = new ArrayList<>();

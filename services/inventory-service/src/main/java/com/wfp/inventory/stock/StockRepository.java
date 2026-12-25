@@ -4,6 +4,7 @@ import com.wfp.inventory.common.util.Ids;
 import java.sql.Timestamp;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -41,6 +42,20 @@ public class StockRepository {
      * else for that.
      */
     public void lockProducts(Collection<UUID> productIds, UUID sellerId) {
+        var ordered = lockTotals(productIds, sellerId);
+        events.publishEvent(new ProductStockLocked(ordered,
+                Objects.requireNonNullElse(MDC.getCopyOfContextMap(), Map.of())));
+    }
+
+    /**
+     * As {@link #lockProducts}, for a writer that changes neither a product total nor a threshold, such as a stock move
+     * (UC-INVENTORY-021 BR-1): the lock serializes it with all other writers, but low stock is not evaluated.
+     */
+    public void lockProductForMove(UUID productId, UUID sellerId) {
+        lockTotals(List.of(productId), sellerId);
+    }
+
+    private List<UUID> lockTotals(Collection<UUID> productIds, UUID sellerId) {
         // UUID.compareTo is signed and differs from the order of PostgreSQL; the text form does not
         var ordered = productIds.stream().distinct().sorted(Comparator.comparing(UUID::toString)).toList();
         for (UUID productId : ordered) {
@@ -58,8 +73,7 @@ public class StockRepository {
                 .param("ids", ordered)
                 .query(UUID.class)
                 .list();
-        events.publishEvent(new ProductStockLocked(ordered,
-                Objects.requireNonNullElse(MDC.getCopyOfContextMap(), Map.of())));
+        return ordered;
     }
 
     /**

@@ -14,9 +14,11 @@ import com.wfp.inventory.adjustment.StockAdjustmentRepository.Product;
 import com.wfp.inventory.adjustment.StockAdjustmentRepository.Unit;
 import com.wfp.inventory.adjustment.dto.CreateStockAdjustmentRequest;
 import com.wfp.inventory.adjustment.dto.RequestedReason;
+import com.wfp.inventory.attachment.AttachmentClient;
 import com.wfp.inventory.common.error.ApiException;
 import com.wfp.inventory.common.security.CurrentUser;
 import com.wfp.inventory.common.security.WarehouseScope;
+import com.wfp.inventory.quarantine.DamagedLotService;
 import com.wfp.inventory.readmodel.LocationType;
 import com.wfp.inventory.readmodel.TrackingMode;
 import com.wfp.inventory.stock.StockRepository;
@@ -37,7 +39,8 @@ class StockAdjustmentServiceTest {
     private final StockAdjustmentEvents events = mock(StockAdjustmentEvents.class);
     private final CurrentUser user = mock(CurrentUser.class);
     private final StockAdjustmentService service = new StockAdjustmentService(repository,
-            mock(StockAdjustmentQueryRepository.class), mock(StockRepository.class), events, Clock.systemUTC());
+            mock(StockAdjustmentQueryRepository.class), mock(StockRepository.class), events,
+            mock(DamagedLotService.class), mock(AttachmentClient.class), Clock.systemUTC());
 
     @Test
     void anUnknownBarcodeIsReportedBeforeAReservedUnit() {
@@ -91,7 +94,7 @@ class StockAdjustmentServiceTest {
 
     private void assertRejected(RequestedReason reason, String code, String... barcodes) {
         var request = new CreateStockAdjustmentRequest(productId, locationId, reason, null, List.of(barcodes), "n",
-                null);
+                null, null, null, null);
         assertThatThrownBy(() -> service.create(user, request))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo(code));
         verify(repository, never()).insert(any());

@@ -5,6 +5,7 @@ import com.wfp.inventory.readmodel.TrackingMode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,8 +14,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Writes of lots. For a new lot the caller holds the product lock, and {@code created_by} and {@code updated_by} stay
- * {@code NULL}: system actions. A decision locks the lot row only; a disposal holds the product lock and then locks the
+ * Writes of lots. For a new lot the caller holds the product lock; {@code created_by} and {@code updated_by} stay
+ * {@code NULL} for a lot from an inspection (a system action) and name the manager for a damaged one. A decision locks the lot row only; a disposal holds the product lock and then locks the
  * lot row, and names the staff user in what it writes.
  */
 @Repository
@@ -67,59 +68,62 @@ class QuarantineLotRepository {
     }
 
     void insert(NewLot lot) {
-        var inspection = lot.inspection();
-        var line = lot.line();
+        var source = lot.source();
         jdbc.sql("""
                         INSERT INTO quarantine_lot (id, lot_number, seller_id, product_id, sku, tracking_mode,
                                                     warehouse_id, location_id, quantity, source_type,
                                                     source_shipment_id, source_shipment_number,
-                                                    source_shipment_line_id, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'INSPECTION', ?, ?, ?, ?, ?)""")
-                .params(lot.id(), lot.lotNumber(), inspection.sellerId(), line.productId(), line.sku(),
-                        line.trackingMode().name(), inspection.warehouseId(), lot.location().id(),
-                        line.rejectedQuantity(), inspection.shipmentId(), inspection.shipmentNumber(), line.lineId(),
-                        Timestamp.from(lot.createdAt()), Timestamp.from(lot.createdAt()))
+                                                    source_shipment_line_id, source_adjustment_id, created_at,
+                                                    updated_at, created_by, updated_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
+                .params(lot.id(), lot.lotNumber(), lot.sellerId(), lot.productId(), lot.sku(),
+                        lot.trackingMode().name(), lot.warehouseId(), lot.location().id(), lot.quantity(),
+                        source.type().name(), source.shipmentId(), source.shipmentNumber(), source.shipmentLineId(),
+                        source.adjustmentId(), Timestamp.from(lot.createdAt()), Timestamp.from(lot.createdAt()),
+                        lot.createdBy(), lot.createdBy())
                 .update();
     }
 
     void insertReasons(NewLot lot) {
-        for (var reason : lot.line().rejections()) {
+        for (var reason : lot.reasons()) {
             jdbc.sql("""
-                            INSERT INTO quarantine_lot_reason (id, lot_id, seller_id, reason_code, quantity, note)
-                            VALUES (?, ?, ?, ?, ?, ?)""")
-                    .params(Ids.newId(), lot.id(), lot.inspection().sellerId(), reason.reasonCode().name(),
-                            reason.quantity(), reason.note())
+                            INSERT INTO quarantine_lot_reason (id, lot_id, seller_id, reason_code, quantity, note,
+                                                               created_by)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)""")
+                    .params(Ids.newId(), lot.id(), lot.sellerId(), reason.reasonCode().name(), reason.quantity(),
+                            reason.note(), lot.createdBy())
                     .update();
         }
     }
 
     void insertAttachments(NewLot lot) {
-        var ids = lot.line().attachmentIds();
+        var ids = lot.attachmentIds();
         for (int position = 0; position < ids.size(); position++) {
             jdbc.sql("""
-                            INSERT INTO quarantine_lot_attachment (lot_id, attachment_id, seller_id, position)
-                            VALUES (?, ?, ?, ?)""")
-                    .params(lot.id(), ids.get(position), lot.inspection().sellerId(), position)
+                            INSERT INTO quarantine_lot_attachment (lot_id, attachment_id, seller_id, position,
+                                                                   created_by)
+                            VALUES (?, ?, ?, ?, ?)""")
+                    .params(lot.id(), ids.get(position), lot.sellerId(), position, lot.createdBy())
                     .update();
         }
     }
 
     /**
-     * Inserts a {@code QUARANTINED} unit with its first history entry.
+     * Inserts a {@code QUARANTINED} unit of an inspection with its first history entry.
      *
      * @return false if a unit with this ID or barcode exists already (nothing inserted)
      */
-    boolean insertUnit(NewLot lot, InspectionCompleted.Unit unit) {
-        var inspection = lot.inspection();
+    boolean insertUnit(NewLot lot, InspectionCompleted.Unit unit, Instant inspectedAt) {
+        UUID shipmentId = lot.source().shipmentId();
         int inserted = jdbc.sql("""
                         INSERT INTO inventory_unit (id, barcode, manufacturer_serial, seller_id, product_id,
                                                     warehouse_id, location_id, status, quarantine_lot_id,
                                                     quarantine_reason_code, source_shipment_id)
                         VALUES (?, ?, ?, ?, ?, ?, ?, 'QUARANTINED', ?, ?, ?)
                         ON CONFLICT DO NOTHING""")
-                .params(unit.unitId(), unit.barcode(), unit.manufacturerSerial(), inspection.sellerId(),
-                        lot.line().productId(), inspection.warehouseId(), lot.location().id(), lot.id(),
-                        unit.reasonCode() == null ? null : unit.reasonCode().name(), inspection.shipmentId())
+                .params(unit.unitId(), unit.barcode(), unit.manufacturerSerial(), lot.sellerId(), lot.productId(),
+                        lot.warehouseId(), lot.location().id(), lot.id(),
+                        unit.reasonCode() == null ? null : unit.reasonCode().name(), shipmentId)
                 .update();
         if (inserted == 0) {
             return false;
@@ -128,31 +132,33 @@ class QuarantineLotRepository {
                         INSERT INTO inventory_unit_history (id, unit_id, seller_id, to_status, warehouse_id,
                                                             location_id, cause, cause_id, occurred_at)
                         VALUES (?, ?, ?, 'QUARANTINED', ?, ?, 'INSPECTION_REJECTED', ?, ?)""")
-                .params(Ids.newId(), unit.unitId(), inspection.sellerId(), inspection.warehouseId(),
-                        lot.location().id(), inspection.shipmentId(), Timestamp.from(inspection.inspectedAt()))
+                .params(Ids.newId(), unit.unitId(), lot.sellerId(), lot.warehouseId(), lot.location().id(),
+                        shipmentId, Timestamp.from(inspectedAt))
                 .update();
         return true;
     }
 
     void addToQuarantined(NewLot lot) {
         jdbc.sql("""
-                        UPDATE product_stock SET quarantined = quarantined + ?, updated_at = now(), updated_by = NULL,
+                        UPDATE product_stock SET quarantined = quarantined + ?, updated_at = now(), updated_by = ?,
                             version = version + 1
                         WHERE product_id = ?""")
-                .params(lot.line().rejectedQuantity(), lot.line().productId())
+                .params(lot.quantity(), lot.createdBy(), lot.productId())
                 .update();
     }
 
-    void insertMovement(NewLot lot) {
-        var inspection = lot.inspection();
+    /** The ledger row of the lot's arrival; its source is the inspected shipment or the adjustment. */
+    void insertMovement(NewLot lot, Instant occurredAt) {
+        boolean inspected = lot.source().type() == LotSource.INSPECTION;
         jdbc.sql("""
                         INSERT INTO stock_movement (id, seller_id, product_id, warehouse_id, location_id,
                                                     quarantine_lot_id, movement_type, quarantined_delta, source_type,
-                                                    source_id, occurred_at)
-                        VALUES (?, ?, ?, ?, ?, ?, 'QUARANTINE_IN', ?, 'INBOUND_SHIPMENT', ?, ?)""")
-                .params(Ids.newId(), inspection.sellerId(), lot.line().productId(), inspection.warehouseId(),
-                        lot.location().id(), lot.id(), lot.line().rejectedQuantity(), inspection.shipmentId(),
-                        Timestamp.from(inspection.inspectedAt()))
+                                                    source_id, occurred_at, created_by)
+                        VALUES (?, ?, ?, ?, ?, ?, 'QUARANTINE_IN', ?, ?, ?, ?, ?)""")
+                .params(Ids.newId(), lot.sellerId(), lot.productId(), lot.warehouseId(), lot.location().id(),
+                        lot.id(), lot.quantity(), inspected ? "INBOUND_SHIPMENT" : "STOCK_ADJUSTMENT",
+                        inspected ? lot.source().shipmentId() : lot.source().adjustmentId(),
+                        Timestamp.from(occurredAt), lot.createdBy())
                 .update();
     }
 

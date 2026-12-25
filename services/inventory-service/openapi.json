@@ -368,7 +368,7 @@
       },
       "post" : {
         "tags" : [ "stock-adjustments" ],
-        "summary" : "Correct stock at a location (count correction, lost, found)",
+        "summary" : "Correct stock at a location (count correction, lost, found, damaged)",
         "operationId" : "createStockAdjustment",
         "parameters" : [ {
           "name" : "Idempotency-Key",
@@ -460,7 +460,17 @@
             }
           },
           "422" : {
-            "description" : "VALIDATION_FAILED, INVALID_LOCATION, COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED, NEGATIVE_STOCK_NOT_ALLOWED, RESERVED_STOCK_PROTECTED, UNKNOWN_UNIT_BARCODE, UNIT_WAREHOUSE_MISMATCH, IDEMPOTENCY_KEY_REUSED",
+            "description" : "VALIDATION_FAILED, INVALID_LOCATION, COUNT_CORRECTION_NOT_ALLOWED_FOR_SERIALIZED, DAMAGE_REASON_REQUIRED, REJECTION_NOTE_REQUIRED, QUARANTINE_LOCATION_REQUIRED, INVALID_ATTACHMENT, NEGATIVE_STOCK_NOT_ALLOWED, RESERVED_STOCK_PROTECTED, UNKNOWN_UNIT_BARCODE, UNIT_WAREHOUSE_MISMATCH, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "attachment-service cannot be asked about the photos (SERVICE_UNAVAILABLE); nothing is stored",
             "content" : {
               "application/problem+json" : {
                 "schema" : {
@@ -2179,12 +2189,12 @@
           },
           "reasonCode" : {
             "type" : "string",
-            "enum" : [ "COUNT_CORRECTION", "LOST", "FOUND" ]
+            "enum" : [ "COUNT_CORRECTION", "LOST", "FOUND", "DAMAGED" ]
           },
           "quantityDelta" : {
             "type" : "integer",
             "format" : "int32",
-            "description" : "QUANTITY products only: signed, not 0, negative for LOST, positive for FOUND",
+            "description" : "QUANTITY products only: signed, not 0, negative for LOST and DAMAGED, positive for FOUND",
             "maximum" : 100000,
             "minimum" : -100000
           },
@@ -2206,9 +2216,29 @@
           },
           "sellerNote" : {
             "type" : "string",
-            "description" : "The only text the seller sees (in the notification)",
+            "description" : "The only text the seller sees: in the notification and, for DAMAGED, as the reason note of the quarantine lot. Required for the damage reason OTHER",
             "maxLength" : 500,
             "minLength" : 0
+          },
+          "damageReasonCode" : {
+            "type" : "string",
+            "description" : "DAMAGED only, and required for it",
+            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
+          },
+          "attachmentIds" : {
+            "type" : "array",
+            "description" : "DAMAGED only: photos of the damage, each once",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 10,
+            "minItems" : 0
+          },
+          "quarantineLocationId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "DAMAGED only, and required for it: an active QUARANTINE location in the warehouse of locationId"
           }
         },
         "required" : [ "locationId", "note", "productId", "reasonCode" ]

@@ -70,18 +70,21 @@ public class InspectionRejectionService {
     private void create(InspectionCompleted inspection, InspectionCompleted.Line line,
                         QuarantineLotRepository.Location location) {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-        var lot = new NewLot(Ids.newId(), lots.nextLotNumber(), inspection, line, location, now);
+        var lot = new NewLot(Ids.newId(), lots.nextLotNumber(), inspection.sellerId(), line.productId(), line.sku(),
+                line.trackingMode(), inspection.warehouseId(), location, line.rejectedQuantity(),
+                NewLot.Source.inspection(inspection.shipmentId(), inspection.shipmentNumber(), line.lineId()),
+                line.rejections(), line.attachmentIds(), line.rejectedUnits(), now, null);
         lots.insert(lot);
         lots.insertReasons(lot);
         lots.insertAttachments(lot);
-        for (var unit : line.rejectedUnits()) {
+        for (var unit : lot.units()) {
             // BR-4: inventory never takes over a unit ID or barcode a second time
-            if (!lots.insertUnit(lot, unit)) {
+            if (!lots.insertUnit(lot, unit, inspection.inspectedAt())) {
                 throw new NonRetryableEventException("Unit " + unit.unitId() + " or its barcode already exists");
             }
         }
         lots.addToQuarantined(lot);
-        lots.insertMovement(lot);
+        lots.insertMovement(lot, inspection.inspectedAt());
         events.created(lot);
     }
 }

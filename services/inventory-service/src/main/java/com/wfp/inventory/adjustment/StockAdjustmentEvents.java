@@ -7,6 +7,7 @@ import com.wfp.inventory.common.util.Timestamps;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -25,7 +26,8 @@ class StockAdjustmentEvents {
     private final OutboxPublisher outbox;
     private final AuditEventPublisher audit;
 
-    void adjusted(NewAdjustment a) {
+    /** @param lotNumber of the lot of a {@code DAMAGED} adjustment, null otherwise */
+    void adjusted(NewAdjustment a, String lotNumber) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("adjustmentId", a.id().toString());
         data.put("sellerId", a.sellerId().toString());
@@ -36,6 +38,12 @@ class StockAdjustmentEvents {
         data.put("quantityDelta", a.quantityDelta());
         data.put("units", a.units().stream().map(StockAdjustmentEvents::unit).toList());
         data.put("reasonCode", a.reason().name());
+        var damage = a.damage();
+        if (damage != null) {
+            data.put("damageReasonCode", damage.reason().name());
+            data.put("attachmentIds", damage.attachmentIds().stream().map(UUID::toString).toList());
+            data.put("quarantineLotId", damage.quarantineLotId().toString());
+        }
         if (a.sellerNote() != null) {
             data.put("sellerNote", a.sellerNote());
         }
@@ -48,6 +56,10 @@ class StockAdjustmentEvents {
         details.put("sku", a.sku());
         details.put("quantityDelta", a.quantityDelta());
         details.put("reasonCode", a.reason().name());
+        if (damage != null) {
+            details.put("damageReasonCode", damage.reason().name());
+            details.put("lotNumber", lotNumber);
+        }
         audit.record("STOCK_ADJUSTED", "STOCK_ADJUSTMENT", a.id(), a.sellerId(), a.warehouseId(), details);
     }
 

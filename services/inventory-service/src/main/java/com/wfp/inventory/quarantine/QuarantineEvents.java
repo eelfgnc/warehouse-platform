@@ -26,40 +26,48 @@ class QuarantineEvents {
     private final OutboxPublisher outbox;
     private final AuditEventPublisher audit;
 
+    /**
+     * The reason note of a damaged lot is the adjustment's {@code sellerNote}; its staff note is not known here. The
+     * audit entry is seller-visible, so it names no location and no text.
+     */
     void created(NewLot lot) {
-        var inspection = lot.inspection();
-        var line = lot.line();
+        var source = lot.source();
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("lotId", lot.id().toString());
         data.put("lotNumber", lot.lotNumber());
-        data.put("sellerId", inspection.sellerId().toString());
-        data.put("warehouseId", inspection.warehouseId().toString());
+        data.put("sellerId", lot.sellerId().toString());
+        data.put("warehouseId", lot.warehouseId().toString());
         data.put("locationId", lot.location().id().toString());
         data.put("locationCode", lot.location().code());
-        data.put("productId", line.productId().toString());
-        data.put("sku", line.sku());
-        data.put("trackingMode", line.trackingMode().name());
-        data.put("quantity", line.rejectedQuantity());
-        data.put("units", line.rejectedUnits().stream().map(QuarantineEvents::unit).toList());
-        data.put("sourceType", LotSource.INSPECTION.name());
-        data.put("sourceShipmentId", inspection.shipmentId().toString());
-        data.put("sourceShipmentNumber", inspection.shipmentNumber());
-        data.put("reasons", line.rejections().stream().map(QuarantineEvents::reason).toList());
-        data.put("attachmentIds", line.attachmentIds().stream().map(UUID::toString).toList());
+        data.put("productId", lot.productId().toString());
+        data.put("sku", lot.sku());
+        data.put("trackingMode", lot.trackingMode().name());
+        data.put("quantity", lot.quantity());
+        data.put("units", lot.units().stream().map(QuarantineEvents::unit).toList());
+        data.put("sourceType", source.type().name());
+        putIfPresent(data, "sourceShipmentId", source.shipmentId());
+        putIfPresent(data, "sourceShipmentNumber", source.shipmentNumber());
+        putIfPresent(data, "sourceAdjustmentId", source.adjustmentId());
+        data.put("reasons", lot.reasons().stream().map(QuarantineEvents::reason).toList());
+        data.put("attachmentIds", lot.attachmentIds().stream().map(UUID::toString).toList());
         data.put("createdAt", Timestamps.format(lot.createdAt()));
         String id = lot.id().toString();
-        outbox.publish(new OutboundEvent(TOPIC, id, CREATED, id, inspection.sellerId(), data));
+        outbox.publish(new OutboundEvent(TOPIC, id, CREATED, id, lot.sellerId(), data));
 
-        // seller-visible: no location
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("lotNumber", lot.lotNumber());
-        details.put("sku", line.sku());
-        details.put("quantity", line.rejectedQuantity());
-        details.put("sourceType", LotSource.INSPECTION.name());
-        details.put("sourceShipmentNumber", inspection.shipmentNumber());
-        audit.recordAsSystem("QUARANTINE_LOT_CREATED", "QUARANTINE_LOT", lot.id(), inspection.sellerId(),
-                inspection.warehouseId(), details);
+        details.put("sku", lot.sku());
+        details.put("quantity", lot.quantity());
+        details.put("sourceType", source.type().name());
+        putIfPresent(details, "sourceShipmentNumber", source.shipmentNumber());
+        if (source.type() == LotSource.INSPECTION) {
+            audit.recordAsSystem("QUARANTINE_LOT_CREATED", "QUARANTINE_LOT", lot.id(), lot.sellerId(),
+                    lot.warehouseId(), details);
+        } else {
+            audit.record("QUARANTINE_LOT_CREATED", "QUARANTINE_LOT", lot.id(), lot.sellerId(), lot.warehouseId(),
+                    details);
+        }
     }
 
     /**

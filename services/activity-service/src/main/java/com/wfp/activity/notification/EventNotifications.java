@@ -44,14 +44,15 @@ class EventNotifications {
                 (event, drafts) -> drafts.forEach(draft -> store(event, draft)));
     }
 
-    private void store(IncomingEvent event, NotificationDraft draft) {
+    /** Stores one notification of an event; the caller has put the event in the inbox in the same transaction. */
+    void store(IncomingEvent event, NotificationDraft draft) {
         String title = texts.title(draft);
         String body = texts.body(draft);
         if (title.indexOf('\0') >= 0 || body.indexOf('\0') >= 0) {
             throw new NonRetryableEventException("U+0000 in a text field of event " + event.id());
         }
         // The dedup key still holds when the inbox row has been purged (A3).
-        repository.insertIfAbsent(Ids.newId(), event.id() + ":" + draft.type(), draft, title, body, event,
-                clock.instant());
+        repository.insertIfAbsent(Ids.newId(), event.id() + ":" + draft.type(), draft, title, body, event.id(),
+                event.type(), clock.instant());
     }
 }

@@ -20,9 +20,9 @@ Sellers read `GET /api/v1/audit-entries` (UC-ACTIVITY-002): entries with their t
 
 ## Notifications
 
-`GET /api/v1/notifications` (filter `read`, newest first), `GET .../unread-count`, `POST .../{id}/mark-read`, `POST .../mark-all-read`. A notification is stored once per audience (a user, a seller, a role, or a role in a warehouse); `notification.AudienceKeys` derives the caller's keys from the token at read time, so `ADMIN` is not unrestricted here. Read state is a row per user in `notification_read`. A notification outside the caller's audience is `404`. The list reads one ordered index range per audience key: a single `IN (...)` makes PostgreSQL walk the creation time index and read the whole table for a caller with few notifications. Purging them after 90 days comes with a later issue.
+`GET /api/v1/notifications` (filter `read`, newest first), `GET .../unread-count`, `POST .../{id}/mark-read`, `POST .../mark-all-read`. A notification is stored once per audience (a user, a seller, a role, or a role in a warehouse); `notification.AudienceKeys` derives the caller's keys from the token at read time, so `ADMIN` is not unrestricted here. Read state is a row per user in `notification_read`. A notification outside the caller's audience is `404`. The list reads one ordered index range per audience key: a single `IN (...)` makes PostgreSQL walk the creation time index and read the whole table for a caller with few notifications.
 
-Creating them (UC-ACTIVITY-004 and 005): one `*NotificationListener` per consumed topic turns an event into `NotificationDraft`s; `EventNotifications` does inbox, text and insert (`dedup_key` = `<eventId>:<type>`). Events that notify nobody leave no inbox row. The texts are in `src/main/resources/notification-messages.properties`; a longer text is cut with an ellipsis. A missing or unusable field sends the event to `<topic>.dlt` without retries. The 14-day quarantine reminder comes with a later issue.
+Creating them (UC-ACTIVITY-004 and 005): one `*NotificationListener` per consumed topic turns an event into `NotificationDraft`s; `EventNotifications` does inbox, text and insert (`dedup_key` = `<eventId>:<type>`). Events that notify nobody leave no inbox row. The texts are in `src/main/resources/notification-messages.properties`; a longer text is cut with an ellipsis. A missing or unusable field sends the event to `<topic>.dlt` without retries.
 
 | Topic | Events that notify |
 |---|---|
@@ -34,6 +34,21 @@ Creating them (UC-ACTIVITY-004 and 005): one `*NotificationListener` per consume
 | `warehouse.task.events` | task created or assigned (the assignee), task without a worker (the managers of its warehouse) |
 
 Task notifications follow each event as it arrives: an earlier assignee keeps the notification of a task that has moved on, nobody is told why it moved, and many reassignments at once mean one notification per task. A new task with an assignee who has no user ID notifies nobody (inbox row and warning); a `TaskAssigned` without one is dead-lettered, since warehouse-service only assigns active members, and those have a login. The service keeps no staff data: managers are matched from the `warehouse_ids` of their token when they read, so a change of warehouses applies to older notifications too.
+
+## Quarantine reminder
+
+A consumed `QuarantineLotCreated` also schedules a row in `scheduled_reminder`, due 14 days after the lot's `createdAt` (`activity.reminders.quarantine-decision-delay`); `QuarantineDispositionDecided` cancels it, or leaves a cancelled tombstone if it arrives first. `ReminderJob` runs every `activity.reminders.interval` (`PT1M`) and sends each due reminder once, in its own transaction, locked with `SKIP LOCKED`; one that fails stays pending and is tried again. The first run is `activity.reminders.initial-delay` (`PT5M`) after the start, so that decisions made during a downtime can be consumed first. Lots whose creation event was consumed before this feature have no reminder.
+
+## Retention
+
+`common.retention.RetentionJob` runs daily (`activity.retention.cron`, default 03:15) and deletes in batches of `activity.retention.batch-size` (1000), one transaction each:
+
+| Rows | Deleted | Setting (default) |
+|---|---|---|
+| `notification`, with its `notification_read` | older than 90 days | `activity.retention.notification` (`P90D`) |
+| `scheduled_reminder`, sent or cancelled (never pending) | 90 days after finishing | `activity.retention.finished-reminder` (`P90D`) |
+| `processed_event` | older than 30 days | `activity.retention.inbox` (`P30D`) |
+| `audit_entry` | never (ADR-0015) | none |
 
 ## Run locally
 
@@ -65,7 +80,7 @@ The technical code is a copy of the reference implementation; the rules for secu
 
 | Topic | In this service |
 |---|---|
-| No outbox, idempotency or audit publisher | The service publishes no events, emits no audit events of its own and its only write APIs (mark read) are naturally idempotent (`architecture/database/activity-service.md`). The only technical table is `processed_event`; the retention job purges it after 30 days. Kafka producer settings remain for the dead-letter topics of consumers. |
+| No outbox, idempotency or audit publisher | The service publishes no events, emits no audit events of its own and its only write APIs (mark read) are naturally idempotent (`architecture/database/activity-service.md`). The only technical table is `processed_event`; the retention job purges it after 30 days (see Retention). Kafka producer settings remain for the dead-letter topics of consumers. |
 | Authorization | Default rules of the filter chain: `/api/v1/ops/**` requires `WAREHOUSE_MANAGER` or `ADMIN` (workers have no audit access); `/api/v1/audit-entries/**` requires `SELLER`; `/internal/**` is closed for everybody because the service has no endpoint for other services; `/api/v1/notifications/**` is open to every authenticated user, also without a role (TL-10); every other request requires one of `SELLER`, `WAREHOUSE_WORKER`, `WAREHOUSE_MANAGER` or `ADMIN`. The technical role `SERVICE` gets `403`; tokens without a platform role get `403` everywhere except the notification endpoints. Endpoints still declare their own `@PreAuthorize` and filter by seller, audience and `CurrentUser.warehouseScope()`. A future staff endpoint under `/api/v1/ops/**` for workers must widen the rule here. |
 
 ## Compose profile `activity`

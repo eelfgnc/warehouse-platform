@@ -73,7 +73,7 @@ Deactivation, a changed set of warehouses, reactivation of a worker and the role
 
 `task/StartOfDayJob` (UC-WAREHOUSE-028) ticks every minute on every instance (`warehouse.start-of-day.tick`, on its own thread). An active warehouse is due from its `dayStartTime` on, both in its own time zone, and `start_of_day_run` lets one instance run it once per local date: the lease (`warehouse.start-of-day.lease`) is renewed before every task, and the number of the attempt keeps an instance that lost the run from writing it. A warehouse that was missed (service down, created, reactivated) runs at the next tick of the same date. A run with a failed task is `FAILED` and the next tick runs it again, as long as the date lasts. Rows are purged after 90 days.
 
-The job repeats an interrupted reassignment of an absence. It does not repeat one of a deactivation or a removed membership: if the service stops between the commit and the move, those tasks stay with the former member until a manager reassigns them (UC-WAREHOUSE-027).
+The job first moves every `ASSIGNED` task whose assignee cannot do it today (absent on the business date, `INACTIVE`, or no member of the task's warehouse any more), with the reason `START_OF_DAY`, then retries the `UNASSIGNED` ones. So a reassignment that was interrupted after an absence, a deactivation or a removed membership is repeated at the next start of day.
 
 ## Compose profile `warehouse`
 

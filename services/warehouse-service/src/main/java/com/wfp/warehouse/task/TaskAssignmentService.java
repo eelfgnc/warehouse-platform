@@ -108,19 +108,19 @@ class TaskAssignmentService {
     }
 
     /**
-     * Step 1 of the start of day (UC-WAREHOUSE-028): the not started tasks of workers who are absent on the
-     * business date. Counts the tasks that went to another worker.
+     * Step 1 of the start of day (UC-WAREHOUSE-028): the not started tasks whose assignee cannot do them today
+     * (absent on the business date, inactive, or no member of the warehouse any more). Counts the tasks that went
+     * to another worker.
      *
      * @param proceed asked before each task; false stops the batch
      */
-    Batch reassignAbsentIn(UUID warehouseId, LocalDate businessDate, BooleanSupplier proceed) {
-        var listed = newTransaction().execute(status -> assignments.assignedToAbsent(warehouseId, businessDate));
+    Batch reassignUnavailableIn(UUID warehouseId, LocalDate businessDate, BooleanSupplier proceed) {
+        var listed = newTransaction().execute(status -> assignments.assignedToUnavailable(warehouseId, businessDate));
         Map<UUID, UUID> assignees = new LinkedHashMap<>();
         listed.forEach(task -> assignees.put(task.taskId(), task.staffMemberId()));
         // an inactive warehouse is skipped, also one deactivated while the job runs
         return each(assignees.keySet(), proceed, id -> reassignIf(id, assignees.get(id), AssignmentReason.START_OF_DAY,
-                (task, warehouse) -> warehouse.active()
-                        && assignments.lockAndCheckAbsent(assignees.get(id), today(warehouse))));
+                (task, warehouse) -> warehouse.active() && unavailable(assignees.get(id), warehouseId, warehouse)));
     }
 
     /** Retries each warehouse on its own, so one that fails does not stop the others. */
@@ -182,6 +182,13 @@ class TaskAssignmentService {
             }
         }
         return new Batch(changed, failed, firstFailure);
+    }
+
+    /** The first check locks the member, so none of the reasons can change until the task is moved. */
+    private boolean unavailable(UUID staffMemberId, UUID warehouseId, TaskWarehouse warehouse) {
+        return assignments.lockAndCheckAbsent(staffMemberId, today(warehouse))
+                || assignments.lockAndCheckInactive(staffMemberId)
+                || assignments.lockAndCheckNotMember(staffMemberId, warehouseId);
     }
 
     private BiPredicate<Task, TaskWarehouse> absent(UUID staffMemberId) {

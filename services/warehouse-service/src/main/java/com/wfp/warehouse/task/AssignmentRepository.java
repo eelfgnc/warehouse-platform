@@ -74,14 +74,20 @@ class AssignmentRepository {
     record AssignedTask(UUID taskId, UUID staffMemberId) {
     }
 
-    /** The {@code ASSIGNED} tasks of a warehouse whose assignee has an absence covering the day, oldest first. */
-    List<AssignedTask> assignedToAbsent(UUID warehouseId, LocalDate day) {
+    /**
+     * The {@code ASSIGNED} tasks of a warehouse whose assignee is absent on the day, inactive or no member of the
+     * warehouse, oldest first.
+     */
+    List<AssignedTask> assignedToUnavailable(UUID warehouseId, LocalDate day) {
         return jdbc.sql("""
                         SELECT t.id, t.assignee_staff_member_id FROM task t
+                        JOIN staff_member s ON s.id = t.assignee_staff_member_id
                         WHERE t.warehouse_id = :warehouse AND t.status = 'ASSIGNED'
-                            AND EXISTS (SELECT 1 FROM staff_absence b
-                                WHERE b.staff_member_id = t.assignee_staff_member_id
-                                    AND b.from_date <= :day AND b.to_date >= :day)
+                            AND (s.status = 'INACTIVE'
+                                OR NOT EXISTS (SELECT 1 FROM staff_membership m
+                                    WHERE m.staff_member_id = s.id AND m.warehouse_id = t.warehouse_id)
+                                OR EXISTS (SELECT 1 FROM staff_absence b WHERE b.staff_member_id = s.id
+                                    AND b.from_date <= :day AND b.to_date >= :day))
                         ORDER BY t.created_at, t.id""")
                 .param("warehouse", warehouseId).param("day", day)
                 .query((rs, i) -> new AssignedTask(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)))

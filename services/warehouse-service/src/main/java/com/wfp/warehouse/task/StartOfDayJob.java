@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * UC-WAREHOUSE-028: once per active warehouse and local date, from its start-of-day time on, the not started tasks
- * of absent workers are moved and the unassigned tasks retried. Every instance ticks; {@code start_of_day_run}
+ * of assignees who cannot do them (absent, inactive, no member any more) are moved and the unassigned tasks retried. Every instance ticks; {@code start_of_day_run}
  * decides which one runs. A warehouse that was missed (service down, reactivated, created) is run by the next tick
  * of the same local day.
  */
@@ -61,7 +61,7 @@ class StartOfDayJob {
         int reassigned = 0;
         int assigned = 0;
         try {
-            var moved = assignment.reassignAbsentIn(id, date, held);
+            var moved = assignment.reassignUnavailableIn(id, date, held);
             reassigned = moved.changed();
             var retried = assignment.retryUnassigned(id, AssignmentReason.START_OF_DAY, held);
             assigned = retried.changed();

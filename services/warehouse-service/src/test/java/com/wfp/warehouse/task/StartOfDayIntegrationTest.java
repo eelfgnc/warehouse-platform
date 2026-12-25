@@ -145,6 +145,78 @@ class StartOfDayIntegrationTest extends TaskTestBase {
                 .containsEntry("unassigned_count", 1);
     }
 
+    // UC-028 step 1: a deactivation whose reassignment was interrupted is repeated by the job
+    @Test
+    void uc028_step1_movesTheTasksOfAnInactiveAssignee() {
+        UUID warehouse = warehouse("UTC", "06:00");
+        UUID gone = staff("WAREHOUSE_WORKER", "INACTIVE", warehouse);
+        UUID present = worker(warehouse);
+        UUID open = task(warehouse, "ASSIGNED", gone);
+        UUID started = task(warehouse, "IN_PROGRESS", gone);
+
+        at("2030-03-10T06:00:00Z");
+        job.tick();
+
+        assertThat(assigneeOf(open)).isEqualTo(present);
+        assertThat(reasonsOf(open)).containsExactly("START_OF_DAY");
+        assertThat(typesOf(open)).containsExactly("TaskAssigned");
+        assertThat(assigneeOf(started)).isEqualTo(gone);
+        assertThat(typesOf(started)).isEmpty();
+        assertThat(runOf(warehouse)).containsEntry("reassigned_count", 1);
+    }
+
+    // UC-028 step 1: the same for a removed membership; the member keeps the tasks of their other warehouses
+    @Test
+    void uc028_step1_movesTheTasksOfAFormerMember() {
+        UUID warehouse = warehouse("UTC", "06:00");
+        UUID other = warehouse("UTC", "06:00");
+        UUID former = worker(other);
+        UUID open = task(warehouse, "ASSIGNED", former);
+        UUID started = task(warehouse, "IN_PROGRESS", former);
+        UUID elsewhere = task(other, "ASSIGNED", former);
+
+        at("2030-03-10T06:00:00Z");
+        job.tick();
+
+        assertThat(statusOf(open)).isEqualTo("UNASSIGNED");
+        assertThat(reasonsOf(open)).containsExactly("START_OF_DAY");
+        assertThat(typesOf(open)).containsExactly("TaskUnassigned");
+        assertThat(assigneeOf(started)).isEqualTo(former);
+        assertThat(assigneeOf(elsewhere)).isEqualTo(former);
+        assertThat(runOf(warehouse)).containsEntry("unassigned_count", 1);
+    }
+
+    // the reasons are asked again under the locks: reactivated or added again after the listing, the task stays
+    @Test
+    void uc028_step1_aReasonGoneWhenTheLockIsHeld_movesNothing() throws Exception {
+        UUID warehouse = warehouse("UTC", "06:00");
+        UUID back = staff("WAREHOUSE_WORKER", "INACTIVE", warehouse);
+        UUID addedAgain = worker();
+        worker(warehouse);
+        UUID one = task(warehouse, "ASSIGNED", back);
+        UUID two = task(warehouse, "ASSIGNED", addedAgain);
+        at("2030-03-10T06:00:00Z");
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor(); Connection blocker = holdDecisionLock()) {
+            var run = executor.submit(job::tick);
+            try {
+                awaitBlockedTransactions(1); // both tasks are listed, the first one waits for the decision lock
+                jdbc.sql("UPDATE staff_member SET status = 'ACTIVE' WHERE id = ?").param(back).update();
+                jdbc.sql("INSERT INTO staff_membership (staff_member_id, warehouse_id, created_by) VALUES (?, ?, ?)")
+                        .params(addedAgain, warehouse, UUID.randomUUID()).update();
+            } finally {
+                blocker.commit();
+            }
+            run.get(30, TimeUnit.SECONDS);
+        }
+
+        assertThat(assigneeOf(one)).isEqualTo(back);
+        assertThat(assigneeOf(two)).isEqualTo(addedAgain);
+        assertThat(reasonsOf(one)).isEmpty();
+        assertThat(reasonsOf(two)).isEmpty();
+        assertThat(runOf(warehouse)).containsEntry("status", "COMPLETED").containsEntry("reassigned_count", 0);
+    }
+
     // UC-028 AC4 and BR-1: a second instance that ticks while the first one runs does nothing
     @Test
     void uc028_ac4_twoInstances_runTheDayOnce() throws Exception {

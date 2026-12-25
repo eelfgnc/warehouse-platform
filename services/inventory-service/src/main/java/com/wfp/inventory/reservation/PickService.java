@@ -1,6 +1,7 @@
 package com.wfp.inventory.reservation;
 
 import com.wfp.inventory.common.inbox.NonRetryableEventException;
+import com.wfp.inventory.quarantine.QuarantineReturnService;
 import com.wfp.inventory.reservation.ReservationRepository.AllocatedItem;
 import com.wfp.inventory.reservation.ReservationRepository.AllocatedUnit;
 import com.wfp.inventory.reservation.ReservationRepository.Reservation;
@@ -18,10 +19,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC-INVENTORY-016: the picked goods of a standard order leave the stock. {@code available} does not change, so there
- * is nothing to evaluate for low stock. Nothing is published or audited.
+ * UC-INVENTORY-016: the picked goods leave their location. Those of a return-to-seller order come from a quarantine
+ * lot, not from the stock ({@link QuarantineReturnService}). Those of a standard order leave the stock;
+ * {@code available} does not change, so there is nothing to evaluate for low stock. Nothing is published or audited.
  *
- * <p>Same lock order as the reservation and the release: the order, then product totals by product ID, then stock items
+ * <p>For a standard order, same lock order as the reservation and the release: the order, then product totals by product ID, then stock items
  * by ID, then units by ID.
  */
 @Service
@@ -31,13 +33,17 @@ class PickService {
     private final StockRepository stock;
     private final ReservationRepository reservations;
     private final ConsumptionRepository repository;
+    private final QuarantineReturnService returns;
 
     /** Runs in the transaction of the consumer, so a failure also rolls back the inbox row. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void consume(OrderPicked event) {
         if (event.orderType() == OrderToReserve.OrderType.RETURN_TO_SELLER) {
-            // no quarantine lot can be RETURN_REQUESTED before issue #144; the dead-letter topic keeps the event (E2)
-            throw new NonRetryableEventException("Return order " + event.orderId() + " has no lot to pick from");
+            returns.pick(event.quarantineLotId(), event.orderId(), event.sellerId(),
+                    event.picked().stream().map(p -> new QuarantineReturnService.PickedGoods(
+                            p.productId(), p.locationId(), p.quantity(), p.unitIds())).toList(),
+                    event.pickedAt());
+            return;
         }
         reservations.lockOrder(event.orderId());
         Reservation reservation = reservations.reservationOfOrder(event.orderId())

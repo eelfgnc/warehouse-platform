@@ -267,6 +267,93 @@ class QuarantineLotRepository {
                 .update();
     }
 
+    /**
+     * The goods of a lot waiting for its return leave for the order; the lot stays {@code RETURN_REQUESTED}.
+     *
+     * @return false if the lot is not waiting for a return or was picked already (nothing changed)
+     */
+    boolean markReturnPicked(UUID lotId, UUID orderId, Instant pickedAt) {
+        return jdbc.sql("""
+                        UPDATE quarantine_lot SET return_order_id = ?, return_picked_at = ?, updated_at = now(),
+                            updated_by = NULL, version = version + 1
+                        WHERE id = ? AND status = 'RETURN_REQUESTED' AND return_order_id IS NULL""")
+                .params(orderId, Timestamp.from(pickedAt), lotId)
+                .update() == 1;
+    }
+
+    /** {@code QUARANTINED -> PICKED}: the units of the lot leave their location. A QUANTITY lot has none. */
+    List<UUID> pickUnits(Lot lot, UUID orderId, Instant pickedAt) {
+        List<UUID> picked = jdbc.sql("""
+                        UPDATE inventory_unit SET status = 'PICKED', location_id = NULL, outbound_order_id = ?,
+                            updated_at = now(), updated_by = NULL, version = version + 1
+                        WHERE quarantine_lot_id = ? AND status = 'QUARANTINED'
+                        RETURNING id""")
+                .params(orderId, lot.id())
+                .query(UUID.class)
+                .list();
+        picked.forEach(unitId -> insertReturnHistory(lot, unitId, "QUARANTINED", "PICKED", "PICKED", orderId,
+                pickedAt));
+        return picked;
+    }
+
+    /**
+     * @return false if the lot was not picked by this order or is not waiting for its return (nothing changed)
+     */
+    boolean markReturned(UUID lotId, ReturnShipment shipment) {
+        return jdbc.sql("""
+                        UPDATE quarantine_lot SET status = 'RETURNED', returned_at = ?, return_carrier = ?,
+                            return_tracking_number = ?, updated_at = now(), updated_by = NULL, version = version + 1
+                        WHERE id = ? AND status = 'RETURN_REQUESTED' AND return_order_id = ?""")
+                .params(Timestamp.from(shipment.shippedAt()), shipment.carrier(), shipment.trackingNumber(), lotId,
+                        shipment.orderId())
+                .update() == 1;
+    }
+
+    /** {@code PACKED -> RETURNED_TO_SELLER}, for the listed units of the lot that the order picked. */
+    List<UUID> returnUnits(Lot lot, List<UUID> unitIds, ReturnShipment shipment) {
+        List<UUID> returned = jdbc.sql("""
+                        UPDATE inventory_unit SET status = 'RETURNED_TO_SELLER', updated_at = now(), updated_by = NULL,
+                            version = version + 1
+                        WHERE id IN (:ids) AND quarantine_lot_id = :lot AND outbound_order_id = :order
+                            AND status = 'PACKED'
+                        RETURNING id""")
+                .param("ids", unitIds).param("lot", lot.id()).param("order", shipment.orderId())
+                .query(UUID.class)
+                .list();
+        returned.forEach(unitId -> insertReturnHistory(lot, unitId, "PACKED", "RETURNED_TO_SELLER",
+                "RETURN_SHIPPED", shipment.orderId(), shipment.shippedAt()));
+        return returned;
+    }
+
+    private void insertReturnHistory(Lot lot, UUID unitId, String from, String to, String cause, UUID orderId,
+                                     Instant at) {
+        jdbc.sql("""
+                        INSERT INTO inventory_unit_history (id, unit_id, seller_id, from_status, to_status,
+                                                            warehouse_id, cause, cause_id, occurred_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""")
+                .params(Ids.newId(), unitId, lot.sellerId(), from, to, lot.warehouseId(), cause, orderId,
+                        Timestamp.from(at))
+                .update();
+    }
+
+    /** The lot's quantity leaves the seller's quarantined total, with its ledger row. */
+    void removeReturned(Lot lot, ReturnShipment shipment) {
+        jdbc.sql("""
+                        UPDATE product_stock SET quarantined = quarantined - ?, updated_at = now(), updated_by = NULL,
+                            version = version + 1
+                        WHERE product_id = ?""")
+                .params(lot.quantity(), lot.productId())
+                .update();
+        jdbc.sql("""
+                        INSERT INTO stock_movement (id, seller_id, product_id, warehouse_id, location_id,
+                                                    quarantine_lot_id, movement_type, quarantined_delta, source_type,
+                                                    source_id, occurred_at)
+                        VALUES (?, ?, ?, ?, ?, ?, 'QUARANTINE_RETURNED', ?, 'FULFILLMENT_ORDER', ?, ?)""")
+                .params(Ids.newId(), lot.sellerId(), lot.productId(), lot.warehouseId(), lot.locationId(), lot.id(),
+                        -lot.quantity(), shipment.orderId(), Timestamp.from(shipment.shippedAt()))
+                .update();
+    }
+
     List<Unit> units(UUID lotId) {
         return jdbc.sql("""
                         SELECT id, barcode, manufacturer_serial, quarantine_reason_code FROM inventory_unit

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wfp.inventory.common.inbox.NonRetryableEventException;
+import com.wfp.inventory.quarantine.QuarantineReturnService;
 import com.wfp.inventory.reservation.ConsumptionRepository.OutboundUnit;
 import com.wfp.inventory.unit.UnitHistoryCause;
 import com.wfp.inventory.unit.UnitStatus;
@@ -24,7 +25,8 @@ class UnitTrackingServiceTest {
 
     private final ReservationRepository reservations = mock(ReservationRepository.class);
     private final ConsumptionRepository repository = mock(ConsumptionRepository.class);
-    private final UnitTrackingService service = new UnitTrackingService(reservations, repository);
+    private final QuarantineReturnService returns = mock(QuarantineReturnService.class);
+    private final UnitTrackingService service = new UnitTrackingService(reservations, repository, returns);
 
     private final UUID order = UUID.randomUUID();
     private final UUID seller = UUID.randomUUID();
@@ -52,21 +54,30 @@ class UnitTrackingServiceTest {
         when(repository.lockUnitsOfOrder(listed, order, seller, UnitStatus.PACKED)).thenReturn(List.of(unit));
 
         assertThatThrownBy(() -> service.shipped(
-                new OrderShipped(order, seller, OrderToReserve.OrderType.STANDARD, listed, AT)))
+                new OrderShipped(order, seller, OrderToReserve.OrderType.STANDARD, null, null, null, listed, AT)))
                 .isInstanceOf(NonRetryableEventException.class);
 
         verify(repository).lockUnitsOfOrder(listed, order, seller, UnitStatus.PACKED);
         verifyNoMoreInteractions(repository);
     }
 
-    /** A1 and return orders (#144). */
+    /** A1. */
     @Test
-    void nothingIsReadForNoUnitsOrAReturnShipment() {
+    void nothingIsReadForNoUnits() {
         service.packed(new OrderPacked(order, seller, OrderToReserve.OrderType.STANDARD, List.of(), AT));
-        assertThatThrownBy(() -> service.shipped(
-                new OrderShipped(order, seller, OrderToReserve.OrderType.RETURN_TO_SELLER, List.of(), AT)))
-                .isInstanceOf(NonRetryableEventException.class);
 
+        verifyNoInteractions(reservations, repository, returns);
+    }
+
+    /** UC-017 criterion 2: a return shipment closes the lot, also without units (A1). */
+    @Test
+    void aReturnShipmentCompletesItsLot() {
+        UUID lot = UUID.randomUUID();
+
+        service.shipped(new OrderShipped(order, seller, OrderToReserve.OrderType.RETURN_TO_SELLER, lot, "DHL", "T-1",
+                List.of(), AT));
+
+        verify(returns).ship(lot, order, seller, List.of(), "DHL", "T-1", AT);
         verifyNoInteractions(reservations, repository);
     }
 }

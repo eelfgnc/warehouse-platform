@@ -32,8 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * UC-INVENTORY-014: reserves a whole order in one warehouse, or records why that is not possible. No low-stock
- * evaluation yet (issue #136).
+ * UC-INVENTORY-014: reserves a whole order in one warehouse, or records why that is not possible.
  *
  * <p>Lock order (BR-9): the order, then product totals by product ID, then stock items by ID, then units by ID.
  * Everything that decides about stock is read after the product locks, so two orders for the same product never see

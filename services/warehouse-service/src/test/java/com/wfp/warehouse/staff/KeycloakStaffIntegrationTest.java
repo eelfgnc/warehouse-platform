@@ -644,12 +644,11 @@ class KeycloakStaffIntegrationTest extends StaffTestBase {
 
     /**
      * A limit of Keycloak that no permission closes: a caller who may manage all users is not checked for the groups
-     * of a user it creates. It is harmless only while no group carries a privileged role (infra/README.md), so the
-     * export must not define one. If this test fails after a Keycloak upgrade, update the README.
+     * of a user it creates. It is harmless only while no group carries a privileged role (infra/README.md), so no group
+     * of the export carries any. If this test fails after a Keycloak upgrade, update the README.
      */
     @Test
-    void adr0017b1_issue84_knownLimit_aUserCreatedIntoAGroupGetsTheRolesOfTheGroup() throws Exception {
-        assertThat(json.readTree(Files.readString(Path.of(REALM_FILE))).path("groups")).isEmpty();
+    void adr0017b1_issue84_knownLimit_aUserCreatedIntoAGroupGetsTheRolesOfTheGroup() {
         String group = groupOfAdmins("b1-known-limit");
         try {
             assertThat(statusOf(asProvisioningClient(), HttpMethod.POST, "/users", Map.of("username", "b1.grouped",
@@ -693,5 +692,118 @@ class KeycloakStaffIntegrationTest extends StaffTestBase {
 
         assertThat(answers).allSatisfy((call, status) -> assertThat(status).as(call).isEqualTo(403));
         assertThat(keycloakGet("").path("displayName")).isEqualTo(realm.path("displayName"));
+    }
+
+    // ----- #229: accounts that the provisioning clients must not touch -----
+
+    private static final String PROTECTED = "protected-accounts";
+    private static final String PROTECTED_GROUP = "/groups/00000000-0000-7000-8000-000000000501";
+
+    /** The calls that would take over or remove an account; all answers are refusals on a protected one. */
+    private Map<String, Integer> takeOver(String token, String user) {
+        var password = Map.of("type", "password", "value", "stolen-secret-attempt", "temporary", false);
+        Map<String, Integer> answers = new java.util.LinkedHashMap<>();
+        answers.put("reset the password", statusOf(token, HttpMethod.PUT, user + "/reset-password", password));
+        answers.put("put credentials",
+                statusOf(token, HttpMethod.PUT, user, Map.of("credentials", List.of(password))));
+        answers.put("change the e-mail address",
+                statusOf(token, HttpMethod.PUT, user, Map.of("email", "taken.over@example.test")));
+        answers.put("disable", statusOf(token, HttpMethod.PUT, user, Map.of("enabled", false)));
+        answers.put("delete", statusOf(token, HttpMethod.DELETE, user, null));
+        answers.put("remove from the group", statusOf(token, HttpMethod.DELETE, user + PROTECTED_GROUP, null));
+        return answers;
+    }
+
+    private String serviceAccountOf(String clientId) {
+        return "/users/" + keycloakGet(clientPath(clientId) + "/service-account-user").path("id").asString();
+    }
+
+    @Test
+    void issue229_theStaffClientCannotTakeOverAProtectedAccount() {
+        List<String> targets = List.of(SAMPLE_ADMIN, serviceAccountOf("warehouse-service"),
+                serviceAccountOf("warehouse-provisioning"), serviceAccountOf("seller-provisioning"));
+        List<JsonNode> before = targets.stream().map(this::keycloakGet).toList();
+        String client = asProvisioningClient();
+
+        for (String target : targets) {
+            assertThat(takeOver(client, target)).as(target)
+                    .allSatisfy((call, status) -> assertThat(status).as(call).isEqualTo(403));
+        }
+        assertThat(statusOf(client, HttpMethod.PUT, PROTECTED_GROUP, Map.of("name", "renamed"))).isEqualTo(403);
+        assertThat(statusOf(client, HttpMethod.DELETE, PROTECTED_GROUP, null)).isEqualTo(403);
+        assertThat(targets.stream().map(this::keycloakGet).toList()).isEqualTo(before);
+        assertThat(signIn("admin@example.test", "admin-dev-only")).startsWith("200");
+    }
+
+    /**
+     * A staff member somebody has put into the group: the push fails with the status of the refusal and waits for its
+     * backoff like every failed push, and the Admin's password reset is answered with an error.
+     */
+    @Test
+    void issue229_aStaffMemberInTheProtectedGroupIsASyncError_notAnEndlessRetry() throws Exception {
+        UUID id = signedUp("kc.protected", List.of(w1));
+        String userId = keycloakUser("kc.protected").path("id").asString();
+        assertThat(statusOf(asAdmin(), HttpMethod.PUT, "/users/" + userId + PROTECTED_GROUP, null)).isEqualTo(204);
+
+        change(put(PATH + "/" + id + "/warehouses"), Map.of("warehouseIds", List.of(w2), "version", 1));
+
+        assertThat(worker.processDue()).isEqualTo(1);
+        assertThat(worker.processDue()).isZero();
+        assertThat(member("kc.protected")).containsEntry("sync_status", "PENDING")
+                .containsEntry("last_error_code", "HTTP_403").containsEntry("attempts", 1);
+        action(id, "reset-password", null).andExpect(status().isServiceUnavailable());
+        assertThat(signIn("kc.protected", OWN_PASSWORD)).startsWith("200");
+    }
+
+    /** The lists of users still show protected accounts, so their names and e-mail addresses stay "taken". */
+    @Test
+    void issue229_theNameAndTheEmailOfAProtectedAccountAreStillReportedAsTaken() throws Exception {
+        var sameEmail = body("not.the.admin", List.of(w1));
+        sameEmail.put("email", "admin@example.test");
+        create(admin, null, sameEmail).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EMAIL_TAKEN"));
+
+        create(admin, null, body("service-account-seller-service", List.of(w1))).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("USERNAME_TAKEN"));
+    }
+
+    /**
+     * The export itself: only members of the group are protected, so every account with {@code ADMIN} or
+     * {@code SERVICE} rights and every service account has to be one, and the group must not give anything.
+     */
+    @Test
+    void issue229_theExportProtectsEveryPrivilegedAccountAndNoGroupCarriesARole() throws Exception {
+        JsonNode realm = json.readTree(Files.readString(Path.of(REALM_FILE)));
+        List<JsonNode> groups = new ArrayList<>();
+        realm.path("groups").forEach(groups::add);
+        for (int i = 0; i < groups.size(); i++) {
+            JsonNode group = groups.get(i);
+            group.path("subGroups").forEach(groups::add);
+            assertThat(group.path("realmRoles")).as(group.toString()).isEmpty();
+            assertThat(group.path("clientRoles")).as(group.toString()).isEmpty();
+        }
+        assertThat(realm.path("defaultGroups")).isEmpty();
+
+        List<String> serviceClients = new ArrayList<>();
+        for (JsonNode client : realm.path("clients")) {
+            if (client.path("serviceAccountsEnabled").asBoolean()) {
+                serviceClients.add(client.path("clientId").asString());
+            }
+        }
+        List<String> listedServiceAccounts = new ArrayList<>();
+        for (JsonNode user : realm.path("users")) {
+            List<String> roles = strings(user.path("realmRoles"));
+            boolean serviceAccount = user.has("serviceAccountClientId");
+            if (serviceAccount) {
+                listedServiceAccounts.add(user.path("serviceAccountClientId").asString());
+            }
+            if (serviceAccount || roles.contains("ADMIN") || roles.contains("SERVICE")
+                    || user.path("clientRoles").has("realm-management")) {
+                assertThat(strings(user.path("groups"))).as(user.path("username").asString())
+                        .contains("/" + PROTECTED);
+            }
+        }
+        // a service account that the export does not list is created by the import without any group
+        assertThat(listedServiceAccounts).containsExactlyInAnyOrderElementsOf(serviceClients);
     }
 }

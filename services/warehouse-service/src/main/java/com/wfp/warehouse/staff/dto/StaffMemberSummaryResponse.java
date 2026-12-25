@@ -15,5 +15,6 @@ public record StaffMemberSummaryResponse(
         @Schema(requiredMode = REQUIRED) String firstName, @Schema(requiredMode = REQUIRED) String lastName,
         @Schema(requiredMode = REQUIRED) String email, @Schema(requiredMode = REQUIRED) StaffRole role,
         @Schema(requiredMode = REQUIRED) StaffStatus status, @Schema(requiredMode = REQUIRED) List<UUID> warehouseIds,
-        @Schema(requiredMode = REQUIRED) KeycloakSyncStatus keycloakSyncStatus) {
+        @Schema(requiredMode = REQUIRED) KeycloakSyncStatus keycloakSyncStatus,
+        @Schema(description = "The user ID (token sub); left out while no account is linked.") UUID keycloakUserId) {
 }

@@ -169,6 +169,7 @@ Rules:
 - **Alternative A (sizes):** 10,000,000 bytes. Differs from what Spring and most tools mean by "10MB" and produces confusing errors near the limit.
 - **Alternative B (large lines):** raise Kafka's maximum message size or split events into chunks. Both add configuration or protocol complexity that v1 does not need.
 - **Revisit when:** sellers need larger serialized lines; then split events (several events per line) rather than raising broker limits.
+- **Amended (product owner, 2026-12-25, issue #275):** the per-line cap alone did not keep events below 1 MB (100 lines). A shipment now holds at most 5,000 serialized units in total and the message limit is 10 MB, which replaces the default limit this decision relied on and alternative B's rejection of raising it. See TL-12a in [`../use-cases/phase-4-decisions.md`](../use-cases/phase-4-decisions.md) and `architecture/services/events.md`.
 
 ### 11. Foreign keys *(adds to ADR-0007)*
 

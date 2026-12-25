@@ -2,6 +2,7 @@ import { Alert, Button, Group, Stack, Table, Title } from '@mantine/core';
 import { Link, useParams } from 'react-router-dom';
 import { formatAddress } from '../address/address';
 import { errorMessage } from '../api/problemMessages';
+import { AttachmentGallery } from '../attachments/AttachmentGallery';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { HistoryPanel } from '../history/HistoryPanel';
@@ -165,6 +166,12 @@ function OrderDetail({ basePath, orderId }: { basePath: string; orderId: string 
       <Details label="Recipient" rows={recipientRows(order)} />
       <Title order={3}>Products</Title>
       <Lines lines={order.lines} />
+      {order.packingAttachmentIds.length > 0 && (
+        <>
+          <Title order={3}>Packing photos</Title>
+          <AttachmentGallery ids={order.packingAttachmentIds} label="Packing photos" />
+        </>
+      )}
       <HistoryPanel resourceType="FULFILLMENT_ORDER" resourceId={order.id} />
     </Stack>
   );

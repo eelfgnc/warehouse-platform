@@ -26,7 +26,8 @@ import tools.jackson.core.exc.JacksonIOException;
  * ADR-0006 decision 3 and TL-9: transient errors are retried with backoff (3 attempts), then the record goes to
  * {@code <topic>.dlt}; a {@link NonRetryableEventException} (or a
  * Jackson mapping error a handler did not wrap) goes there immediately. Spring Boot applies this bean
- * to every {@code @KafkaListener}.
+ * to every {@code @KafkaListener} of the default container factory; {@code audit.events} has its own factory, which
+ * differs only while the database is unavailable ({@code audit.AuditConsumerConfig}).
  */
 @Configuration
 @Slf4j
@@ -34,6 +35,11 @@ public class KafkaConsumerConfig {
 
     @Bean
     CommonErrorHandler kafkaErrorHandler(KafkaOperations<Object, Object> kafka) {
+        return errorHandler(kafka);
+    }
+
+    /** A new handler with the rules above, for a container factory that changes some of them. */
+    public static DefaultErrorHandler errorHandler(KafkaOperations<Object, Object> kafka) {
         var publisher = new DeadLetterPublishingRecoverer(kafka,
                 (record, ex) -> new TopicPartition(record.topic() + ".dlt", -1));
         // The one ERROR log per dead-lettered record (TL-9). Never the payload (it can hold buyer data) and never

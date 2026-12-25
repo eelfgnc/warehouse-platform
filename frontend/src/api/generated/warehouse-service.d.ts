@@ -201,7 +201,7 @@ export interface paths {
         };
         /**
          * List staff members (manager, admin)
-         * @description Managers see the members of their warehouses. q is part of the username, a name or the e-mail address.
+         * @description Managers see the members of their warehouses. q is part of the username, a name or the e-mail address. userId looks members up by their user ID; a user ID that is unknown or not visible to the caller is left out.
          */
         get: operations["listStaffMembers"];
         put?: never;
@@ -905,6 +905,11 @@ export interface components {
             warehouseIds: string[];
             /** @enum {string} */
             keycloakSyncStatus: "CREATE_PENDING" | "PENDING" | "SYNCED" | "FAILED";
+            /**
+             * Format: uuid
+             * @description The user ID (token sub); left out while no account is linked.
+             */
+            keycloakUserId?: string;
         };
         PagedModelAbsenceResponse: {
             content: components["schemas"]["AbsenceResponse"][];
@@ -1986,6 +1991,8 @@ export interface operations {
                 status?: ("PROVISIONING" | "ACTIVE" | "INACTIVE")[];
                 warehouseId?: string;
                 q?: string;
+                /** @description User IDs (token sub), repeatable, at most 50. Use size to get all of them in one page. */
+                userId?: string[];
                 page?: number;
                 size?: number;
                 /** @description lastName, username or createdAt with asc or desc; repeatable. Default createdAt,desc. */

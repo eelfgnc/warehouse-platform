@@ -9,6 +9,163 @@
     "description" : "Generated server url"
   } ],
   "paths" : {
+    "/api/v1/low-stock-thresholds/{productId}" : {
+      "put" : {
+        "tags" : [ "low-stock-thresholds" ],
+        "summary" : "Set or change the threshold of a product (seller)",
+        "operationId" : "setLowStockThreshold",
+        "parameters" : [ {
+          "name" : "productId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SetLowStockThresholdRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The threshold; unchanged, with the same version, if the number was not different",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LowStockThresholdResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types or invalid productId (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown or another seller's product (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "CONCURRENT_MODIFICATION",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "low-stock-thresholds" ],
+        "summary" : "Remove the threshold of a product (seller)",
+        "operationId" : "deleteLowStockThreshold",
+        "parameters" : [ {
+          "name" : "productId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Removed"
+          },
+          "400" : {
+            "description" : "productId is not a UUID (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown or another seller's product, or no threshold (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/v1/availability-checks" : {
       "post" : {
         "tags" : [ "internal" ],
@@ -1047,6 +1204,96 @@
         }
       }
     },
+    "/api/v1/low-stock-thresholds" : {
+      "get" : {
+        "tags" : [ "low-stock-thresholds" ],
+        "summary" : "List low-stock thresholds",
+        "description" : "A seller sees own thresholds only (a sellerId parameter is ignored); an admin sees all and may filter by sellerId.",
+        "operationId" : "listLowStockThresholds",
+        "parameters" : [ {
+          "name" : "sellerId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 21474836,
+            "minimum" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        }, {
+          "name" : "sort",
+          "in" : "query",
+          "description" : "createdAt, sku or alertState with asc or desc; repeatable. Default createdAt,desc.",
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A page of thresholds",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelLowStockThresholdResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid query parameter (VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/inventory-units" : {
       "get" : {
         "tags" : [ "inventory-units" ],
@@ -1234,46 +1481,22 @@
   },
   "components" : {
     "schemas" : {
-      "AvailabilityCheckLine" : {
+      "SetLowStockThresholdRequest" : {
         "type" : "object",
         "properties" : {
-          "productId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "quantity" : {
+          "threshold" : {
             "type" : "integer",
             "format" : "int32",
-            "maximum" : 100000,
+            "description" : "Alert when the total available stock is below this number",
             "minimum" : 1
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Required when the product has a threshold already: its current version"
           }
         },
-        "required" : [ "productId", "quantity" ]
-      },
-      "AvailabilityCheckRequest" : {
-        "type" : "object",
-        "properties" : {
-          "sellerId" : {
-            "type" : "string",
-            "format" : "uuid",
-            "description" : "Required for ADMIN and SERVICE callers; for a seller it may only repeat the own ID"
-          },
-          "recipientCountry" : {
-            "type" : "string",
-            "description" : "ISO 3166-1 alpha-2; does not change the answer",
-            "example" : "US",
-            "pattern" : "^[A-Z]{2}$"
-          },
-          "lines" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/AvailabilityCheckLine"
-            },
-            "maxItems" : 100,
-            "minItems" : 1
-          }
-        },
-        "required" : [ "lines" ]
+        "required" : [ "threshold" ]
       },
       "FieldViolation" : {
         "type" : "object",
@@ -1325,6 +1548,82 @@
           }
         },
         "required" : [ "code", "correlationId", "status", "title", "type" ]
+      },
+      "LowStockThresholdResponse" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "threshold" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "alertState" : {
+            "type" : "string",
+            "enum" : [ "OK", "LOW" ]
+          },
+          "lastDetectedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When the stock last fell below the threshold"
+          },
+          "lastResolvedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When the alert was last cleared"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "alertState", "productId", "sku", "threshold", "version" ]
+      },
+      "AvailabilityCheckLine" : {
+        "type" : "object",
+        "properties" : {
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1
+          }
+        },
+        "required" : [ "productId", "quantity" ]
+      },
+      "AvailabilityCheckRequest" : {
+        "type" : "object",
+        "properties" : {
+          "sellerId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Required for ADMIN and SERVICE callers; for a seller it may only repeat the own ID"
+          },
+          "recipientCountry" : {
+            "type" : "string",
+            "description" : "ISO 3166-1 alpha-2; does not change the answer",
+            "example" : "US",
+            "pattern" : "^[A-Z]{2}$"
+          },
+          "lines" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AvailabilityCheckLine"
+            },
+            "maxItems" : 100,
+            "minItems" : 1
+          }
+        },
+        "required" : [ "lines" ]
       },
       "AvailabilityCheckResponse" : {
         "type" : "object",
@@ -2234,6 +2533,21 @@
           }
         },
         "required" : [ "cause", "occurredAt", "toStatus", "warehouseId" ]
+      },
+      "PagedModelLowStockThresholdResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LowStockThresholdResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
       },
       "PagedModelUnitResponse" : {
         "type" : "object",

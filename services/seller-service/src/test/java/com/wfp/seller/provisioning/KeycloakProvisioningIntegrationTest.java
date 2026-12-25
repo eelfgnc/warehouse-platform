@@ -118,7 +118,11 @@ class KeycloakProvisioningIntegrationTest extends ProvisioningTestBase {
 
     /** The claims of a fresh access token of the user. */
     private JsonNode claims(String email) {
-        String payload = login("warehouse", "dev-cli", email, "pw").split("\\.")[1];
+        return claims(email, "pw");
+    }
+
+    private JsonNode claims(String email, String password) {
+        String payload = login("warehouse", "dev-cli", email, password).split("\\.")[1];
         return json.readTree(new String(Base64.getUrlDecoder().decode(payload), StandardCharsets.UTF_8));
     }
 
@@ -340,6 +344,57 @@ class KeycloakProvisioningIntegrationTest extends ProvisioningTestBase {
         assertThat(status(client, HttpMethod.PUT, user, Map.of("username", username, "enabled", false)))
                 .isEqualTo(204);
         assertThat(status(client, HttpMethod.POST, user + "/logout", null)).isEqualTo(204);
+    }
+
+    private static final String PROTECTED_GROUP = "/groups/00000000-0000-7000-8000-000000000501";
+
+    /** The calls that would take over or remove an account; all answers are refusals on a protected one. */
+    private Map<String, Integer> takeOver(String token, String user) {
+        var password = Map.of("type", "password", "value", "stolen-secret-attempt", "temporary", false);
+        Map<String, Integer> answers = new LinkedHashMap<>();
+        answers.put("reset the password", status(token, HttpMethod.PUT, user + "/reset-password", password));
+        answers.put("put credentials", status(token, HttpMethod.PUT, user, Map.of("credentials", List.of(password))));
+        answers.put("change the e-mail address",
+                status(token, HttpMethod.PUT, user, Map.of("email", "taken.over@example.test")));
+        answers.put("disable", status(token, HttpMethod.PUT, user, Map.of("enabled", false)));
+        answers.put("delete", status(token, HttpMethod.DELETE, user, null));
+        answers.put("remove from the group", status(token, HttpMethod.DELETE, user + PROTECTED_GROUP, null));
+        return answers;
+    }
+
+    /** The Admin and the service accounts of the export are marked by the group {@code protected-accounts} (#229). */
+    @Test
+    void issue229_theSellerClientCannotTakeOverAProtectedAccount() {
+        List<String> targets = List.of("/users/00000000-0000-7000-8000-000000000202",
+                serviceAccountOf("seller-service"), serviceAccountOf("seller-provisioning"),
+                serviceAccountOf("warehouse-provisioning"));
+        List<JsonNode> before = targets.stream().map(this::adminGet).toList();
+        String client = asClient("seller-provisioning");
+
+        for (String target : targets) {
+            assertThat(takeOver(client, target)).as(target)
+                    .allSatisfy((call, status) -> assertThat(status).as(call).isEqualTo(403));
+        }
+        assertThat(status(client, HttpMethod.PUT, PROTECTED_GROUP, Map.of("name", "renamed"))).isEqualTo(403);
+        assertThat(status(client, HttpMethod.DELETE, PROTECTED_GROUP, null)).isEqualTo(403);
+        assertThat(targets.stream().map(this::adminGet).toList()).isEqualTo(before);
+        assertThat(roles(claims("admin@example.test", "admin-dev-only"))).contains("ADMIN");
+    }
+
+    /** It is the group that protects, and provisioning a protected account fails like any refusal of Keycloak. */
+    @Test
+    void issue229_anAccountPutIntoTheGroupIsNoLongerProvisioned() {
+        UUID account = register("f-" + UUID.randomUUID() + "@example.test");
+        String user = "/users/" + account;
+        String client = asClient("seller-provisioning");
+        var password = Map.of("type", "password", "value", "pw", "temporary", false);
+        assertThat(status(client, HttpMethod.PUT, user + "/reset-password", password)).isEqualTo(204);
+
+        assertThat(status(asAdmin(), HttpMethod.PUT, user + PROTECTED_GROUP, null)).isEqualTo(204);
+
+        assertThat(status(client, HttpMethod.PUT, user + "/reset-password", password)).isEqualTo(403);
+        assertThatThrownBy(() -> granter.grant(account, UUID.randomUUID()))
+                .isInstanceOf(ProvisioningException.class).hasMessage("Keycloak answered 403 (read the user)");
     }
 
     private KeycloakSellerAccess client(String url, String secret) {

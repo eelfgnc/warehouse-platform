@@ -93,9 +93,8 @@ function answer(url: URL): Reply {
   if (path === '/api/v1/warehouses') {
     return paged([warehouse(WH, 'WH1'), warehouse(OTHER_WH, 'WH2')]);
   }
-  if (path === '/api/v1/staff-members') return paged([{ id: 'm-1' }]);
-  if (path === '/api/v1/staff-members/m-1') {
-    return { body: { id: 'm-1', keycloakUserId: PICKER, firstName: 'Pia', lastName: 'Picker' } };
+  if (path === '/api/v1/staff-members') {
+    return paged([{ id: 'm-1', keycloakUserId: PICKER, firstName: 'Pia', lastName: 'Picker' }]);
   }
   if (path === `/api/v1/sellers/${SELLER}`) return { body: { id: SELLER, companyName: 'Acme' } };
   return problem(404, 'RESOURCE_NOT_FOUND');

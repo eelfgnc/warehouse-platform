@@ -95,7 +95,12 @@ function StaffCard({ member, back, manage }: StaffCardProps) {
           </Title>
           <StaffStatusBadge status={member.status} />
         </Group>
-        {back}
+        <Group>
+          <Button component={Link} to="absences" relative="path" variant="default">
+            Absences
+          </Button>
+          {back}
+        </Group>
       </Group>
       {member.status === 'PROVISIONING' && (
         <Alert color="yellow" role="alert" title="The sign-in account is not finished">

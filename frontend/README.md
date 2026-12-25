@@ -52,7 +52,7 @@ npm run dev                  # http://localhost:5173
 - `src/stock`: the seller's stock totals per product under `/seller/stock` (UC-INVENTORY-001) and serialized units with their status history under `/seller/stock/units` (UC-INVENTORY-002). Read only; no warehouse or location data.
 - `src/sellers`: sellers for staff (UC-SELLER-006, 007, 009): read only under `/warehouse/sellers`, with editing and the provisioning retry for admins under `/admin/sellers`.
 - `src/applications`: admin review of seller applications (UC-SELLER-003 to 005).
-- `src/staff`: staff accounts (UC-WAREHOUSE-010, 011): admins create, read and maintain them under `/admin/staff` (UC-WAREHOUSE-012 to 016: correction, warehouses, deactivation, password reset, provisioning retry), managers read the staff of their warehouses under `/warehouse/manager/staff`. A one-time password never enters the query or mutation cache.
+- `src/staff`: staff accounts (UC-WAREHOUSE-010, 011): admins create, read and maintain them under `/admin/staff` (UC-WAREHOUSE-012 to 016: correction, warehouses, deactivation, password reset, provisioning retry), managers read the staff of their warehouses under `/warehouse/manager/staff`. Managers and admins record and remove absences under `.../staff/:id/absences`, workers and managers read their own under `/warehouse/absences` (UC-WAREHOUSE-018 to 020). A one-time password never enters the query or mutation cache.
 - `src/locations`: warehouse locations for staff under `/warehouse/locations` (UC-WAREHOUSE-006 to 009); workers read only.
 
 ## Roles and areas

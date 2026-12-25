@@ -13,6 +13,7 @@ import { LocationCreatePage, LocationEditPage } from '../locations/LocationFormP
 import { LocationListPage } from '../locations/LocationListPage';
 import { LOCATION_MANAGERS } from '../locations/paths';
 import StaffOrderRoutes from '../orders/StaffOrderRoutes';
+import { MyAbsencesPage } from '../staff/MyAbsencesPage';
 import { ProductDetailPage } from '../products/ProductDetailPage';
 import { ProductListPage } from '../products/ProductListPage';
 import { STAFF_SELLERS_PATH } from '../sellers/paths';
@@ -36,6 +37,7 @@ export default function WarehouseArea() {
         <Route path="inbound-shipments/:shipmentId/put-away" element={<PutAwayShipmentPage />} />
       </Route>
       <Route path="inbound-shipments/:shipmentId/barcodes" element={<UnitBarcodesPage />} />
+      <Route path="absences" element={<MyAbsencesPage />} />
       <Route path="orders/*" element={<StaffOrderRoutes />} />
       <Route path="sellers" element={<SellerListPage basePath={STAFF_SELLERS_PATH} />} />
       <Route

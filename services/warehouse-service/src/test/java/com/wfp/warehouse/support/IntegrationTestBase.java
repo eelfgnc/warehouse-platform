@@ -17,8 +17,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestSecurityConfig.class)
-// the sync worker of the staff is run by the tests themselves, so it never picks up their data in between
-@TestPropertySource(properties = "warehouse.provisioning.sync.poll-delay=1h")
+// the sync worker of the staff and the start-of-day job are run by the tests themselves, so they never pick up their
+// data in between
+@TestPropertySource(properties = {"warehouse.provisioning.sync.poll-delay=1h",
+        "warehouse.start-of-day.initial-delay=1h"})
 public abstract class IntegrationTestBase {
 
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18")

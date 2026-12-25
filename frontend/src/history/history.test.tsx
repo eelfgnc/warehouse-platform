@@ -232,6 +232,7 @@ describe('history panel on the pages', () => {
     status: 'SHIPPED',
     recipient: { name: 'Ada Buyer', address },
     lines: [],
+    packingAttachmentIds: [],
     createdAt: at,
     updatedAt: at,
     version: 0,

@@ -9,6 +9,7 @@ import { ProductDetailPage } from '../products/ProductDetailPage';
 import { ProductCreatePage, ProductEditPage } from '../products/ProductFormPages';
 import { ProductListPage } from '../products/ProductListPage';
 import { ProfilePage } from '../profile/ProfilePage';
+import SellerQuarantineRoutes from '../sellerQuarantine/SellerQuarantineRoutes';
 import { StockRoutes } from '../stock/StockRoutes';
 import { AreaPage } from './AreaPage';
 import { NotFound } from './NotFound';
@@ -42,6 +43,7 @@ export default function SellerArea() {
       <Route path="orders/new" element={<OrderCreatePage basePath={ORDERS} />} />
       <Route path="orders/:orderId" element={<OrderDetailPage basePath={ORDERS} />} />
       <Route path="stock/*" element={<StockRoutes basePath="/seller/stock" />} />
+      <Route path="quarantine/*" element={<SellerQuarantineRoutes />} />
       <Route path="profile" element={<ProfilePage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>

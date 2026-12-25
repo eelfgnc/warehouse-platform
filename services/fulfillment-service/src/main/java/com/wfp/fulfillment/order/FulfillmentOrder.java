@@ -253,6 +253,30 @@ public class FulfillmentOrder {
         changed(userId, now);
     }
 
+    /** UC-FULFILLMENT-011: the parcel is closed, weighed and measured. */
+    void pack(int weightGrams, int lengthMm, int widthMm, int heightMm, UUID userId, Instant now) {
+        require(OrderStatus.PICKED);
+        this.status = OrderStatus.PACKED;
+        this.parcelWeightGrams = weightGrams;
+        this.parcelLengthMm = lengthMm;
+        this.parcelWidthMm = widthMm;
+        this.parcelHeightMm = heightMm;
+        this.packedAt = now;
+        this.packedBy = userId;
+        changed(userId, now);
+    }
+
+    /** UC-FULFILLMENT-012: the parcel is handed to the carrier. SHIPPED is final (BR-4). */
+    void ship(String carrier, String trackingNumber, UUID userId, Instant now) {
+        require(OrderStatus.PACKED);
+        this.status = OrderStatus.SHIPPED;
+        this.carrier = carrier;
+        this.trackingNumber = trackingNumber;
+        this.shippedAt = now;
+        this.shippedBy = userId;
+        changed(userId, now);
+    }
+
     /** UC-FULFILLMENT-004: the next reservation attempt starts. */
     void retryReservation(UUID userId, Instant now) {
         require(OrderStatus.ON_HOLD);

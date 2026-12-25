@@ -9,11 +9,12 @@ import { useUnit } from './api';
 import { CAUSE_LABELS, STATUS_LABELS } from './labels';
 import type { UnitHistoryEntry } from './types';
 import { UnitStatusBadge } from './UnitStatusBadge';
+import { Wrap } from './Wrap';
 
 /** In the order the API returns it: oldest first. */
 function History({ entries }: { entries: UnitHistoryEntry[] }) {
   return (
-    <Table.ScrollContainer minWidth={480}>
+    <Table.ScrollContainer minWidth={340}>
       <Table aria-label="History" withTableBorder>
         <Table.Thead>
           <Table.Tr>
@@ -93,8 +94,10 @@ export function UnitDetailPage({ basePath }: { basePath: string }) {
         <Table.Tbody>
           {rows.map(([name, value]) => (
             <Table.Tr key={name}>
-              <Table.Th w={220}>{name}</Table.Th>
-              <Table.Td>{value}</Table.Td>
+              <Table.Th w={{ base: 120, sm: 220 }}>{name}</Table.Th>
+              <Table.Td>
+                <Wrap>{value}</Wrap>
+              </Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>

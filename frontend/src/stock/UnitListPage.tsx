@@ -9,6 +9,7 @@ import { useStockSummary, useUnits } from './api';
 import { STATUS_OPTIONS, STATUSES } from './labels';
 import type { Unit, UnitStatus } from './types';
 import { UnitStatusBadge } from './UnitStatusBadge';
+import { Wrap } from './Wrap';
 
 const LIST_OPTIONS = {
   defaultSort: { field: 'createdAt', direction: 'desc' },
@@ -33,7 +34,7 @@ function ProductFilter({ productId, onClear }: { productId: string; onClear: () 
           {product.error && <Text>{errorMessage(product.error)}</Text>}
           {!data && !product.error && <Text>Loading the product…</Text>}
           {data && (
-            <Text>
+            <Text style={{ overflowWrap: 'anywhere' }}>
               Units of {data.sku} · {data.name}
               {data.active ? '' : ' (inactive product)'}
             </Text>
@@ -80,11 +81,23 @@ export function UnitListPage({ basePath }: { basePath: string }) {
         </Anchor>
       ),
     },
-    { accessor: 'sku', title: 'SKU', render: (u) => u.sku ?? 'Not known yet' },
+    {
+      accessor: 'sku',
+      title: 'SKU',
+      render: (u) => (
+        <Wrap miw={110} maw={240}>
+          {u.sku ?? 'Not known yet'}
+        </Wrap>
+      ),
+    },
     {
       accessor: 'manufacturerSerial',
       title: 'Manufacturer serial',
-      render: (u) => u.manufacturerSerial ?? '-',
+      render: (u) => (
+        <Wrap miw={110} maw={240}>
+          {u.manufacturerSerial ?? '-'}
+        </Wrap>
+      ),
     },
     { accessor: 'status', title: 'Status', render: (u) => <UnitStatusBadge status={u.status} /> },
     {

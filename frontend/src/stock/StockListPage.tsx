@@ -7,6 +7,7 @@ import { TRACKING_MODE_LABELS } from '../products/labels';
 import { useStockSummaries } from './api';
 import { StockLegend } from './StockLegend';
 import type { StockSummary } from './types';
+import { Wrap } from './Wrap';
 
 const LIST_OPTIONS = {
   defaultSort: { field: 'createdAt', direction: 'desc' },
@@ -40,9 +41,11 @@ export function StockListPage({ basePath }: { basePath: string }) {
       title: 'SKU',
       sortable: true,
       render: (s) => (
-        <Anchor component={Link} to={`/seller/products/${s.productId}`}>
-          {s.sku}
-        </Anchor>
+        <Wrap miw={110} maw={160}>
+          <Anchor component={Link} to={`/seller/products/${s.productId}`} inherit>
+            {s.sku}
+          </Anchor>
+        </Wrap>
       ),
     },
     {
@@ -50,14 +53,14 @@ export function StockListPage({ basePath }: { basePath: string }) {
       title: 'Product',
       sortable: true,
       render: (s) => (
-        <Group gap="xs">
+        <Wrap miw={160} maw={320}>
           {s.name}
           {!s.active && (
-            <Badge color="gray" miw="max-content">
+            <Badge color="gray" ml="xs">
               Inactive
             </Badge>
           )}
-        </Group>
+        </Wrap>
       ),
     },
     {

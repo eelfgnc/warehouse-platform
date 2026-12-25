@@ -4,7 +4,7 @@ import { useAuth } from 'react-oidc-context';
 import { createApiClient } from '../api/client';
 import type { paths } from '../api/generated/fulfillment-service';
 import { unwrap } from '../api/problem';
-import type { StaffCancelOrderInput, StaffOrderListQuery } from './staffTypes';
+import type { PickInput, StaffCancelOrderInput, StaffOrderListQuery } from './staffTypes';
 
 const keys = {
   lists: ['fulfillment-orders', 'ops', 'list'] as const,
@@ -76,6 +76,31 @@ export function useStaffCancelOrder(id: string) {
     onError: () => {
       void client.invalidateQueries({ queryKey: keys.detail(id) });
       void client.invalidateQueries({ queryKey: keys.lists });
+    },
+  });
+}
+
+/** UC-FULFILLMENT-010. The caller keeps the key, to send an unanswered attempt again. */
+export function usePickOrder(id: string) {
+  const api = useFulfillmentApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ input, key }: { input: PickInput; key: string }) =>
+      unwrap(
+        await api.POST('/api/v1/ops/fulfillment-orders/{orderId}/pick', {
+          params: { path: { orderId: id }, header: { 'Idempotency-Key': key } },
+          body: input,
+        }),
+      ),
+    onSuccess: async (order) => {
+      await client.cancelQueries({ queryKey: keys.detail(order.id) });
+      client.setQueryData(keys.detail(order.id), order);
+      void client.invalidateQueries({ queryKey: keys.lists });
+    },
+    // awaited: the next confirmation needs the current version of the order
+    onError: () => {
+      void client.invalidateQueries({ queryKey: keys.lists });
+      return client.invalidateQueries({ queryKey: keys.detail(id) });
     },
   });
 }

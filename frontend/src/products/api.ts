@@ -42,6 +42,7 @@ export function useProduct(id: string) {
   const api = useCatalogApi();
   return useQuery({
     queryKey: keys.detail(id),
+    enabled: id !== '',
     queryFn: async ({ signal }) =>
       unwrap(
         await api.GET('/api/v1/products/{productId}', {

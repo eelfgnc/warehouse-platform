@@ -101,6 +101,7 @@ export function useLocationDetail(id: string) {
   const api = useLocationApi();
   return useQuery({
     queryKey: keys.detail(id),
+    enabled: id !== '',
     queryFn: async ({ signal }) =>
       unwrap(
         await api.GET('/api/v1/locations/{locationId}', {

@@ -38,6 +38,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List stock moves (staff view)
+         * @description Workers and managers see the moves of their warehouses, admins all. A warehouseId outside the scope gives an empty page. locationId matches the source or the target. createdFrom is inclusive, createdTo exclusive.
+         */
+        get: operations["listStockMoves"];
+        put?: never;
+        /** Move unreserved stock to another location of the same warehouse */
+        post: operations["createStockMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-adjustments": {
         parameters: {
             query?: never;
@@ -139,6 +160,23 @@ export interface paths {
         };
         /** Corrections of a product's stock, newest first */
         get: operations["listStockSummaryAdjustments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-moves/{moveId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A stock move with its note and units (staff view) */
+        get: operations["getStockMove"];
         put?: never;
         post?: never;
         delete?: never;
@@ -443,6 +481,66 @@ export interface components {
             availableTotal: number;
             /** @enum {string} */
             reason: "PRODUCT_INACTIVE" | "INSUFFICIENT_STOCK" | "NOT_IN_SINGLE_WAREHOUSE";
+        };
+        CreateStockMoveRequest: {
+            /** Format: uuid */
+            productId: string;
+            /**
+             * Format: uuid
+             * @description A location of one of the caller's warehouses; may be inactive or of any type
+             */
+            fromLocationId: string;
+            /**
+             * Format: uuid
+             * @description Another, active STORAGE location of the same warehouse
+             */
+            toLocationId: string;
+            /**
+             * Format: int32
+             * @description QUANTITY products only, and required for them: how many of the available ones move
+             */
+            quantity?: number;
+            /** @description SERIALIZED products only, and required for them: the warehouse barcodes of available units at fromLocationId, each once */
+            unitBarcodes?: string[];
+            /** @description For staff only; never shown to sellers */
+            note?: string;
+        };
+        MoveUnit: {
+            /** Format: uuid */
+            unitId: string;
+            barcode: string;
+        };
+        StockMoveDetailResponse: {
+            /** Format: uuid */
+            moveId: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            /** Format: uuid */
+            sellerId: string;
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: uuid */
+            fromLocationId: string;
+            /** @description Missing while the location is not known yet */
+            fromLocationCode?: string;
+            /** Format: uuid */
+            toLocationId: string;
+            /** @description Missing while the location is not known yet */
+            toLocationCode?: string;
+            /**
+             * Format: int32
+             * @description SERIALIZED: the number of units
+             */
+            quantity: number;
+            /** Format: uuid */
+            movedByUserId: string;
+            /** Format: date-time */
+            movedAt: string;
+            /** @description Staff only */
+            note?: string;
+            /** @description Empty for QUANTITY products */
+            units: components["schemas"]["MoveUnit"][];
         };
         CreateStockAdjustmentRequest: {
             /** Format: uuid */
@@ -772,6 +870,38 @@ export interface components {
             damageReasonCode?: "DAMAGED" | "DEFECTIVE" | "WRONG_ITEM" | "EXPIRED" | "MISSING_PARTS" | "NOT_LABELED" | "OTHER";
             /** Format: date-time */
             adjustedAt: string;
+        };
+        PagedModelStockMoveResponse: {
+            content: components["schemas"]["StockMoveResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        StockMoveResponse: {
+            /** Format: uuid */
+            moveId: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            /** Format: uuid */
+            sellerId: string;
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: uuid */
+            fromLocationId: string;
+            /** @description Missing while the location is not known yet */
+            fromLocationCode?: string;
+            /** Format: uuid */
+            toLocationId: string;
+            /** @description Missing while the location is not known yet */
+            toLocationCode?: string;
+            /**
+             * Format: int32
+             * @description SERIALIZED: the number of units
+             */
+            quantity: number;
+            /** Format: uuid */
+            movedByUserId: string;
+            /** Format: date-time */
+            movedAt: string;
         };
         PagedModelStockItemResponse: {
             content: components["schemas"]["StockItemResponse"][];
@@ -1246,6 +1376,145 @@ export interface operations {
                 };
             };
             /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listStockMoves: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+                productId?: string;
+                locationId?: string;
+                createdFrom?: string;
+                createdTo?: string;
+                page?: number;
+                size?: number;
+                /** @description createdAt with asc or desc. Default createdAt,desc. */
+                sort?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of moves */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedModelStockMoveResponse"];
+                };
+            };
+            /** @description Invalid query parameter (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not warehouse staff or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    createStockMove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID of this request; a repeated request returns the first answer */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStockMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description The move */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMoveDetailResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not warehouse staff or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown product (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description IDEMPOTENCY_KEY_IN_PROGRESS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED, INVALID_LOCATION, NEGATIVE_STOCK_NOT_ALLOWED, RESERVED_STOCK_PROTECTED, UNKNOWN_UNIT_BARCODE, IDEMPOTENCY_KEY_REUSED */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1736,6 +2005,64 @@ export interface operations {
                 };
             };
             /** @description Unknown or another seller's product (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getStockMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The move */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMoveDetailResponse"];
+                };
+            };
+            /** @description moveId is not a UUID (VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not warehouse staff or admin (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown move or outside the caller's warehouses (RESOURCE_NOT_FOUND) */
             404: {
                 headers: {
                     [name: string]: unknown;

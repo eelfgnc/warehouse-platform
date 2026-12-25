@@ -7,6 +7,7 @@ export type PickAllocation = components['schemas']['PickAllocation'];
 export type Parcel = components['schemas']['Parcel'];
 export type StaffCancelOrderInput = components['schemas']['StaffCancelFulfillmentOrderRequest'];
 export type StaffCancelReasonCode = StaffCancelOrderInput['reasonCode'];
+export type CorrectTrackingInput = components['schemas']['CorrectTrackingRequest'];
 export type StaffOrderListQuery = NonNullable<
   operations['listFulfillmentOrdersAsStaff']['parameters']['query']
 >;

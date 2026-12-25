@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/quarantine-lots/{lotId}/record-disposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that the goods of a lot were disposed of (staff) */
+        post: operations["recordQuarantineDisposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-summaries": {
         parameters: {
             query?: never;
@@ -476,6 +493,74 @@ export interface components {
             email: string;
             address: components["schemas"]["QuarantineReturnAddress"];
         };
+        RecordDisposalRequest: {
+            /**
+             * Format: int64
+             * @description The current version of the lot
+             */
+            version: number;
+            /** @description For staff only, e.g. how the goods were disposed of; never shown to sellers */
+            note?: string;
+        };
+        StaffQuarantineLotDetailResponse: {
+            /** Format: uuid */
+            lotId: string;
+            lotNumber: string;
+            /** Format: uuid */
+            productId: string;
+            sku: string;
+            /** @enum {string} */
+            trackingMode: "QUANTITY" | "SERIALIZED";
+            /** Format: int32 */
+            quantity: number;
+            /** @enum {string} */
+            status: "AWAITING_DECISION" | "DISPOSAL_REQUESTED" | "RETURN_REQUESTED" | "DISPOSED" | "RETURNED";
+            /** @enum {string} */
+            sourceType: "INSPECTION" | "ADJUSTMENT";
+            /** @description Lots from an inspection only */
+            sourceShipmentNumber?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: uuid */
+            sellerId: string;
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: uuid */
+            locationId: string;
+            locationCode?: string;
+            /** Format: uuid */
+            sourceShipmentId?: string;
+            /** Format: uuid */
+            sourceAdjustmentId?: string;
+            reasons: components["schemas"]["QuarantineLotReason"][];
+            /** @description Photos in attachment-service */
+            attachmentIds: string[];
+            /** @description Serialized lots only */
+            units: components["schemas"]["QuarantineLotUnit"][];
+            /** @enum {string} */
+            decision?: "DISPOSE" | "RETURN_TO_SELLER";
+            /** Format: date-time */
+            decidedAt?: string;
+            /** Format: uuid */
+            decidedByUserId?: string;
+            /** @description Only after the decision RETURN_TO_SELLER */
+            returnRecipient?: components["schemas"]["QuarantineReturnRecipient"];
+            /** Format: uuid */
+            returnOrderId?: string;
+            /** Format: date-time */
+            returnPickedAt?: string;
+            /** Format: date-time */
+            returnedAt?: string;
+            returnCarrier?: string;
+            returnTrackingNumber?: string;
+            /** Format: date-time */
+            disposedAt?: string;
+            /** Format: uuid */
+            disposedByUserId?: string;
+            disposalNote?: string;
+        };
         PageMetadata: {
             /** Format: int64 */
             size: number;
@@ -613,65 +698,6 @@ export interface components {
             /** Format: uuid */
             locationId: string;
             locationCode?: string;
-        };
-        StaffQuarantineLotDetailResponse: {
-            /** Format: uuid */
-            lotId: string;
-            lotNumber: string;
-            /** Format: uuid */
-            productId: string;
-            sku: string;
-            /** @enum {string} */
-            trackingMode: "QUANTITY" | "SERIALIZED";
-            /** Format: int32 */
-            quantity: number;
-            /** @enum {string} */
-            status: "AWAITING_DECISION" | "DISPOSAL_REQUESTED" | "RETURN_REQUESTED" | "DISPOSED" | "RETURNED";
-            /** @enum {string} */
-            sourceType: "INSPECTION" | "ADJUSTMENT";
-            /** @description Lots from an inspection only */
-            sourceShipmentNumber?: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: int64 */
-            version: number;
-            /** Format: uuid */
-            sellerId: string;
-            /** Format: uuid */
-            warehouseId: string;
-            /** Format: uuid */
-            locationId: string;
-            locationCode?: string;
-            /** Format: uuid */
-            sourceShipmentId?: string;
-            /** Format: uuid */
-            sourceAdjustmentId?: string;
-            reasons: components["schemas"]["QuarantineLotReason"][];
-            /** @description Photos in attachment-service */
-            attachmentIds: string[];
-            /** @description Serialized lots only */
-            units: components["schemas"]["QuarantineLotUnit"][];
-            /** @enum {string} */
-            decision?: "DISPOSE" | "RETURN_TO_SELLER";
-            /** Format: date-time */
-            decidedAt?: string;
-            /** Format: uuid */
-            decidedByUserId?: string;
-            /** @description Only after the decision RETURN_TO_SELLER */
-            returnRecipient?: components["schemas"]["QuarantineReturnRecipient"];
-            /** Format: uuid */
-            returnOrderId?: string;
-            /** Format: date-time */
-            returnPickedAt?: string;
-            /** Format: date-time */
-            returnedAt?: string;
-            returnCarrier?: string;
-            returnTrackingNumber?: string;
-            /** Format: date-time */
-            disposedAt?: string;
-            /** Format: uuid */
-            disposedByUserId?: string;
-            disposalNote?: string;
         };
         PagedModelStaffUnitResponse: {
             content: components["schemas"]["StaffUnitResponse"][];
@@ -1103,6 +1129,89 @@ export interface operations {
                 };
             };
             /** @description RETURN_RECIPIENT_REQUIRED, VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    recordQuarantineDisposal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUID of this request; a repeated request returns the first answer */
+                "Idempotency-Key": string;
+            };
+            path: {
+                lotId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDisposalRequest"];
+            };
+        };
+        responses: {
+            /** @description The lot, status DISPOSED */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffQuarantineLotDetailResponse"];
+                };
+            };
+            /** @description Malformed JSON, wrong types, invalid lotId, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Not a warehouse worker or manager (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Unknown lot or outside the caller's warehouses (RESOURCE_NOT_FOUND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description LOT_NOT_AWAITING_DISPOSAL, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED */
             422: {
                 headers: {
                     [name: string]: unknown;

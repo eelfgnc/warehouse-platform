@@ -8,6 +8,9 @@ export const PICKERS = ['WAREHOUSE_WORKER', 'WAREHOUSE_MANAGER'] as const;
 export const isPickable = (order: StaffOrder) =>
   order.status === 'READY_FOR_PICKING' || order.status === 'PICKING';
 
+export const isPackable = (order: Pick<StaffOrder, 'status'>) => order.status === 'PICKED';
+export const isShippable = (order: Pick<StaffOrder, 'status'>) => order.status === 'PACKED';
+
 /**
  * UC-FULFILLMENT-003 BR-1 to BR-4: only standard orders that are not picked yet. Managers cancel
  * until then; only admins reach the orders that have no warehouse yet. The backend enforces.

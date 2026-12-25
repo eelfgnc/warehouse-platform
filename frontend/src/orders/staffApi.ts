@@ -6,13 +6,13 @@ import type { paths } from '../api/generated/fulfillment-service';
 import { unwrap } from '../api/problem';
 import type { PickInput, StaffCancelOrderInput, StaffOrderListQuery } from './staffTypes';
 
-const keys = {
+export const keys = {
   lists: ['fulfillment-orders', 'ops', 'list'] as const,
   list: (query: StaffOrderListQuery) => ['fulfillment-orders', 'ops', 'list', query] as const,
   detail: (id: string) => ['fulfillment-orders', 'ops', 'detail', id] as const,
 };
 
-function useFulfillmentApi() {
+export function useFulfillmentApi() {
   const token = useAuth().user?.access_token;
   // The generated paths already contain /api/v1.
   return useMemo(() => createApiClient<paths>(() => token, window.location.origin), [token]);

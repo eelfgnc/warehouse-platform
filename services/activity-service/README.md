@@ -35,8 +35,6 @@ Creating them (UC-ACTIVITY-004 and 005): one `*NotificationListener` per consume
 
 Task notifications follow each event as it arrives: an earlier assignee keeps the notification of a task that has moved on, nobody is told why it moved, and many reassignments at once mean one notification per task. A new task with an assignee who has no user ID notifies nobody (inbox row and warning); a `TaskAssigned` without one is dead-lettered, since warehouse-service only assigns active members, and those have a login. The service keeps no staff data: managers are matched from the `warehouse_ids` of their token when they read, so a change of warehouses applies to older notifications too.
 
-Kafka messages: the producer (dead letters) accepts 10 MB (`max.request.size`), like the broker in `infra/docker-compose.yml` (`architecture/services/events.md`).
-
 ## Run locally
 
 Requires the infrastructure from `infra/` (PostgreSQL, Kafka, Keycloak) and `JAVA_HOME` pointing to JDK 25.

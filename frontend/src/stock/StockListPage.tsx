@@ -1,11 +1,13 @@
 import { Anchor, Badge, Button, Group, Stack, Switch, Text, Title } from '@mantine/core';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { SearchInput } from '../components/SearchInput';
 import { singleFilter, useListState } from '../lists/useListState';
 import { TRACKING_MODE_LABELS } from '../products/labels';
 import { useStockSummaries } from './api';
 import { StockLegend } from './StockLegend';
+import { ThresholdDialog } from './ThresholdDialog';
 import type { StockSummary } from './types';
 import { Wrap } from './Wrap';
 
@@ -21,6 +23,13 @@ const LIST_OPTIONS = {
 const MAX_SEARCH = 200;
 const count = (value: number) => value.toLocaleString('en-US');
 
+/** So that "low" does not rest on the colour of the badge. */
+const WarningIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12 2 1 21h22L12 2Zm-1 7h2v6h-2V9Zm0 8h2v2h-2v-2Z" />
+  </svg>
+);
+
 /** UC-INVENTORY-001: stock totals per product, without any warehouse data. */
 export function StockListPage({ basePath }: { basePath: string }) {
   const list = useListState(LIST_OPTIONS);
@@ -34,6 +43,17 @@ export function StockListPage({ basePath }: { basePath: string }) {
     lowStock: lowStock ? true : undefined,
   });
   const filtered = Boolean(q || lowStock);
+  // lets the correction history lead back to the same filters and page
+  const { search } = useLocation();
+  const [editing, setEditing] = useState<{ product: StockSummary; opened: boolean; nr: number }>();
+
+  // a changed threshold can take the last product off this page of the low-stock filter
+  const totalPages = stock.data?.page.totalPages ?? 0;
+  const pastTheEnd = !stock.isFetching && totalPages > 0 && page >= totalPages;
+  const { state, onStateChange } = list.tableProps;
+  useEffect(() => {
+    if (pastTheEnd) onStateChange({ ...state, page: totalPages - 1 });
+  }, [pastTheEnd, totalPages, state, onStateChange]);
 
   const columns: DataTableColumn<StockSummary>[] = [
     {
@@ -98,13 +118,23 @@ export function StockListPage({ basePath }: { basePath: string }) {
       render: (s) => (
         <Stack gap={2} align="flex-start">
           {s.lowStock && (
-            <Badge color="orange" miw="max-content">
+            <Badge color="orange" miw="max-content" leftSection={<WarningIcon />}>
               Low stock
             </Badge>
           )}
           <Text size="xs" c="dimmed">
             {s.threshold === undefined ? 'No threshold' : `Threshold: ${count(s.threshold)}`}
           </Text>
+          <Button
+            variant="subtle"
+            size="compact-sm"
+            aria-label={`${s.threshold === undefined ? 'Set' : 'Change'} threshold of ${s.sku}`}
+            onClick={() =>
+              setEditing((previous) => ({ product: s, opened: true, nr: (previous?.nr ?? 0) + 1 }))
+            }
+          >
+            {s.threshold === undefined ? 'Set threshold' : 'Change'}
+          </Button>
         </Stack>
       ),
     },
@@ -124,6 +154,21 @@ export function StockListPage({ basePath }: { basePath: string }) {
         ) : (
           '-'
         ),
+    },
+    {
+      accessor: 'corrections',
+      title: 'Corrections',
+      noWrap: true,
+      render: (s) => (
+        <Anchor
+          component={Link}
+          to={`${basePath}/${s.productId}/corrections`}
+          state={{ listSearch: search }}
+          aria-label={`View corrections of ${s.sku}`}
+        >
+          View
+        </Anchor>
+      ),
     },
   ];
 
@@ -164,7 +209,13 @@ export function StockListPage({ basePath }: { basePath: string }) {
         isFetching={stock.isFetching}
         error={stock.error}
         onRetry={() => void stock.refetch()}
-        emptyTitle={filtered ? 'No products match the filters' : 'No products yet'}
+        emptyTitle={
+          lowStock && !q
+            ? 'No products are low on stock'
+            : filtered
+              ? 'No products match the filters'
+              : 'No products yet'
+        }
         emptyDescription={
           filtered ? undefined : 'Your products and their stock appear here once you create them.'
         }
@@ -181,6 +232,14 @@ export function StockListPage({ basePath }: { basePath: string }) {
         }
         {...list.tableProps}
       />
+      {editing && (
+        <ThresholdDialog
+          key={editing.nr}
+          product={editing.product}
+          opened={editing.opened}
+          onClose={() => setEditing({ ...editing, opened: false })}
+        />
+      )}
     </Stack>
   );
 }

@@ -11,9 +11,13 @@ const TERMS: [string, string][] = [
     'In quarantine',
     'set aside, for example rejected or damaged goods. Not part of on hand or available.',
   ],
+  [
+    'Low stock',
+    'available, summed over all warehouses, is below the threshold you set for the product.',
+  ],
 ];
 
-/** The four totals are easy to confuse (UC-INVENTORY-001 BR-2). */
+/** The totals are easy to confuse (UC-INVENTORY-001 BR-2), and what "low" compares. */
 export function StockLegend() {
   return (
     <List size="sm" c="dimmed" aria-label="What the numbers mean">

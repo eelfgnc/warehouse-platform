@@ -416,9 +416,76 @@ class StaffMemberIntegrationTest extends StaffTestBase {
         fetch(admin, "/" + UUID.randomUUID()).andExpect(status().isNotFound());
     }
 
+    @Test
+    void uc011_ac8_userIdsFindTheirMembers_andUnknownOrUnlinkedOnesAreLeftOut() throws Exception {
+        UUID bert = UUID.randomUUID();
+        UUID anna = UUID.randomUUID();
+        insert("bert", bert, "WAREHOUSE_WORKER", "ACTIVE", w1);
+        insert("anna", anna, "WAREHOUSE_MANAGER", "INACTIVE", w2);
+        insert("carl", UUID.randomUUID(), "WAREHOUSE_WORKER", "ACTIVE", w1);
+        insert("nobody", null, "WAREHOUSE_WORKER", "PROVISIONING", w1);
+        String both = "?userId=" + bert + "&userId=" + anna;
+
+        // repeated and unknown IDs change nothing; inactive members are found
+        fetch(admin, both + "&userId=" + bert + "&userId=" + UUID.randomUUID() + "&sort=username")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.content[*].username", contains("anna", "bert")))
+                .andExpect(jsonPath("$.content[*].keycloakUserId", contains(anna.toString(), bert.toString())));
+        fetch(admin, both + "&role=WAREHOUSE_WORKER").andExpect(jsonPath("$.content[*].username", contains("bert")));
+        fetch(admin, both + "&status=INACTIVE").andExpect(jsonPath("$.content[*].username", contains("anna")));
+        fetch(admin, both + "&warehouseId=" + w1).andExpect(jsonPath("$.content[*].username", contains("bert")));
+        fetch(admin, both + "&q=ann").andExpect(jsonPath("$.content[*].username", contains("anna")));
+        fetch(admin, "?userId=" + UUID.randomUUID()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty());
+        // the ID of the staff record is not a user ID
+        fetch(admin, "?userId=" + member("bert").get("id")).andExpect(jsonPath("$.content").isEmpty());
+        fetch(admin, "?q=nobody").andExpect(jsonPath("$.content[0].username").value("nobody"))
+                .andExpect(jsonPath("$.content[0].keycloakUserId").doesNotExist());
+        // as for the other filters, an empty value is no filter
+        fetch(admin, "?userId=").andExpect(jsonPath("$.page.totalElements").value(4));
+    }
+
+    @Test
+    void uc011_ac9_userIdsKeepTheRolesAndTheWarehouseScope() throws Exception {
+        String manager = managerOf(w1);
+        UUID own = UUID.randomUUID();
+        UUID foreign = UUID.randomUUID();
+        insert("own", own, "WAREHOUSE_WORKER", "ACTIVE", w1, w2);
+        insert("foreign", foreign, "WAREHOUSE_WORKER", "ACTIVE", w2);
+
+        fetch(manager, "?userId=" + own + "&userId=" + foreign).andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].keycloakUserId").value(own.toString()))
+                .andExpect(jsonPath("$.content[0].warehouseIds", contains(w1.toString())));
+        // out of scope looks exactly like unknown
+        assertThat(read(fetch(manager, "?userId=" + foreign)))
+                .isEqualTo(read(fetch(manager, "?userId=" + UUID.randomUUID())));
+        fetch(bearer(own, Roles.WAREHOUSE_WORKER), "?userId=" + own).andExpect(status().isForbidden());
+        fetch(bearer(UUID.randomUUID(), Roles.SELLER), "?userId=" + own).andExpect(status().isForbidden());
+        fetch(null, "?userId=" + own).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void uc011_e4_atMostFiftyUserIdsPerRequest() throws Exception {
+        UUID bert = UUID.randomUUID();
+        insert("bert", bert, "WAREHOUSE_WORKER", "ACTIVE", w1);
+        StringBuilder query = new StringBuilder("?size=50&userId=" + bert);
+        for (int i = 1; i < 50; i++) {
+            query.append("&userId=").append(UUID.randomUUID());
+        }
+
+        fetch(admin, query.toString()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].username", contains("bert")));
+        // repeated IDs count too
+        fetch(admin, query + "&userId=" + bert).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("userId"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"?role=ADMIN", "?status=GONE", "?warehouseId=x", "?size=101", "?page=-1", "?sort=email",
-            "?sort=username,up", "?q=%00", "/not-a-uuid"})
+            "?sort=username,up", "?q=%00", "?userId=x", "/not-a-uuid"})
     void uc011_e4_invalidParametersAre400(String query) throws Exception {
         fetch(admin, query).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }

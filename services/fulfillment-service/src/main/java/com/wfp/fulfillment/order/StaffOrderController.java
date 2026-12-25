@@ -8,6 +8,7 @@ import com.wfp.fulfillment.common.security.CurrentUser;
 import com.wfp.fulfillment.common.security.CurrentUserProvider;
 import com.wfp.fulfillment.common.validation.NoNul;
 import com.wfp.fulfillment.order.dto.ConfirmPickRequest;
+import com.wfp.fulfillment.order.dto.CorrectTrackingRequest;
 import com.wfp.fulfillment.order.dto.PackOrderRequest;
 import com.wfp.fulfillment.order.dto.ShipOrderRequest;
 import com.wfp.fulfillment.order.dto.StaffCancelOrderRequest;
@@ -57,6 +58,7 @@ class StaffOrderController {
     private static final String PICK = "confirmFulfillmentOrderPick";
     private static final String PACK = "packFulfillmentOrder";
     private static final String SHIP = "shipFulfillmentOrder";
+    private static final String CORRECT_TRACKING = "correctFulfillmentOrderTracking";
 
     private final FulfillmentOrderService orders;
     private final PickConfirmationService picks;
@@ -183,6 +185,33 @@ class StaffOrderController {
         String hash = hasher.hash(SHIP, http.getRequestURI(), json.writeValueAsString(request));
         return idempotency.execute(user.userId(), idempotencyKey, SHIP, hash,
                 () -> ResponseEntity.ok(shipping.ship(user, orderId, request)));
+    }
+
+    @PostMapping(value = "/{orderId}/correct-tracking", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER','ADMIN')")
+    @Operation(operationId = CORRECT_TRACKING,
+            summary = "Correct carrier and tracking number of a shipped order (manager, admin)",
+            description = "Standard orders only; the values of a return-to-seller order are final. Both values are "
+                    + "required, as for shipping. Values equal to the stored ones change nothing and leave the "
+                    + "version as it is. The status, the time of shipping and who shipped stay.")
+    @Parameter(name = IdempotencyService.HEADER, in = ParameterIn.HEADER,
+            description = "Optional UUID of this request; a repeated request returns the first answer",
+            schema = @Schema(type = "string", maxLength = 64))
+    @ApiResponse(responseCode = "200", description = "The order, still SHIPPED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = StaffFulfillmentOrderResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types, invalid orderId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not a manager or admin (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown, or (manager) without a warehouse or in one outside the caller's scope (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "INVALID_STATE_TRANSITION (not shipped, or a return-to-seller order), CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "VALIDATION_FAILED, TRACKING_NUMBER_REQUIRED, IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> correctTracking(@PathVariable UUID orderId,
+            @Parameter(hidden = true) @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody CorrectTrackingRequest request, HttpServletRequest http) {
+        CurrentUser user = currentUser.require();
+        String hash = hasher.hash(CORRECT_TRACKING, http.getRequestURI(), json.writeValueAsString(request));
+        return idempotency.execute(user.userId(), idempotencyKey, CORRECT_TRACKING, hash,
+                () -> ResponseEntity.ok(shipping.correctTracking(user, orderId, request)));
     }
 
     @GetMapping(value = "/{orderId}", produces = MediaType.APPLICATION_JSON_VALUE)

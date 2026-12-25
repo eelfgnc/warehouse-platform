@@ -30,17 +30,17 @@ class StaffQueryService {
 
     Page<StaffMemberSummaryResponse> list(CurrentUser user, Collection<StaffRole> roles,
                                           Collection<StaffStatus> statuses, UUID warehouseId, String q,
-                                          int page, int size, Sort sort) {
+                                          Collection<UUID> userIds, int page, int size, Sort sort) {
         WarehouseScope scope = callerScope.of(user);
         var request = PageRequest.of(page, size, sort);
         if (scope.isNone() || (warehouseId != null && !scope.canAccess(warehouseId))) {
             return new PageImpl<>(List.of(), request, 0);
         }
-        var filter = new StaffRepository.Filter(roles, statuses, warehouseId, q,
+        var filter = new StaffRepository.Filter(roles, statuses, warehouseId, q, userIds,
                 scope.isUnrestricted() ? null : scope.warehouseIds());
         return staff.find(filter, request).map(r -> new StaffMemberSummaryResponse(r.id(), r.username(),
                 r.firstName(), r.lastName(), r.email(), r.role(), r.status(), visible(scope, r.warehouseIds()),
-                r.syncStatus()));
+                r.syncStatus(), r.keycloakUserId()));
     }
 
     /** A member of other warehouses only is {@code 404}, never {@code 403} (E1). */

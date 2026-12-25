@@ -20,6 +20,8 @@ interface Options<Input, Values> {
   /** Where to go once the change is recorded. */
   next: string;
   done: (order: StaffOrder) => string;
+  /** `unconfirmed`: the request may have been recorded all the same. */
+  onFailure?: (error: unknown, input: Input, unconfirmed: boolean) => void;
 }
 
 /**
@@ -32,6 +34,7 @@ export function useOrderCommand<Input, Values>({
   send,
   next,
   done,
+  onFailure,
 }: Options<Input, Values>) {
   const navigate = useNavigate();
   const mounted = useIsMounted();
@@ -60,6 +63,7 @@ export function useOrderCommand<Input, Values>({
       const unknown =
         isUnconfirmed(error) || (attempt === unconfirmed && (status === 401 || status === 429));
       setUnconfirmed(unknown ? attempt : undefined);
+      onFailure?.(error, attempt.input, unknown);
       const messages = applyProblemToForm(form, error, fields);
       setFailure(codeOf(error) === 'CONCURRENT_MODIFICATION' ? [CHANGED] : messages);
     } finally {

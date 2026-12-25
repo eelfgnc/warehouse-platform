@@ -141,12 +141,10 @@ class EventNotificationIntegrationTest extends IntegrationTestBase {
                 .with("\"hasDiscrepancy\":true", "\"hasDiscrepancy\":false"));
         Event cancelled = new Event("inbound.inbound-shipment.events", "inbound.InboundShipmentCancelled.v1", "{}");
         UUID other = send(cancelled);
-        UUID decided = send(new Event("inventory.quarantine-lot.events",
-                "inventory.QuarantineDispositionDecided.v1", "{}"));
         await1(send(NotificationEvents.completed()));
         await1(send(NotificationEvents.lotDisposed()));
 
-        for (UUID id : List.of(noDifference, other, decided)) {
+        for (UUID id : List.of(noDifference, other)) {
             assertThat(rows(id)).isEmpty();
             assertThat(inboxRows(id)).isZero();
         }

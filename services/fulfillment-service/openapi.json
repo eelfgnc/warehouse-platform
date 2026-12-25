@@ -341,6 +341,113 @@
         }
       }
     },
+    "/api/v1/ops/fulfillment-orders/{orderId}/correct-tracking" : {
+      "post" : {
+        "tags" : [ "fulfillment-orders" ],
+        "summary" : "Correct carrier and tracking number of a shipped order (manager, admin)",
+        "description" : "Standard orders only; the values of a return-to-seller order are final. Both values are required, as for shipping. Values equal to the stored ones change nothing and leave the version as it is. The status, the time of shipping and who shipped stay.",
+        "operationId" : "correctFulfillmentOrderTracking",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "Optional UUID of this request; a repeated request returns the first answer",
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CorrectTrackingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The order, still SHIPPED",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaffFulfillmentOrderResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, invalid orderId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a manager or admin (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown, or (manager) without a warehouse or in one outside the caller's scope (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "INVALID_STATE_TRANSITION (not shipped, or a return-to-seller order), CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, TRACKING_NUMBER_REQUIRED, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ops/fulfillment-orders/{orderId}/cancel" : {
       "post" : {
         "tags" : [ "fulfillment-orders" ],
@@ -1695,6 +1802,27 @@
           }
         },
         "required" : [ "heightMm", "lengthMm", "version", "weightGrams", "widthMm" ]
+      },
+      "CorrectTrackingRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The current version of the order"
+          },
+          "carrier" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "trackingNumber" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "carrier", "trackingNumber", "version" ]
       },
       "StaffCancelFulfillmentOrderRequest" : {
         "type" : "object",

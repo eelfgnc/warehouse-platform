@@ -10,9 +10,12 @@ import { AppRoutes } from '../routes';
 import { fakeAuth } from '../test/auth';
 import { ID, RECEIVED, WH } from '../test/staffShipment';
 import { theme } from '../theme';
+import * as putAwayValues from './putAwayValues';
 import type { StaffShipment, StaffShipmentUnit } from './types';
 
 vi.mock('react-oidc-context', () => ({ useAuth: vi.fn(), hasAuthParams: () => false }));
+// the real functions, with a spy: 5,001 rows cannot be typed in a test
+vi.mock('./putAwayValues', { spy: true });
 // Mantine scrolls to the chosen option of a select, which jsdom does not implement.
 Element.prototype.scrollIntoView ??= () => {};
 
@@ -215,6 +218,23 @@ describe('put away (UC-INBOUND-010)', () => {
     expect(await mugs()).toHaveTextContent('Remaining: 6 (accepted 10, put away 4)');
     expect(quantity(MUG1)).toHaveValue('');
     expect(screen.getByRole('combobox', { name: `Storage ${MUG1}` })).toHaveValue('');
+  });
+
+  it('refuses more than 5,000 entries before sending (TL-12a)', async () => {
+    const item = { lineId: 'l-1', locationId: 's-1', quantity: 1 };
+    const request = (count: number) => ({
+      input: { items: Array.from({ length: count }, () => item) },
+      origins: [],
+    });
+    expect(putAwayValues.putAwaySizeProblem(request(5000))).toBeUndefined();
+    vi.mocked(putAwayValues.toPutAway).mockReturnValueOnce(request(5001));
+    open();
+    await fourMugs();
+    await record();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'at most 5,000 entries (one per line and location); this one has 5,001. Record it in several steps.',
+    );
+    expect(sent()).toHaveLength(0);
   });
 
   it('sends the same content as a new put away with a new key', async () => {

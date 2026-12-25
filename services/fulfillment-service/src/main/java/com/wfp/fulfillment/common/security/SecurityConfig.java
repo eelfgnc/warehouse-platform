@@ -40,7 +40,8 @@ public class SecurityConfig {
                         // Also checked by URL, so that a wrong role is 403 even with a body that does not validate.
                         .requestMatchers(HttpMethod.POST, "/api/v1/fulfillment-orders/*/cancel")
                         .hasRole(Roles.SELLER)
-                        .requestMatchers(HttpMethod.POST, "/api/v1/ops/fulfillment-orders/*/cancel")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ops/fulfillment-orders/*/cancel",
+                                "/api/v1/ops/fulfillment-orders/*/correct-tracking")
                         .hasAnyRole(Roles.WAREHOUSE_MANAGER, Roles.ADMIN)
                         .requestMatchers(HttpMethod.GET, "/api/v1/ops/fulfillment-orders",
                                 "/api/v1/ops/fulfillment-orders/*")

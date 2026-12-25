@@ -8,6 +8,7 @@ import { useCancelShipment, useSubmitShipment } from './api';
 import { FIELDS } from './formValues';
 import { codeOf, isUnconfirmed } from '../api/outcome';
 import { CHANGED_MESSAGE, STALE_MESSAGE } from './outcome';
+import { isTotalRefusal, serializedTotal, splitShipmentMessage } from './serializedUnits';
 import type { Shipment } from './types';
 import { useActionDialog } from './useActionDialog';
 
@@ -53,9 +54,19 @@ function submitErrors(error: unknown, shipment: Shipment): string[] {
     const sku = shipment.lines[Number(index)]?.sku;
     return sku ? `Line ${number} (${sku})` : `Line ${number}`;
   };
+  const total = serializedTotal(
+    shipment.lines.map((line) => ({
+      trackingMode: line.trackingMode,
+      quantity: line.expectedQuantity,
+    })),
+  );
   return [
     ...(codeOf(error) === 'CONCURRENT_MODIFICATION' ? [CHANGED_MESSAGE] : unmapped),
-    ...Object.entries(fieldErrors).map(([path, message]) => `${label(path)}: ${message}`),
+    ...Object.entries(fieldErrors).map(([path, message]) =>
+      path === 'lines' && isTotalRefusal(error)
+        ? splitShipmentMessage(total)
+        : `${label(path)}: ${message}`,
+    ),
   ];
 }
 

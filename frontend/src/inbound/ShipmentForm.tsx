@@ -15,6 +15,13 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom';
 import { applyProblemToForm } from '../api/problemForm';
 import { TRACKING_MODE_LABELS } from '../products/labels';
+import { SerializedTotal } from './SerializedTotal';
+import {
+  isTotalRefusal,
+  MAX_SHIPMENT_SERIALIZED_UNITS,
+  serializedTotal,
+  splitShipmentMessage,
+} from './serializedUnits';
 import {
   FIELDS,
   MAX_LINES,
@@ -30,6 +37,11 @@ import { CHANGED_MESSAGE } from './outcome';
 import { ProductPicker } from '../components/ProductPicker';
 import type { Shipment, ShipmentInput } from './types';
 import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard';
+
+const serializedUnitsOf = (lines: ShipmentValues['lines']) =>
+  serializedTotal(
+    lines.map((line) => ({ trackingMode: line.trackingMode, quantity: line.expectedQuantity })),
+  );
 
 /** The draft was changed or moved on elsewhere; only a reload helps. */
 const CONFLICTS = ['CONCURRENT_MODIFICATION', 'INVALID_STATE_TRANSITION'];
@@ -74,6 +86,7 @@ export function ShipmentForm({
     [getValues, initial],
   );
   const { lines, packages } = form.getValues();
+  const total = serializedUnitsOf(lines);
 
   const mounted = useRef(false);
   useEffect(() => {
@@ -93,6 +106,13 @@ export function ShipmentForm({
 
   const save = async (values: ShipmentValues) => {
     if (inFlight.current || saved.current) return;
+    const units = serializedUnitsOf(values.lines);
+    if (units > MAX_SHIPMENT_SERIALIZED_UNITS) {
+      setConflict(false);
+      setUnconfirmed(false);
+      setFormErrors([splitShipmentMessage(units)]);
+      return;
+    }
     inFlight.current = true;
     setSaving(true);
     setFormErrors([]);
@@ -106,7 +126,12 @@ export function ShipmentForm({
       const code = codeOf(error);
       setConflict(code !== undefined && CONFLICTS.includes(code));
       setUnconfirmed(isUnconfirmed(error));
-      const messages = applyProblemToForm(form, error, FIELDS);
+      let messages = applyProblemToForm(form, error, FIELDS);
+      if (isTotalRefusal(error)) {
+        // not under the product search: it concerns all lines
+        form.clearFieldError('lines');
+        messages = [...messages, splitShipmentMessage(units)];
+      }
       setFormErrors(code === 'CONCURRENT_MODIFICATION' ? [CHANGED_MESSAGE] : messages);
     } finally {
       inFlight.current = false;
@@ -288,6 +313,10 @@ export function ShipmentForm({
             </Group>
           </Stack>
         </Fieldset>
+
+        {lines.some((line) => line.trackingMode === 'SERIALIZED') && (
+          <SerializedTotal total={total} overMessage={splitShipmentMessage} />
+        )}
 
         <Group>
           <Button type="submit" loading={saving}>

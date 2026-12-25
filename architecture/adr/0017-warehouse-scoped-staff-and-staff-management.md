@@ -76,6 +76,11 @@ This ADR makes three decisions: **(A)** how warehouse membership reaches service
 - Client secrets come from environment variables (`.env.example` holds placeholders only).
 - `ADMIN` accounts are **not** managed in our UI; they are created through the realm import locally (bootstrap) or the Keycloak console.
 
+**Protected accounts (added 2026-12-25, #229, decided by the product owner).** "Only modifies linked users" is enforced by our code and does not help against a stolen client secret. The realm therefore has a group `protected-accounts` that carries **no role** and only marks accounts, and a Fine-Grained Admin Permission that denies both provisioning clients `manage-members` on it. Members are all `ADMIN` accounts and all service-account users of the realm.
+- **Covered:** neither provisioning client can read a member by ID, reset its password, change it (credentials, e-mail address, enabled flag), log it out, delete it or take it out of the group. User lists still show members.
+- **Not covered:** seller and staff accounts, and any `ADMIN` that is not in the group. **Every new Admin must be added to it** (`infra/README.md`). With a stolen secret, new `SELLER` and staff accounts can still be created; a new account can also be created inside the protected group, where it gets no role.
+- No group of the realm may carry a role: Keycloak does not check the groups of a user that such a client creates.
+
 ### B.2 How provisioning stays consistent with the service's database
 
 #### Option B2a: Synchronous Admin API calls inside each request, no local state of the sync

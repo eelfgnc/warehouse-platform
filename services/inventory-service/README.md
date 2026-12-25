@@ -4,7 +4,7 @@ The single source of truth for stock (see `architecture/services/inventory-servi
 `architecture/database/inventory-service.md`). So far it has the technical code, the read models of products,
 warehouses and locations, the stock model with put away, the internal availability check, the reservation of
 fulfillment orders, the seller views of stock totals and serialized units, and quarantine lots from inspection
-rejections with their seller and staff views.
+rejections with their seller and staff views, and low-stock thresholds with their alerts.
 
 | Item | Value |
 |---|---|
@@ -17,6 +17,8 @@ rejections with their seller and staff views.
 The cross-cutting patterns (security, errors, correlation and logging, outbox, inbox, idempotency, audit, retention,
 OpenAPI, Lombok allowlist of ADR-0019) are copied from the reference implementation; their rules are described in
 [`services/catalog-service/README.md`](../catalog-service/README.md).
+
+Kafka messages: the producer (outbox relay and dead letters) accepts 10 MB (`max.request.size`), like the broker in `infra/docker-compose.yml` (`architecture/services/events.md`). Shipment events with up to 5,000 units arrive here; applying one is a single transaction.
 
 ## Run locally
 
@@ -71,7 +73,7 @@ location, to the product total (`product_stock`) and to the ledger (`stock_movem
 `AVAILABLE` unit with history per piece. Code that changes stock first locks the `product_stock` rows of its products in
 ascending ID order (`StockRepository.lockProducts`). A location or product missing from the read models is retried, then
 dead-lettered; a payload that contradicts them (other warehouse, other seller, existing unit ID or barcode, other
-tracking mode than the stock item) is dead-lettered at once. Low-stock detection is not there yet (#136).
+tracking mode than the stock item) is dead-lettered at once.
 
 `InboundShipmentListener` (`com.wfp.inventory.inbound`) is the only listener of the shipment topic: add further
 shipment events there.
@@ -113,8 +115,7 @@ It publishes `inventory.InventoryReserved.v1` or `inventory.InventoryReservation
 `inventory.reservation.events`, with the audit entry, in the same transaction. Candidates and shortages come from the
 same query and rule as the availability check (`ShortageRule`). Locks: `product_stock` by product ID, then stock items
 by ID, then units by ID. An order is reserved once; every attempt is kept in `reservation_attempt`.
-`ReservationListener` is the only listener of the order topic: add further order events there. Low-stock detection
-(#136) is not there yet.
+`ReservationListener` is the only listener of the order topic: add further order events there.
 
 ## Release on cancellation (UC-INVENTORY-015)
 
@@ -143,8 +144,26 @@ cause is fixed they can be replayed from there, in their order per fulfillment o
 `GET /api/v1/inventory-units[/{unitId}]` (`com.wfp.inventory.unit`) are for `SELLER` and `ADMIN`; no warehouse,
 location, reservation or actor column is read into them. A summary starts at the product read model, so a product
 without stock has zeros and stock of a product whose details have not arrived is not listed yet. A unit of such a
-product is listed without `sku`. Staff moves are left out of a unit's history. The correction history (#148) and the
-thresholds (#136) are not there yet; `low_stock_threshold` exists and is only read.
+product is listed without `sku`. Staff moves are left out of a unit's history. The correction history (#148) is not
+there yet.
+
+## Low stock (UC-INVENTORY-004, UC-INVENTORY-018)
+
+`com.wfp.inventory.lowstock`. `GET /api/v1/low-stock-thresholds` (`SELLER`, `ADMIN`) and
+`PUT`/`DELETE /api/v1/low-stock-thresholds/{productId}` (`SELLER`; inactive products too). A threshold is compared with
+`product_stock.available`, the seller's total over all warehouses: below it the state is `LOW`, at or above it `OK`.
+Only a change of the state publishes `inventory.LowStockDetected.v1` or `inventory.LowStockResolved.v1` on
+`inventory.stock.events` (no warehouse data), in the transaction that caused it; removing a `LOW` threshold publishes
+the latter without `threshold`. Threshold changes are audited (`LOW_STOCK_THRESHOLD_CHANGED`), alerts are not. The
+stock summaries show `threshold` and `lowStock` from the same rows.
+
+**New stock writers** (adjustments #148, moves #151) need nothing: call `StockRepository.lockProducts` first, as every
+writer must, and change `product_stock` in that transaction. The lock publishes `ProductStockLocked`, and
+`LowStockDetector` evaluates those products just before the commit, so the net result of the transaction counts and a
+move, which leaves the total alone, raises nothing.
+
+**Lock order:** threshold rows come after all stock rows and are only locked or written under the `product_stock` lock
+of their product. That lock is what makes it one event per crossing, and the threshold rows cannot add a deadlock.
 
 ## Staff views (UC-INVENTORY-003)
 

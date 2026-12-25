@@ -1,5 +1,6 @@
 import { Checkbox, Fieldset, Group, NumberInput, Stack, Text, Textarea } from '@mantine/core';
 import type { UseFormReturnType } from '@mantine/form';
+import type { ReactNode } from 'react';
 import { isSerialized, received, type InspectionValues } from './inspectionValues';
 import { REJECTION_REASON_LABELS, REJECTION_REASONS } from './labels';
 import { toCount } from './receiptValues';
@@ -19,10 +20,13 @@ export function InspectionLine({
   form,
   line,
   index,
+  photos,
 }: {
   form: UseFormReturnType<InspectionValues>;
   line: StaffShipmentLine;
   index: number;
+  /** Where the photos of the line are added. */
+  photos?: ReactNode;
 }) {
   const values = form.getValues().lines[index];
   const legend = `Line ${line.lineNo}: ${line.sku} - ${line.productName}`;
@@ -118,6 +122,7 @@ export function InspectionLine({
             )}
           </>
         )}
+        {photos}
       </Stack>
     </Fieldset>
   );

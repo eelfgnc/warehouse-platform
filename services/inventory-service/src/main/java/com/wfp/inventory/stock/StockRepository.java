@@ -4,9 +4,13 @@ import com.wfp.inventory.common.util.Ids;
 import java.sql.Timestamp;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.MDC;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -19,6 +23,7 @@ import org.springframework.stereotype.Repository;
 public class StockRepository {
 
     private final JdbcClient jdbc;
+    private final ApplicationEventPublisher events;
 
     Optional<UUID> warehouseOfLocation(UUID locationId) {
         return jdbc.sql("SELECT warehouse_id FROM location_summary WHERE location_id = ?")
@@ -30,7 +35,11 @@ public class StockRepository {
                 .param(productId).query(UUID.class).optional();
     }
 
-    /** Creates missing totals rows with zeros and locks all of them in ascending product ID order. */
+    /**
+     * Creates missing totals rows with zeros and locks all of them in ascending product ID order. It also announces
+     * {@link ProductStockLocked}, so that low stock is detected before the commit: a new writer of stock needs nothing
+     * else for that.
+     */
     public void lockProducts(Collection<UUID> productIds, UUID sellerId) {
         // UUID.compareTo is signed and differs from the order of PostgreSQL; the text form does not
         var ordered = productIds.stream().distinct().sorted(Comparator.comparing(UUID::toString)).toList();
@@ -49,6 +58,8 @@ public class StockRepository {
                 .param("ids", ordered)
                 .query(UUID.class)
                 .list();
+        events.publishEvent(new ProductStockLocked(ordered,
+                Objects.requireNonNullElse(MDC.getCopyOfContextMap(), Map.of())));
     }
 
     /**

@@ -164,7 +164,11 @@ export const inspectionValidation =
   };
 
 /** Only for validated values. Lines and units keep their order, which server errors rely on. */
-export function toInspection(values: InspectionValues, shipment: StaffShipment): InspectionInput {
+export function toInspection(
+  values: InspectionValues,
+  shipment: StaffShipment,
+  photosOf: (lineId: string) => string[] = () => [],
+): InspectionInput {
   return {
     version: shipment.version,
     ...(hasRejections(values) && values.quarantineLocationId
@@ -173,6 +177,7 @@ export function toInspection(values: InspectionValues, shipment: StaffShipment):
     lines: shipment.lines.map((line, index) => {
       const entered = values.lines[index] ?? emptyLine(line);
       const units = entered.enterUnits && entered.units.length > 0;
+      const attachmentIds = photosOf(line.id);
       return {
         lineId: line.id,
         acceptedQuantity: Number(entered.acceptedQuantity),
@@ -197,6 +202,7 @@ export function toInspection(values: InspectionValues, shipment: StaffShipment):
               }),
             }
           : {}),
+        ...(attachmentIds.length ? { attachmentIds } : {}),
       };
     }),
   };
@@ -214,6 +220,8 @@ const SERVER_FIELDS = [
   'lines.*.units.*.outcome',
   'lines.*.units.*.manufacturerSerial',
   'lines.*.units.*.reasonCode',
+  'lines.*.attachmentIds',
+  'lines.*.attachmentIds.*',
 ];
 
 /** A server path as a form path: the request lists only the chosen reasons, the form all of them. */

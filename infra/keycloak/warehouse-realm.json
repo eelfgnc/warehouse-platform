@@ -40,6 +40,12 @@
       }
     ]
   },
+  "groups": [
+    {
+      "id": "00000000-0000-7000-8000-000000000501",
+      "name": "protected-accounts"
+    }
+  ],
   "clients": [
     {
       "clientId": "warehouse-spa",
@@ -284,6 +290,18 @@
               { "name": "map-role-composite" },
               { "name": "map-role-client-scope" }
             ]
+          },
+          {
+            "name": "00000000-0000-7000-8000-000000000501",
+            "ownerManagedAccess": false,
+            "scopes": [
+              { "name": "view" },
+              { "name": "manage" },
+              { "name": "view-members" },
+              { "name": "manage-members" },
+              { "name": "manage-membership" },
+              { "name": "impersonate-members" }
+            ]
           }
         ],
         "policies": [
@@ -348,6 +366,27 @@
               "resources": "[\"00000000-0000-7000-8000-000000000402\",\"00000000-0000-7000-8000-000000000403\"]",
               "scopes": "[\"map-role\"]",
               "applyPolicies": "[\"warehouse-provisioning client\"]"
+            }
+          },
+          {
+            "name": "nobody",
+            "type": "user",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "config": {
+              "users": "[]"
+            }
+          },
+          {
+            "name": "no delegated caller manages protected accounts",
+            "type": "scope",
+            "logic": "POSITIVE",
+            "decisionStrategy": "UNANIMOUS",
+            "config": {
+              "defaultResourceType": "Groups",
+              "resources": "[\"00000000-0000-7000-8000-000000000501\"]",
+              "scopes": "[\"manage-members\"]",
+              "applyPolicies": "[\"nobody\"]"
             }
           }
         ],
@@ -683,6 +722,9 @@
       ],
       "realmRoles": [
         "ADMIN"
+      ],
+      "groups": [
+        "/protected-accounts"
       ]
     },
     {
@@ -740,14 +782,28 @@
       ]
     },
     {
+      "username": "service-account-admin-permissions",
+      "enabled": true,
+      "serviceAccountClientId": "admin-permissions",
+      "groups": [
+        "/protected-accounts"
+      ]
+    },
+    {
       "username": "service-account-seller-provisioning",
       "enabled": true,
-      "serviceAccountClientId": "seller-provisioning"
+      "serviceAccountClientId": "seller-provisioning",
+      "groups": [
+        "/protected-accounts"
+      ]
     },
     {
       "username": "service-account-warehouse-provisioning",
       "enabled": true,
-      "serviceAccountClientId": "warehouse-provisioning"
+      "serviceAccountClientId": "warehouse-provisioning",
+      "groups": [
+        "/protected-accounts"
+      ]
     },
     {
       "username": "service-account-seller-service",
@@ -755,6 +811,9 @@
       "serviceAccountClientId": "seller-service",
       "realmRoles": [
         "SERVICE"
+      ],
+      "groups": [
+        "/protected-accounts"
       ]
     },
     {
@@ -763,6 +822,9 @@
       "serviceAccountClientId": "catalog-service",
       "realmRoles": [
         "SERVICE"
+      ],
+      "groups": [
+        "/protected-accounts"
       ]
     },
     {
@@ -771,6 +833,9 @@
       "serviceAccountClientId": "inbound-service",
       "realmRoles": [
         "SERVICE"
+      ],
+      "groups": [
+        "/protected-accounts"
       ]
     },
     {
@@ -779,6 +844,9 @@
       "serviceAccountClientId": "warehouse-service",
       "realmRoles": [
         "SERVICE"
+      ],
+      "groups": [
+        "/protected-accounts"
       ]
     },
     {
@@ -787,6 +855,9 @@
       "serviceAccountClientId": "inventory-service",
       "realmRoles": [
         "SERVICE"
+      ],
+      "groups": [
+        "/protected-accounts"
       ]
     },
     {
@@ -795,6 +866,9 @@
       "serviceAccountClientId": "fulfillment-service",
       "realmRoles": [
         "SERVICE"
+      ],
+      "groups": [
+        "/protected-accounts"
       ]
     },
     {
@@ -803,6 +877,9 @@
       "serviceAccountClientId": "attachment-service",
       "realmRoles": [
         "SERVICE"
+      ],
+      "groups": [
+        "/protected-accounts"
       ]
     },
     {
@@ -811,6 +888,9 @@
       "serviceAccountClientId": "activity-service",
       "realmRoles": [
         "SERVICE"
+      ],
+      "groups": [
+        "/protected-accounts"
       ]
     }
   ],

@@ -36,6 +36,8 @@ Docker image: `docker build -t inbound-service .`
 
 ## Patterns
 
+Limits that protect the message size (TL-12a): at most 5,000 serialized units per shipment (create, edit, submit, receive) and 5,000 items per put-away request. The producer accepts 10 MB (`max.request.size`), like the broker in `infra/docker-compose.yml`; a broker with the default of 1 MB refuses large events and the outbox relay stops at the first one.
+
 The technical code is a copy of the reference implementation; the rules for security, errors, correlation, outbox, inbox, idempotency, audit, retention, OpenAPI and feature slices are described in [`services/catalog-service/README.md`](../catalog-service/README.md). Differences:
 
 | Topic | In this service |

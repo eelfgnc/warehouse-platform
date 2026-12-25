@@ -49,7 +49,9 @@ sequenceDiagram
 ## Error flows
 
 - **E1 — Required payload field missing** (`actorId`, `actorRoles`, `action`, `resourceType`, `resourceId`, `occurredAt`; an empty `actorRoles` list is not missing, see A4), or `action`/`resourceType` not `UPPER_SNAKE_CASE`, or unparseable payload: non-retryable, straight to the DLT `audit.events.dlt` for manual inspection, logged at `ERROR` (TL-9).
-- **E2 — Database unavailable:** transient; retried 3 times with backoff, then DLT (TL-9).
+- **E2 — Database unavailable** (connection refused or lost, no connection from the pool, transaction cannot be opened or committed, starting up, shutting down, read-only, disk full, lock conflict, missing table or privilege): retried **without limit** with a back-off that doubles from 1 s to at most 30 s. Consumption of `audit.events` pauses and catches up when the database is back; nothing is dead-lettered. This is the exception to TL-9 for this topic only (#237, product owner, 2026-12-25).
+- **E3 — The database refuses the values of the entry** (SQLState class 22 data exception, 23 constraint violation, 54 program limit), **or an unknown failure that does not come from the database:** 3 attempts, then `audit.events.dlt`, logged at `ERROR`, so that one event cannot block the topic.
+- **Remaining limit:** an event stays on `audit.events` only for the retention of that topic. No retention is configured, so the broker default of 7 days applies; an outage longer than that still loses entries. The same holds for dead letters on `audit.events.dlt`.
 
 ## Business rules
 
@@ -99,3 +101,5 @@ sequenceDiagram
 - [ ] `details` larger than 16 KB are stored as `{"truncated": true}`.
 - [ ] `UPDATE`, `DELETE` and `TRUNCATE` on `audit_entry` fail for the app role and for the owner role (trigger).
 - [ ] An event without `action` ends in `audit.events.dlt` on the first attempt (no retries) and is logged at `ERROR`.
+- [ ] Events that arrive while the database is unavailable are not dead-lettered, also after more than 3 attempts, and are stored exactly once each when it is back.
+- [ ] An invalid event, or one the database refuses, ends in `audit.events.dlt` and does not block the events after it.

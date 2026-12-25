@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC-INVENTORY-015: gives back the stock of a cancelled order. No low-stock evaluation yet (issue #136).
+ * UC-INVENTORY-015: gives back the stock of a cancelled order.
  *
  * <p>Same lock order as the reservation: the order, then product totals by product ID, then stock items by ID, then
  * units by ID. The status of the reservation is read after the product locks, so it is released only once. An order

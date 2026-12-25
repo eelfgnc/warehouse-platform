@@ -70,6 +70,7 @@ sequenceDiagram
 - **E2 — Role `SELLER` or `ADMIN`:** `403 ACCESS_DENIED`.
 - **E3 — Shipment not found, still `DRAFT` (PO-8) or outside scope:** `404 RESOURCE_NOT_FOUND`.
 - **E4 — Status not `RECEIVED`:** `409 INVALID_STATE_TRANSITION`.
+- **No shipment-wide unit limit here (TL-12a):** the 5,000 serialized units are checked before and at receipt; a shipment received before the limit is inspected as a whole.
 - **E5 — `version` mismatch:** `409 CONCURRENT_MODIFICATION`.
 - **E6 — Idempotency problems:** missing key `400 VALIDATION_FAILED` (TL-1), reused with other body `422 IDEMPOTENCY_KEY_REUSED`, in progress `409 IDEMPOTENCY_KEY_IN_PROGRESS` (TL-2).
 - **E7 — accepted + rejected ≠ received for a line:** `422 INSPECTION_QUANTITY_MISMATCH`.

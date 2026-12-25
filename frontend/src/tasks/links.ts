@@ -1,4 +1,5 @@
 import { STAFF_SHIPMENTS_PATH } from '../inbound/access';
+import { STAFF_ORDERS_PATH } from '../orders/staffAccess';
 import type { TaskStatus, TaskType } from './types';
 
 export const TASKS_PATH = '/warehouse/tasks';
@@ -8,18 +9,12 @@ export interface TaskLink {
   label: string;
 }
 
-/** The order screens live here (UC-FULFILLMENT-009). */
-const STAFF_ORDERS_PATH = '/warehouse/orders';
-
 const shipment = (id: string) => `${STAFF_SHIPMENTS_PATH}/${encodeURIComponent(id)}`;
-const order = (id: string): TaskLink => ({
-  to: `${STAFF_ORDERS_PATH}/${encodeURIComponent(id)}`,
-  label: 'Open order and pick list',
-});
+const order = (id: string) => `${STAFF_ORDERS_PATH}/${encodeURIComponent(id)}`;
 
 /**
  * Where the work of a task type is done, and where its source can be looked at. The one place to
- * change when a screen is added (picking #117, packing #118, disposal).
+ * change when a screen is added (disposal has none yet, #147).
  */
 const SCREENS: Record<
   TaskType,
@@ -37,14 +32,20 @@ const SCREENS: Record<
     work: (id) => ({ to: `${shipment(id)}/put-away`, label: 'Put away' }),
     source: (id) => ({ to: shipment(id), label: 'View shipment' }),
   },
-  PICKING: { work: order, source: order },
-  PACKING: { work: order, source: order },
+  PICKING: {
+    work: (id) => ({ to: `${order(id)}/pick`, label: 'Pick order' }),
+    source: (id) => ({ to: order(id), label: 'Open order and pick list' }),
+  },
+  PACKING: {
+    work: (id) => ({ to: `${order(id)}/pack`, label: 'Pack order' }),
+    source: (id) => ({ to: order(id), label: 'View order' }),
+  },
   DISPOSAL: {},
 };
 
 /**
  * The link of a task: the work screen while the task is open and the user may do the work
- * (admins may not, UC-INBOUND-008 to 010), otherwise the screen of its source.
+ * (admins may not, UC-INBOUND-008 to 010, UC-FULFILLMENT-010 and 011), otherwise the screen of its source.
  */
 export function taskLink(
   task: { type: TaskType; status: TaskStatus; sourceId: string },

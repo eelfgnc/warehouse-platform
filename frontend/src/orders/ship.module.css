@@ -1,0 +1,4 @@
+/* Free text without blanks, such as a long tracking number, must not widen the page. */
+.anywhere {
+  overflow-wrap: anywhere;
+}

@@ -30,6 +30,7 @@ class OrderEvents {
     static final String PUT_ON_HOLD = "fulfillment.FulfillmentOrderPutOnHold.v1";
     static final String READY_FOR_PICKING = "fulfillment.FulfillmentOrderReadyForPicking.v1";
     static final String PICKED = "fulfillment.FulfillmentOrderPicked.v1";
+    static final String PACKED = "fulfillment.FulfillmentOrderPacked.v1";
     static final String CANCELLED = "fulfillment.FulfillmentOrderCancelled.v1";
     private static final String RESOURCE = "FULFILLMENT_ORDER";
 
@@ -89,6 +90,30 @@ class OrderEvents {
         audit.record("ORDER_PICKED", RESOURCE, o.getId(), o.getSellerId(), o.getWarehouseId(),
                 Map.of("orderNumber", o.getOrderNumber(), "lineCount", o.getLines().size(),
                         "totalQuantity", o.getLines().stream().mapToLong(FulfillmentOrderLine::getQuantity).sum()));
+    }
+
+    /** All serialized units of the order are in its one parcel (BR-1); the photos in their order. */
+    void packed(FulfillmentOrder o, List<PickAllocation> pickList, List<UUID> attachmentIds) {
+        Map<String, Object> parcel = new LinkedHashMap<>();
+        parcel.put("weightGrams", o.getParcelWeightGrams());
+        parcel.put("lengthMm", o.getParcelLengthMm());
+        parcel.put("widthMm", o.getParcelWidthMm());
+        parcel.put("heightMm", o.getParcelHeightMm());
+
+        Map<String, Object> data = common(o);
+        data.put("unitIds", pickList.stream().flatMap(allocation -> allocation.units().stream())
+                .map(unit -> unit.unitId().toString()).toList());
+        data.put("parcel", parcel);
+        data.put("attachmentIds", attachmentIds.stream().map(UUID::toString).toList());
+        data.put("packedByUserId", o.getPackedBy().toString());
+        data.put("packedAt", Timestamps.format(o.getPackedAt()));
+        publish(o, PACKED, data);
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("orderNumber", o.getOrderNumber());
+        details.putAll(parcel);
+        details.put("photoCount", attachmentIds.size());
+        audit.record("ORDER_PACKED", RESOURCE, o.getId(), o.getSellerId(), o.getWarehouseId(), details);
     }
 
     /** The staff-only note goes into the audit details, which sellers never see, and not into the event (TL-33). */

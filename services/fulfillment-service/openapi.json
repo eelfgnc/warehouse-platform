@@ -117,6 +117,122 @@
         }
       }
     },
+    "/api/v1/ops/fulfillment-orders/{orderId}/pack" : {
+      "post" : {
+        "tags" : [ "fulfillment-orders" ],
+        "summary" : "Record the packing of a picked order (worker, manager)",
+        "operationId" : "packFulfillmentOrder",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "Optional UUID of this request; a repeated request returns the first answer",
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PackOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The order, status PACKED",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StaffFulfillmentOrderResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, invalid orderId or Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a worker or manager (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown, without a warehouse or in one outside the caller's scope (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "INVALID_STATE_TRANSITION, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "VALIDATION_FAILED, TOO_MANY_ATTACHMENTS, INVALID_ATTACHMENT (errors[] lists attachmentIds[i]), IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "The photos cannot be checked; the order is unchanged (SERVICE_UNAVAILABLE)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ops/fulfillment-orders/{orderId}/cancel" : {
       "post" : {
         "tags" : [ "fulfillment-orders" ],
@@ -1407,6 +1523,49 @@
           }
         },
         "required" : [ "code", "correlationId", "status", "title", "type" ]
+      },
+      "PackOrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The current version of the order"
+          },
+          "weightGrams" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 1000000,
+            "minimum" : 1
+          },
+          "lengthMm" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 3000,
+            "minimum" : 1
+          },
+          "widthMm" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 3000,
+            "minimum" : 1
+          },
+          "heightMm" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 3000,
+            "minimum" : 1
+          },
+          "attachmentIds" : {
+            "type" : "array",
+            "description" : "At most 10 packing photos of the order's seller, each once, in display order",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        },
+        "required" : [ "heightMm", "lengthMm", "version", "weightGrams", "widthMm" ]
       },
       "StaffCancelFulfillmentOrderRequest" : {
         "type" : "object",

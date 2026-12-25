@@ -150,6 +150,17 @@ class OrderEvents {
                         "trackingNumber", o.getTrackingNumber()));
     }
 
+    /** Audit only: there is no business event for a correction (UC-FULFILLMENT-014 BR-5). */
+    void trackingCorrected(FulfillmentOrder o, String oldCarrier, String oldTrackingNumber) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("orderNumber", o.getOrderNumber());
+        details.put("oldCarrier", oldCarrier);
+        details.put("newCarrier", o.getCarrier());
+        details.put("oldTrackingNumber", oldTrackingNumber);
+        details.put("newTrackingNumber", o.getTrackingNumber());
+        audit.record("ORDER_TRACKING_CORRECTED", RESOURCE, o.getId(), o.getSellerId(), o.getWarehouseId(), details);
+    }
+
     /** The staff-only note goes into the audit details, which sellers never see, and not into the event (TL-33). */
     void cancelled(FulfillmentOrder o) {
         Map<String, Object> data = common(o);

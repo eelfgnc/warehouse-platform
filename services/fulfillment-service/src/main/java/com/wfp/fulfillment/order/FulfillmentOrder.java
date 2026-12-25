@@ -299,6 +299,22 @@ public class FulfillmentOrder {
         changed(userId, now);
     }
 
+    /** Return-to-seller values are final: inventory-service has a copy of them on the quarantine lot (TL-29). */
+    boolean trackingCorrectable() {
+        return type == OrderType.STANDARD && status == OrderStatus.SHIPPED;
+    }
+
+    /** UC-FULFILLMENT-014: status, shipping time and shipping actor stay as they are (BR-1). */
+    void correctTracking(String carrier, String trackingNumber, UUID userId, Instant now) {
+        if (!trackingCorrectable()) {
+            throw new IllegalStateException("The tracking of order " + id + " (" + type + ") cannot be corrected in "
+                    + status);
+        }
+        this.carrier = carrier;
+        this.trackingNumber = trackingNumber;
+        changed(userId, now);
+    }
+
     /** UC-FULFILLMENT-004: the next reservation attempt starts. */
     void retryReservation(UUID userId, Instant now) {
         require(OrderStatus.ON_HOLD);

@@ -338,6 +338,43 @@ class ReturnOrderIntegrationTest extends ShipTestBase {
         assertThat(view.get("trackingNumber").asString()).isEqualTo("TRK-123");
     }
 
+    /** UC-FULFILLMENT-014 AC 6 (TL-29): the values of a shipped return are final; inventory has a copy of them. */
+    @Test
+    void theTrackingOfAShippedReturnCannotBeCorrected() throws Exception {
+        UUID id = returned(decision(product(), "QUANTITY", 1));
+        JsonNode allocation = staffGet(worker, "/" + id).body().get("pickList").get(0);
+        Map<String, Object> pick = new LinkedHashMap<>();
+        pick.put("version", 0);
+        pick.put("allocations", List.of(entry(allocation, 1)));
+        assertThat(pick(id, pick).status()).isEqualTo(200);
+        Map<String, Object> parcel = parcel(List.of());
+        parcel.put("version", 1);
+        assertThat(pack(id, parcel).status()).isEqualTo(200);
+        Map<String, Object> shipment = shipment();
+        shipment.put("version", 2);
+        assertThat(ship(id, shipment).status()).isEqualTo(200);
+        long events = outboxRows(id);
+
+        for (String staff : List.of(staff(UUID.randomUUID(), "WAREHOUSE_MANAGER", warehouseId),
+                staff(UUID.randomUUID(), "ADMIN"))) {
+            var response = mvc.perform(post(OPS + "/" + id + "/correct-tracking").header("Authorization", staff)
+                    .contentType("application/json")
+                    .content("{\"version\":3,\"carrier\":\"UPS\",\"trackingNumber\":\"OTHER\"}"))
+                    .andReturn().getResponse();
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getContentAsString()).contains("INVALID_STATE_TRANSITION");
+        }
+
+        assertThat(row(id)).containsEntry("version", 3L).containsEntry("carrier", "DHL")
+                .containsEntry("tracking_number", "TRK-123");
+        assertThat(outboxRows(id)).isEqualTo(events);
+    }
+
+    private long outboxRows(UUID orderId) {
+        return jdbc.sql("SELECT count(*) FROM outbox_event WHERE payload->>'subject' = ?")
+                .param(orderId.toString()).query(Long.class).single();
+    }
+
     /** BR-4, UC-FULFILLMENT-003 E1 and UC-FULFILLMENT-004: neither cancelled nor tried again. */
     @Test
     void cannotBeCancelledOrRetried() throws Exception {

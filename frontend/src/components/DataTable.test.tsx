@@ -7,6 +7,7 @@ import type { PagedModel } from '../api/paging';
 import { WarehouseTheme } from '../pages/WarehouseTheme';
 import { renderWithProviders } from '../test/render';
 import { DataTable, type DataTableColumn, type TableState } from './DataTable';
+import classes from './DataTable.module.css';
 
 interface Row {
   id: string;
@@ -168,6 +169,27 @@ describe('DataTable', () => {
     content: [{ productId: 'p-1', sku: 'ONE' }],
     page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
   };
+
+  it('marks only warehouse tables for 44 px sort headers, rows and row links', () => {
+    for (const [path, marked] of [
+      ['/warehouse/products', true],
+      ['/seller/products', false],
+    ] as const) {
+      const { container, unmount } = renderWithProviders(
+        <DataTable
+          label="Products"
+          columns={columns}
+          data={pageOf([{ id: '1', sku: 'A-1' }])}
+          state={state}
+          onStateChange={vi.fn()}
+        />,
+        [path],
+      );
+      // the sizes themselves are in DataTable.module.css and were measured in a browser
+      expect(container.getElementsByClassName(classes.touch ?? '')).toHaveLength(marked ? 1 : 0);
+      unmount();
+    }
+  });
 
   it('keys rows by idAccessor', async () => {
     const onRowClick = vi.fn();

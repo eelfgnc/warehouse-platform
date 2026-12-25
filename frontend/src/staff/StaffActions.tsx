@@ -4,7 +4,7 @@ import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { errorMessage } from '../api/problemMessages';
-import { codeOf, isUnconfirmed } from '../inbound/outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
 import { useResetPassword, useRetryStaffProvisioning, useSetStaffActive } from './api';
 import { LeaveGuard } from './LeaveGuard';
 import { OneTimePasswordDialog } from './OneTimePasswordDialog';

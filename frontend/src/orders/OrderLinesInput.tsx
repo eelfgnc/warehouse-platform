@@ -1,6 +1,6 @@
 import { Button, NumberInput, Table, Text } from '@mantine/core';
 import type { UseFormReturnType } from '@mantine/form';
-import { ProductPicker } from '../inbound/ProductPicker';
+import { ProductPicker } from '../components/ProductPicker';
 import { MAX_LINES, type OrderValues } from './formValues';
 
 /** The lines of a new order: one per product (BR-4), only own active products (BR-5). */

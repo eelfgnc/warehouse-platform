@@ -6,13 +6,8 @@ import { Link } from 'react-router-dom';
 import { applyProblemToForm } from '../api/problemForm';
 import { errorMessage } from '../api/problemMessages';
 import { TYPE_OPTIONS } from './labels';
-import {
-  CHANGED_MESSAGE,
-  codeOf,
-  isUnconfirmed,
-  NOT_EMPTY_HINT,
-  STOCK_CHECK_HINT,
-} from './outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
+import { CHANGED_MESSAGE, NOT_EMPTY_HINT, STOCK_CHECK_HINT } from './outcome';
 import type { Location, LocationInput, LocationType } from './types';
 
 const FIELDS = ['warehouseId', 'code', 'type'];

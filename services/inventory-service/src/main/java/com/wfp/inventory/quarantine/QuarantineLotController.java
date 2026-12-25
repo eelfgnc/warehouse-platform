@@ -1,7 +1,12 @@
 package com.wfp.inventory.quarantine;
 
+import com.wfp.inventory.common.error.ApiException;
 import com.wfp.inventory.common.error.dto.ProblemResponse;
+import com.wfp.inventory.common.idempotency.IdempotencyService;
+import com.wfp.inventory.common.idempotency.RequestHasher;
+import com.wfp.inventory.common.security.CurrentUser;
 import com.wfp.inventory.common.security.CurrentUserProvider;
+import com.wfp.inventory.quarantine.dto.DecideQuarantineLotRequest;
 import com.wfp.inventory.quarantine.dto.QuarantineLotDetailResponse;
 import com.wfp.inventory.quarantine.dto.QuarantineLotResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,6 +18,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.List;
@@ -22,14 +28,22 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.json.JsonMapper;
 
-/** Seller view of quarantine lots (UC-INVENTORY-005): no warehouse, location or staff data (ADR-0017 C). */
+/**
+ * Seller view of quarantine lots and the seller's decision (UC-INVENTORY-005, UC-INVENTORY-006): no warehouse, location
+ * or staff data (ADR-0017 C).
+ */
 @RestController
 @RequestMapping("/api/v1/quarantine-lots")
 @Tag(name = "quarantine-lots")
@@ -41,8 +55,14 @@ class QuarantineLotController {
     /** Largest page index that cannot overflow {@code page * size} for size <= 100. */
     private static final int MAX_PAGE = 21_474_836;
 
+    private static final String DECIDE = "decideQuarantineLot";
+
     private final QuarantineLotQueryService service;
+    private final QuarantineDecisionService decisions;
     private final CurrentUserProvider currentUser;
+    private final IdempotencyService idempotency;
+    private final RequestHasher hasher;
+    private final JsonMapper json;
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize(READER)
@@ -80,5 +100,32 @@ class QuarantineLotController {
     @ApiResponse(responseCode = "404", description = "Unknown or another seller's lot (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
     QuarantineLotDetailResponse get(@PathVariable UUID lotId) {
         return service.get(currentUser.require(), lotId);
+    }
+
+    @PostMapping(value = "/{lotId}/decide", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('SELLER')")
+    @Operation(operationId = DECIDE, summary = "Decide what happens to a lot (seller); the decision is final")
+    @Parameter(name = IdempotencyService.HEADER, in = ParameterIn.HEADER, required = true,
+            description = "UUID of this request; a repeated request returns the first answer",
+            schema = @Schema(type = "string", maxLength = 64))
+    @ApiResponse(responseCode = "200", description = "The lot, status DISPOSAL_REQUESTED or RETURN_REQUESTED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = QuarantineLotDetailResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON, wrong types, invalid lotId, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Not a seller (ACCESS_DENIED)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Unknown or another seller's lot (RESOURCE_NOT_FOUND)", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "409", description = "QUARANTINE_DECISION_ALREADY_MADE, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    @ApiResponse(responseCode = "422", description = "RETURN_RECIPIENT_REQUIRED, VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED", content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemResponse.class)))
+    ResponseEntity<?> decide(@PathVariable UUID lotId,
+            @Parameter(hidden = true) @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody DecideQuarantineLotRequest request, HttpServletRequest http) {
+        CurrentUser user = currentUser.require();
+        if (idempotencyKey == null) {
+            throw ApiException.invalidParameter(IdempotencyService.HEADER, "REQUIRED", "is required");
+        }
+        // only the hash of the body is stored with the key; the stored response expires after 24 hours (BR-6)
+        String hash = hasher.hash(DECIDE, http.getRequestURI(), json.writeValueAsString(request));
+        return idempotency.execute(user.userId(), idempotencyKey, DECIDE, hash,
+                () -> ResponseEntity.ok(decisions.decide(user, lotId, request)));
     }
 }

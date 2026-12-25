@@ -15,6 +15,7 @@ import { LOCATION_MANAGERS } from '../locations/paths';
 import StaffOrderRoutes from '../orders/StaffOrderRoutes';
 import { ProductDetailPage } from '../products/ProductDetailPage';
 import { ProductListPage } from '../products/ProductListPage';
+import QuarantineRoutes from '../quarantine/QuarantineRoutes';
 import { STAFF_SELLERS_PATH } from '../sellers/paths';
 import { SellerDetailPage } from '../sellers/SellerDetailPage';
 import { SellerListPage } from '../sellers/SellerListPage';
@@ -37,6 +38,7 @@ export default function WarehouseArea() {
       </Route>
       <Route path="inbound-shipments/:shipmentId/barcodes" element={<UnitBarcodesPage />} />
       <Route path="orders/*" element={<StaffOrderRoutes />} />
+      <Route path="quarantine/*" element={<QuarantineRoutes />} />
       <Route path="sellers" element={<SellerListPage basePath={STAFF_SELLERS_PATH} />} />
       <Route
         path="sellers/:sellerId"

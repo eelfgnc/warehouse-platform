@@ -46,6 +46,7 @@ export const AREAS: readonly Area[] = [
       { label: 'Products', path: '/warehouse/products' },
       { label: 'Sellers', path: '/warehouse/sellers' },
       { label: 'Locations', path: '/warehouse/locations' },
+      { label: 'Quarantine', path: '/warehouse/quarantine' },
     ],
   },
   {

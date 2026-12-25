@@ -5,7 +5,7 @@ import { ApiError } from '../api/problem';
 import { errorMessage } from '../api/problemMessages';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
-import { codeOf } from '../inbound/outcome';
+import { codeOf } from '../api/outcome';
 import { SellerName } from '../inbound/SellerName';
 import { useStaffNames } from '../orders/staffNames';
 import { formatDateTime } from '../products/labels';

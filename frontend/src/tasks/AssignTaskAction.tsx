@@ -4,7 +4,7 @@ import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 import { applyProblemToForm } from '../api/problemForm';
 import { errorMessage } from '../api/problemMessages';
-import { codeOf, isUnconfirmed } from '../inbound/outcome';
+import { codeOf, isUnconfirmed } from '../api/outcome';
 import { useActionDialog } from '../inbound/useActionDialog';
 import { ROLE_LABELS } from '../staff/labels';
 import { useAssignees, useAssignTask } from './api';

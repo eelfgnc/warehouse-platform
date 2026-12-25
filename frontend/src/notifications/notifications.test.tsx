@@ -315,13 +315,20 @@ describe('notification links', () => {
     expect(to('SELLER_APPLICATION')).toBe('/apply');
   });
 
+  it('leads staff, and nobody else, to a task', () => {
+    for (const role of ['WAREHOUSE_WORKER', 'WAREHOUSE_MANAGER', 'ADMIN'] as const) {
+      expect(to('TASK', role)).toBe('/warehouse/tasks/r');
+    }
+    expect(to('TASK', 'SELLER')).toBeUndefined();
+    expect(to('TASK')).toBeUndefined();
+  });
+
   it('has no link without a screen or without access to it', () => {
     expect(to('SELLER_APPLICATION', 'SELLER')).toBeUndefined();
     expect(to('INBOUND_SHIPMENT', 'WAREHOUSE_WORKER')).toBeUndefined();
     expect(to('PRODUCT', 'ADMIN')).toBeUndefined();
     expect(to('FULFILLMENT_ORDER')).toBeUndefined();
     expect(to('QUARANTINE_LOT', 'SELLER')).toBeUndefined();
-    expect(to('TASK', 'WAREHOUSE_MANAGER')).toBeUndefined();
     expect(to(undefined, 'SELLER')).toBeUndefined();
   });
 });

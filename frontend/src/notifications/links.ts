@@ -1,4 +1,5 @@
 import type { Role } from '../auth/roles';
+import { TASKS_PATH } from '../tasks/links';
 import type { Notification } from './api';
 
 export interface NotificationLink {
@@ -8,7 +9,7 @@ export interface NotificationLink {
 
 /**
  * The screen of the linked resource, if the user has one. There is no link for resource types
- * without a screen (quarantine lot, task) and for types that are not known here.
+ * without a screen (quarantine lot) and for types that are not known here.
  */
 export function notificationLink(
   { linkResourceType, linkResourceId }: Notification,
@@ -18,6 +19,12 @@ export function notificationLink(
   const id = encodeURIComponent(linkResourceId);
   const seller = roles.includes('SELLER');
   switch (linkResourceType) {
+    // Sent to the assignee and, without a worker, to the managers of the warehouse (UC-ACTIVITY-005).
+    // A task that is gone for the reader is answered by the task screen itself.
+    case 'TASK':
+      return roles.some((role) => role !== 'SELLER')
+        ? { to: `${TASKS_PATH}/${id}`, label: 'View task' }
+        : undefined;
     case 'SELLER_APPLICATION':
       if (roles.includes('ADMIN')) {
         return { to: `/admin/seller-applications/${id}`, label: 'View application' };

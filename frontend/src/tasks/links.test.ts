@@ -9,8 +9,8 @@ describe('the screen of a task', () => {
     expect(link('RECEIVING')).toBe('/warehouse/inbound-shipments/s1/receive');
     expect(link('INSPECTION', 'IN_PROGRESS')).toBe('/warehouse/inbound-shipments/s1/inspect');
     expect(link('PUT_AWAY')).toBe('/warehouse/inbound-shipments/s1/put-away');
-    expect(link('PICKING')).toBe('/warehouse/orders/s1');
-    expect(link('PACKING')).toBe('/warehouse/orders/s1');
+    expect(link('PICKING')).toBe('/warehouse/orders/s1/pick');
+    expect(link('PACKING', 'IN_PROGRESS')).toBe('/warehouse/orders/s1/pack');
     expect(link('DISPOSAL')).toBeUndefined();
   });
 
@@ -20,5 +20,10 @@ describe('the screen of a task', () => {
     expect(link('INSPECTION', 'CANCELLED')).toBe(shipment);
     expect(link('PUT_AWAY', 'UNASSIGNED')).toBe(shipment);
     expect(link('RECEIVING', 'ASSIGNED', false)).toBe(shipment);
+    const order = '/warehouse/orders/s1';
+    expect(link('PICKING', 'COMPLETED')).toBe(order);
+    expect(link('PACKING', 'CANCELLED')).toBe(order);
+    expect(link('PICKING', 'UNASSIGNED')).toBe(order);
+    expect(link('PACKING', 'ASSIGNED', false)).toBe(order);
   });
 });

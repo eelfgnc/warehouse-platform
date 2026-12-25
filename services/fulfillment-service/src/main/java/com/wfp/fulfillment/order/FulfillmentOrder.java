@@ -208,6 +208,28 @@ public class FulfillmentOrder {
         return order;
     }
 
+    /**
+     * The return of a quarantine lot (UC-FULFILLMENT-007): ready for picking at once, without a reservation. A system
+     * action, so it has no creator.
+     */
+    static FulfillmentOrder returnToSeller(String orderNumber, UUID sellerId, UUID quarantineLotId, UUID warehouseId,
+                                           Recipient recipient, Instant now) {
+        var order = new FulfillmentOrder();
+        order.id = Ids.newId();
+        order.orderNumber = orderNumber;
+        order.sellerId = sellerId;
+        order.type = OrderType.RETURN_TO_SELLER;
+        order.status = OrderStatus.READY_FOR_PICKING;
+        order.quarantineLotId = quarantineLotId;
+        order.warehouseId = warehouseId;
+        order.reservationAttempts = 1; // the column's minimum; never shown, as the order is never on hold
+        order.readyForPickingAt = now;
+        order.createdAt = now;
+        order.updatedAt = now;
+        order.recipient = new OrderRecipient(order, recipient);
+        return order;
+    }
+
     /** UC-FULFILLMENT-005: inventory has reserved the stock and chosen the warehouse. A system action. */
     void readyForPicking(UUID warehouseId, UUID reservationId, Instant readyAt, Instant now) {
         require(OrderStatus.AWAITING_RESERVATION);

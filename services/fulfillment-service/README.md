@@ -57,6 +57,17 @@ is stored, its lines are checked against the read model and inventory-service is
 that call. If inventory gives no usable answer, the request is `503` and nothing is stored. Recipient data is personal
 data: it goes into no log, event or audit entry (only the country).
 
+## Return-to-seller orders (UC-FULFILLMENT-007)
+
+The service consumes `inventory.QuarantineDispositionDecided.v1` from `inventory.quarantine-lot.events`. A
+`RETURN_TO_SELLER` decision creates an `RS-` order that is `READY_FOR_PICKING` at once, with the decision's return
+address, one line and the lot (location and units) as its pick list; it publishes `FulfillmentOrderCreated` and
+`FulfillmentOrderReadyForPicking` and the audit entry `RETURN_TO_SELLER_ORDER_CREATED`. There is no reservation and no
+REST endpoint to create one. A deactivated product is no obstacle. A `DISPOSE` decision is recorded in the inbox and
+ignored, and a lot never gets a second order. Picking, packing and shipping work as for standard orders; cancelling
+is refused. A product that is not in the read model yet is retried; an unusable payload (incomplete recipient, units
+that do not fit, a quantity above 100 000) goes to `inventory.quarantine-lot.events.dlt` without retries.
+
 ## Reservation results and retry (UC-FULFILLMENT-004 to 006)
 
 The service consumes `inventory.reservation.events`. `InventoryReserved` sets the warehouse, stores the pick list and

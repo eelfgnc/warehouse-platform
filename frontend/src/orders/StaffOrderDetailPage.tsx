@@ -17,6 +17,7 @@ import { PickOrderButton } from './PickOrderButton';
 import { STAFF_ORDERS_PATH } from './staffAccess';
 import { useStaffOrder } from './staffApi';
 import { StaffCancelOrderAction } from './StaffCancelOrderAction';
+import { StaffCorrectTrackingAction } from './StaffCorrectTrackingAction';
 import { staffCancelledByLabel, staffCancelReasonLabel } from './staffLabels';
 import { useStaffNames } from './staffNames';
 import { StaffPickList } from './StaffPickList';
@@ -33,7 +34,8 @@ function Details({ label, rows }: { label: string; rows: Row[] }) {
         {rows.map(([name, value]) => (
           <Table.Tr key={name}>
             <Table.Th w={220}>{name}</Table.Th>
-            <Table.Td>{value}</Table.Td>
+            {/* carrier and tracking number are free text: a long one must not widen the page */}
+            <Table.Td style={{ overflowWrap: 'anywhere' }}>{value}</Table.Td>
           </Table.Tr>
         ))}
       </Table.Tbody>
@@ -179,6 +181,7 @@ function Order({ order, refresh }: { order: StaffOrder; refresh: ReactNode }) {
           <PickOrderButton order={order} />
           <PackShipButtons order={order} />
           <StaffCancelOrderAction order={order} />
+          <StaffCorrectTrackingAction order={order} />
         </Group>
       </Group>
       {order.status === 'ON_HOLD' && <Hold order={order} />}
@@ -206,7 +209,7 @@ function Order({ order, refresh }: { order: StaffOrder; refresh: ReactNode }) {
   );
 }
 
-/** UC-FULFILLMENT-009, detail, with the cancellation of UC-FULFILLMENT-003. */
+/** UC-FULFILLMENT-009, detail, with the actions of UC-FULFILLMENT-003 and 014. */
 export function StaffOrderDetailPage() {
   const { orderId = '' } = useParams();
   return <StaffOrderDetail key={orderId} orderId={orderId} />;

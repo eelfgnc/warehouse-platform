@@ -4,7 +4,12 @@ import { useAuth } from 'react-oidc-context';
 import { createApiClient } from '../api/client';
 import type { paths } from '../api/generated/fulfillment-service';
 import { unwrap } from '../api/problem';
-import type { PickInput, StaffCancelOrderInput, StaffOrderListQuery } from './staffTypes';
+import type {
+  CorrectTrackingInput,
+  PickInput,
+  StaffCancelOrderInput,
+  StaffOrderListQuery,
+} from './staffTypes';
 
 export const keys = {
   lists: ['fulfillment-orders', 'ops', 'list'] as const,
@@ -45,19 +50,50 @@ export function useStaffOrder(id: string) {
 }
 
 /**
- * UC-FULFILLMENT-003, staff path. The same content keeps its `Idempotency-Key`: repeating a command
- * whose answer was lost gets the first answer back instead of a conflict.
+ * The same content keeps its `Idempotency-Key`: repeating a command whose answer was lost gets the
+ * first answer back instead of a conflict.
  */
-export function useStaffCancelOrder(id: string) {
-  const api = useFulfillmentApi();
-  const client = useQueryClient();
+function useContentKeys() {
   const keysByContent = useRef(new Map<string, string>());
-  const keyFor = (body: object) => {
+  return (body: object) => {
     const content = JSON.stringify(body);
     const key = keysByContent.current.get(content) ?? crypto.randomUUID();
     keysByContent.current.set(content, key);
     return key;
   };
+}
+
+/** UC-FULFILLMENT-014. */
+export function useCorrectTracking(id: string) {
+  const api = useFulfillmentApi();
+  const client = useQueryClient();
+  const keyFor = useContentKeys();
+  return useMutation({
+    mutationFn: async (body: CorrectTrackingInput) =>
+      unwrap(
+        await api.POST('/api/v1/ops/fulfillment-orders/{orderId}/correct-tracking', {
+          params: { path: { orderId: id }, header: { 'Idempotency-Key': keyFor(body) } },
+          body,
+        }),
+      ),
+    // the lists show neither carrier nor tracking number
+    onSuccess: async (order) => {
+      // a read that is still running may carry the state before this change
+      await client.cancelQueries({ queryKey: keys.detail(order.id) });
+      client.setQueryData(keys.detail(order.id), order);
+    },
+    // the order shown may be outdated: read it again
+    onError: () => {
+      void client.invalidateQueries({ queryKey: keys.detail(id) });
+    },
+  });
+}
+
+/** UC-FULFILLMENT-003, staff path. */
+export function useStaffCancelOrder(id: string) {
+  const api = useFulfillmentApi();
+  const client = useQueryClient();
+  const keyFor = useContentKeys();
   return useMutation({
     mutationFn: async (body: StaffCancelOrderInput) =>
       unwrap(

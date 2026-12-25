@@ -24,3 +24,13 @@ export function useCanCancelOrder(order: StaffOrder): boolean {
   }
   return roles.includes('WAREHOUSE_MANAGER') && withWarehouse;
 }
+
+/**
+ * UC-FULFILLMENT-014 BR-2, BR-7: managers and admins, shipped standard orders. A manager only gets
+ * to see orders of the own warehouses.
+ */
+export function useCanCorrectTracking(order: StaffOrder): boolean {
+  const roles = useCurrentUser()?.roles ?? [];
+  if (order.type !== 'STANDARD' || order.status !== 'SHIPPED') return false;
+  return roles.includes('ADMIN') || roles.includes('WAREHOUSE_MANAGER');
+}

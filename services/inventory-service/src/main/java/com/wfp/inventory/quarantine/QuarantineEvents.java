@@ -21,6 +21,7 @@ class QuarantineEvents {
     static final String CREATED = "inventory.QuarantineLotCreated.v1";
     static final String DECIDED = "inventory.QuarantineDispositionDecided.v1";
     static final String DISPOSED = "inventory.QuarantineLotDisposed.v1";
+    static final String RETURNED = "inventory.QuarantineLotReturned.v1";
 
     private final QuarantineLotRepository lots;
     private final OutboxPublisher outbox;
@@ -104,6 +105,25 @@ class QuarantineEvents {
         details.put("sku", lot.sku());
         details.put("quantity", lot.quantity());
         audit.record("QUARANTINE_DISPOSED", "QUARANTINE_LOT", lot.id(), lot.sellerId(), lot.warehouseId(), details);
+    }
+
+    /** Consumed from fulfillment, so the audit actor is the system. The recipient is not repeated here. */
+    void returned(QuarantineLotRepository.Lot lot, ReturnShipment shipment) {
+        Map<String, Object> data = common(lot);
+        data.put("returnOrderId", shipment.orderId().toString());
+        data.put("carrier", shipment.carrier());
+        data.put("trackingNumber", shipment.trackingNumber());
+        data.put("returnedAt", Timestamps.format(shipment.shippedAt()));
+        String id = lot.id().toString();
+        outbox.publish(new OutboundEvent(TOPIC, id, RETURNED, id, lot.sellerId(), data));
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("lotNumber", lot.lotNumber());
+        details.put("returnOrderId", shipment.orderId().toString());
+        details.put("carrier", shipment.carrier());
+        details.put("trackingNumber", shipment.trackingNumber());
+        audit.recordAsSystem("QUARANTINE_RETURNED", "QUARANTINE_LOT", lot.id(), lot.sellerId(), lot.warehouseId(),
+                details);
     }
 
     /** The common lot fields of an existing lot. */

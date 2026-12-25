@@ -89,7 +89,8 @@ product dead-letters the whole event. A line gets one lot, also after a replay.
 
 `GET /api/v1/quarantine-lots[/{lotId}]` is the seller view (`SELLER`, `ADMIN`), without warehouse, location or staff
 data; `GET /api/v1/ops/quarantine-lots[/{lotId}]` is the staff view, limited to the caller's `warehouse_ids`.
-Lots also come from `DAMAGED` adjustments (below) and behave the same. Return is a later issue.
+Lots also come from `DAMAGED` adjustments (below) and behave the same. A returned lot is closed by its return-to-seller
+order (see picking, packing and shipping).
 
 `POST /api/v1/quarantine-lots/{lotId}/decide` (UC-INVENTORY-006, `SELLER`, `Idempotency-Key` required) records the
 seller's final decision: `DISPOSE` sets `DISPOSAL_REQUESTED`, `RETURN_TO_SELLER` with a complete recipient sets
@@ -148,11 +149,19 @@ ID, so they cannot miss each other. The rows are never deleted.
 fall at the allocated locations and in the product total (`available` stays), units become `PICKED` and lose their
 location, the ledger gets `PICK` rows and the reservation is `CONSUMED`. `picked[]` must equal the allocations.
 `FulfillmentOrderPacked` moves the listed units `PICKED -> PACKED`, `FulfillmentOrderShipped` `PACKED -> SHIPPED`; all
-listed units or none. Nothing is published or audited.
+listed units or none. Nothing is published or audited for a standard order.
 
-A pick without an `ACTIVE` reservation, a pick that differs from it, a unit of another order or in another status, and
-for now a pick or shipment of a return-to-seller order (#144) go to the dead-letter topic without retries. After the
-cause is fixed they can be replayed from there, in their order per fulfillment order.
+A return-to-seller order takes the goods of its lot (`quarantineLotId`, `com.wfp.inventory.quarantine`), with the
+`product_stock` row and then the lot locked. Picking sets the lot's `return_order_id` and `return_picked_at` and moves its
+units `QUARANTINED -> PICKED` without a location, so the location is no longer occupied; the lot stays
+`RETURN_REQUESTED` and in the `quarantined` total. `picked[]` must be exactly the lot. Packing moves the units like any
+order. Shipping turns them `RETURNED_TO_SELLER`, sets the lot `RETURNED` with carrier and tracking number, lowers
+`quarantined` (ledger `QUARANTINE_RETURNED`, source the order) and writes `inventory.QuarantineLotReturned.v1` and the
+audit entry `QUARANTINE_RETURNED`. A return order whose goods are missing or damaged stays open here (#357).
+
+A pick without an `ACTIVE` reservation or a lot waiting for its return, a pick that differs from it, a second pick, a
+shipment of a lot its order did not pick and a unit of another order or in another status go to the dead-letter topic
+without retries. After the cause is fixed they can be replayed from there, in their order per fulfillment order.
 
 ## Seller views (UC-INVENTORY-001, UC-INVENTORY-002)
 

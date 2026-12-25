@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wfp.inventory.common.inbox.NonRetryableEventException;
+import com.wfp.inventory.quarantine.QuarantineReturnService;
 import com.wfp.inventory.reservation.OrderPicked.Picked;
 import com.wfp.inventory.reservation.ReservationRepository.AllocatedItem;
 import com.wfp.inventory.reservation.ReservationRepository.Reservation;
@@ -32,11 +33,13 @@ class PickServiceTest {
     private final StockRepository stock = mock(StockRepository.class);
     private final ReservationRepository reservations = mock(ReservationRepository.class);
     private final ConsumptionRepository repository = mock(ConsumptionRepository.class);
-    private final PickService service = new PickService(stock, reservations, repository);
+    private final QuarantineReturnService returns = mock(QuarantineReturnService.class);
+    private final PickService service = new PickService(stock, reservations, repository, returns);
 
     private final UUID order = UUID.randomUUID();
     private final Reservation reservation = new Reservation(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
     private final UUID product = UUID.randomUUID();
+    private final UUID lot = UUID.randomUUID();
     private final AllocatedItem first = item(2);
     private final AllocatedItem second = item(3);
 
@@ -71,21 +74,31 @@ class PickServiceTest {
         verifyNoInteractions(repository);
     }
 
-    /** E2, tenancy and return orders (#144): nothing is locked or written. */
+    /** E2 and tenancy: nothing is locked or written. */
     @Test
-    void anUnknownOrderForeignSellerOrReturnOrderIsRefused() {
+    void anUnknownOrderOrForeignSellerIsRefused() {
         OrderPicked unknown = picked(reservation.sellerId(), OrderToReserve.OrderType.STANDARD);
         assertThatThrownBy(() -> service.consume(unknown)).isInstanceOf(NonRetryableEventException.class);
         found(ReservationStatus.ACTIVE);
         assertThatThrownBy(() -> service.consume(picked(UUID.randomUUID(), OrderToReserve.OrderType.STANDARD)))
                 .isInstanceOf(NonRetryableEventException.class);
-        assertThatThrownBy(() -> service.consume(
-                picked(reservation.sellerId(), OrderToReserve.OrderType.RETURN_TO_SELLER)))
-                .isInstanceOf(NonRetryableEventException.class);
 
         verify(stock, never()).lockProducts(any(), any());
         verify(repository, never()).pickProductStock(any(), anyInt());
         verifyNoInteractions(repository);
+    }
+
+    /** UC-016 criterion 4: a return order picks from its quarantine lot, not from a reservation. */
+    @Test
+    void aReturnOrderPicksItsLot() {
+        OrderPicked event = picked(reservation.sellerId(), OrderToReserve.OrderType.RETURN_TO_SELLER);
+
+        service.consume(event);
+
+        verify(returns).pick(event.quarantineLotId(), order, reservation.sellerId(), List.of(
+                new QuarantineReturnService.PickedGoods(product, first.locationId(), 2, List.of()),
+                new QuarantineReturnService.PickedGoods(product, second.locationId(), 3, List.of())), AT);
+        verifyNoInteractions(stock, reservations, repository);
     }
 
     private void found(ReservationStatus status) {
@@ -96,7 +109,7 @@ class PickServiceTest {
     }
 
     private OrderPicked picked(UUID seller, OrderToReserve.OrderType type) {
-        return new OrderPicked(order, seller, type, List.of(
+        return new OrderPicked(order, seller, type, lot, List.of(
                 new Picked(product, first.locationId(), 2, List.of()),
                 new Picked(product, second.locationId(), 3, List.of())), AT);
     }

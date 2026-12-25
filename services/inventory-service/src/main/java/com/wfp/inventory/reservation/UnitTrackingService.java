@@ -1,6 +1,7 @@
 package com.wfp.inventory.reservation;
 
 import com.wfp.inventory.common.inbox.NonRetryableEventException;
+import com.wfp.inventory.quarantine.QuarantineReturnService;
 import com.wfp.inventory.reservation.ConsumptionRepository.OutboundUnit;
 import com.wfp.inventory.unit.UnitHistoryCause;
 import com.wfp.inventory.unit.UnitStatus;
@@ -14,8 +15,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC-INVENTORY-017 for standard orders: serialized units follow packing and shipping. No counter changes (the stock
- * left at picking), so no product is locked: the order, then the units by ID. Either every listed unit moves or none.
+ * UC-INVENTORY-017: serialized units follow packing and shipping. Either every listed unit moves or none. Packing, and
+ * shipping a standard order, change no counter (the stock left at picking), so no product is locked: the order, then
+ * the units by ID. Shipping a return-to-seller order closes its lot ({@link QuarantineReturnService}).
  */
 @Service
 @RequiredArgsConstructor
@@ -23,6 +25,7 @@ class UnitTrackingService {
 
     private final ReservationRepository reservations;
     private final ConsumptionRepository repository;
+    private final QuarantineReturnService returns;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void packed(OrderPacked event) {
@@ -33,8 +36,9 @@ class UnitTrackingService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void shipped(OrderShipped event) {
         if (event.orderType() == OrderToReserve.OrderType.RETURN_TO_SELLER) {
-            // the lot would have to be closed too (issue #144); no lot can be RETURN_REQUESTED before that (E2)
-            throw new NonRetryableEventException("Return order " + event.orderId() + " has no lot to complete");
+            returns.ship(event.quarantineLotId(), event.orderId(), event.sellerId(), event.unitIds(),
+                    event.carrier(), event.trackingNumber(), event.shippedAt());
+            return;
         }
         move(event.orderId(), event.sellerId(), event.unitIds(), UnitStatus.PACKED, UnitStatus.SHIPPED,
                 UnitHistoryCause.SHIPPED, event.shippedAt());

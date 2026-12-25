@@ -9,14 +9,19 @@ import java.util.UUID;
 /**
  * The fields inventory reads from {@code fulfillment.FulfillmentOrderPicked.v1} (architecture/services/events.md). A
  * missing field dead-letters the event without retries (TL-9).
+ *
+ * @param quarantineLotId the lot the goods come from; required for a return-to-seller order, else unused
  */
-record OrderPicked(UUID orderId, UUID sellerId, OrderToReserve.OrderType orderType, List<Picked> picked,
-                   Instant pickedAt) {
+record OrderPicked(UUID orderId, UUID sellerId, OrderToReserve.OrderType orderType, UUID quarantineLotId,
+                   List<Picked> picked, Instant pickedAt) {
 
     OrderPicked {
         requireNonNull(orderId, "orderId");
         requireNonNull(sellerId, "sellerId");
         requireNonNull(orderType, "orderType");
+        if (orderType == OrderToReserve.OrderType.RETURN_TO_SELLER) {
+            requireNonNull(quarantineLotId, "quarantineLotId");
+        }
         picked = List.copyOf(requireNonNull(picked, "picked"));
         requireNonNull(pickedAt, "pickedAt");
     }

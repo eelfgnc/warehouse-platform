@@ -4,6 +4,8 @@ import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { SellerName } from '../inbound/SellerName';
 import { singleFilter, useListState } from '../lists/useListState';
 import { LOCATIONS_PATH } from '../locations/paths';
+import { useCanAdjustStock } from '../stock-adjustments/access';
+import { adjustPath } from '../stock-adjustments/paths';
 import { moveFromPath } from '../stock-moves/paths';
 import { formatDateTime, TRACKING_MODE_LABELS } from '../products/labels';
 import { useWarehouses } from '../warehouses/api';
@@ -43,6 +45,7 @@ export function StaffStockListPage() {
     includeEmpty: includeEmpty || undefined,
   });
   const warehouses = useWarehouses(WAREHOUSE_SORT).data;
+  const canAdjust = useCanAdjustStock();
   const codes = new Map(warehouses?.map((w) => [w.id, w.code]));
   const filtered = Object.values(ids).some(Boolean);
 
@@ -102,6 +105,23 @@ export function StaffStockListPage() {
           '-'
         ),
     },
+    ...(canAdjust
+      ? [
+          {
+            accessor: 'adjust',
+            title: 'Adjust',
+            render: (s: StaffStockItem) => (
+              <Anchor
+                component={Link}
+                to={adjustPath(s.productId, s.locationId)}
+                aria-label={`Adjust ${s.sku ?? 'this product'} at ${s.locationCode ?? 'this location'}`}
+              >
+                Adjust
+              </Anchor>
+            ),
+          },
+        ]
+      : []),
     {
       accessor: 'warehouseId',
       title: 'Warehouse',

@@ -1,5 +1,6 @@
 import { Pagination, Stack, Table, Text, Title } from '@mantine/core';
 import { useState } from 'react';
+import { AttachmentGallery } from '../attachments/AttachmentGallery';
 import { OUTCOME_LABELS, REJECTION_REASON_LABELS } from './labels';
 import type { ShipmentLine } from './types';
 
@@ -10,7 +11,9 @@ const PAGE_SIZE = 20;
  * sends neither before the inspection, so nothing is shown then.
  */
 export function InspectionResult({ lines }: { lines: ShipmentLine[] }) {
-  const inspected = lines.filter((line) => line.rejections.length > 0 || line.units.length > 0);
+  const inspected = lines.filter(
+    (line) => line.rejections.length > 0 || line.units.length > 0 || line.attachmentIds.length > 0,
+  );
   if (inspected.length === 0) return null;
   return (
     <>
@@ -52,6 +55,7 @@ function LineResult({ line }: { line: ShipmentLine }) {
         </Table.ScrollContainer>
       )}
       {line.units.length > 0 && <Units title={title} units={line.units} />}
+      <AttachmentGallery ids={line.attachmentIds} label={`Photos, ${title}`} />
     </Stack>
   );
 }

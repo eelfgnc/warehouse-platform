@@ -10,9 +10,19 @@ import type { Target } from './moveValues';
 /** How many locations are offered to tap; the others are found by their code. */
 const OFFERED = 8;
 
+/** Why a location of the warehouse cannot be taken; the words belong to what it is wanted for. */
+const MOVE_RULES = {
+  deactivated: 'is deactivated, so nothing can be moved there.',
+  storageOnly: 'Stock can only be moved to a storage location.',
+};
+
 interface Props {
   warehouseId: string;
-  sourceId: string;
+  /** A location that cannot be taken because the stock is there. */
+  sourceId?: string;
+  label?: string;
+  rules?: typeof MOVE_RULES;
+  autoFocus?: boolean;
   value: Target | null;
   onChange: (value: Target | null) => void;
   error: ReactNode;
@@ -30,6 +40,9 @@ export function TargetLocationField({
   onChange,
   error,
   inputRef,
+  label = 'Target location',
+  rules = MOVE_RULES,
+  autoFocus = true,
 }: Props) {
   const [text, setText] = useState('');
   const [refused, setRefused] = useState<string>();
@@ -66,10 +79,10 @@ export function TargetLocationField({
       else if (found.id === sourceId) {
         setRefused(`${found.code} is where the stock is now. Scan another location.`);
       } else if (!found.active) {
-        setRefused(`${found.code} is deactivated, so nothing can be moved there.`);
+        setRefused(`${found.code} ${rules.deactivated}`);
       } else if (found.type !== 'STORAGE') {
         setRefused(
-          `${found.code} is a ${TYPE_LABELS[found.type].toLowerCase()} location. Stock can only be moved to a storage location.`,
+          `${found.code} is a ${TYPE_LABELS[found.type].toLowerCase()} location. ${rules.storageOnly}`,
         );
       } else take({ id: found.id, code: found.code });
     } catch (e) {
@@ -106,9 +119,9 @@ export function TargetLocationField({
       <Group align="flex-end">
         <TextInput
           ref={inputRef}
-          label="Target location"
+          label={label}
           description="Scan or type its code and press Enter, or choose below"
-          autoFocus
+          autoFocus={autoFocus}
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}

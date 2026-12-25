@@ -12,10 +12,18 @@ interface Props {
   value: string | null;
   onChange: (value: string | null) => void;
   error?: ReactNode;
+  /** What cannot be done without such a location. */
+  without?: string;
 }
 
-/** The one place for everything the inspection rejects (BR-3). */
-export function QuarantineLocationSelect({ warehouseId, value, onChange, error }: Props) {
+/** An active quarantine location: for what an inspection rejects, or for damaged stock. */
+export function QuarantineLocationSelect({
+  warehouseId,
+  value,
+  onChange,
+  error,
+  without = 'rejected goods cannot be recorded',
+}: Props) {
   const locations = useQuarantineLocations(warehouseId);
   const canMaintain = useCanMaintainLocations();
   const found = locations.data;
@@ -40,9 +48,7 @@ export function QuarantineLocationSelect({ warehouseId, value, onChange, error }
     return (
       <Alert color="orange" role="alert" title="No quarantine location">
         <Stack gap="xs" align="flex-start">
-          <Text>
-            This warehouse has no active quarantine location, so rejected goods cannot be recorded.
-          </Text>
+          <Text>This warehouse has no active quarantine location, so {without}.</Text>
           {canMaintain ? (
             <Anchor
               component={Link}

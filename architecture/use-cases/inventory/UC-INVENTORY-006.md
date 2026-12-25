@@ -25,7 +25,7 @@
 3. inventory-service handles the idempotency key, loads the lot filtered by the token's `seller_id`, checks status `AWAITING_DECISION` and `version`, validates the body.
 4. In one transaction it stores `decision`, `decidedAt`, `decidedBy`, the return recipient (for `RETURN_TO_SELLER`), sets status `DISPOSAL_REQUESTED` (for `DISPOSE`) or `RETURN_REQUESTED` (for `RETURN_TO_SELLER`), increments `version`, writes `inventory.QuarantineDispositionDecided.v1` and audit `QUARANTINE_DECISION_MADE` to the outbox, and completes the idempotency record.
 5. It returns `200 OK` with the seller view of the lot.
-6. Asynchronously: for `DISPOSE`, warehouse-service creates a DISPOSAL task; for `RETURN_TO_SELLER`, fulfillment-service creates a return-to-seller order (`RS-`); activity-service notifies.
+6. Asynchronously: for `DISPOSE`, warehouse-service creates a DISPOSAL task; for `RETURN_TO_SELLER`, fulfillment-service creates a return-to-seller order (`RS-`); activity-service cancels the 14-day reminder and sends no notification.
 
 ```mermaid
 sequenceDiagram

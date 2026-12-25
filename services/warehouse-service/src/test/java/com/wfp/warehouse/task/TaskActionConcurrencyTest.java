@@ -197,7 +197,9 @@ class TaskActionConcurrencyTest extends TaskApiTestBase {
 
         assertThat(overlap(lockStaff(assignedFirst), List.of(call(() -> assign(admin(), task, assignedFirst, 0)),
                 call(() -> deactivate(assignedFirst))))).containsExactly("200", "200");
-        assertThat(assigneeOf(task)).isEqualTo(assignedFirst);
+        // the assignment came first, so the deactivation takes the task away again; nobody else is left
+        assertThat(statusOf(task)).isEqualTo("UNASSIGNED");
+        assertThat(historyRowsOf(task)).isEqualTo(2);
     }
 
     @Test

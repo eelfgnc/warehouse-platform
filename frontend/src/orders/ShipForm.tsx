@@ -182,15 +182,16 @@ export function ShipForm({ order }: { order: StaffOrder }) {
           label="Carrier"
           autoComplete="off"
           withAsterisk
-          autoFocus
           maw={420}
           disabled={locked}
           ref={carrierField}
           {...form.getInputProps('carrier')}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && form.getValues().carrier.trim()) {
-              goTo(trackingField.current);
-            }
+            if (event.key !== 'Enter' || !form.getValues().carrier.trim()) return;
+            // not selected: a number that is already there must not be replaced by the next key
+            const tracking = trackingField.current;
+            tracking?.focus();
+            tracking?.setSelectionRange(tracking.value.length, tracking.value.length);
           }}
         />
         <TextInput
@@ -200,6 +201,8 @@ export function ShipForm({ order }: { order: StaffOrder }) {
           autoCapitalize="off"
           spellCheck={false}
           withAsterisk
+          // a scan right after opening the page belongs here, not into the carrier
+          autoFocus
           maw={420}
           disabled={locked}
           ref={trackingField}

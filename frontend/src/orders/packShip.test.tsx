@@ -408,21 +408,27 @@ describe('shipping (UC-FULFILLMENT-012)', () => {
     const { user } = await openShip();
     const carrier = field(/^Carrier/);
     const tracking = field(/^Tracking number/);
-    expect(carrier).toHaveFocus();
+    // a scan right after opening the page is a tracking number: the carrier is asked for
+    expect(tracking).toHaveFocus();
     await user.keyboard('{Enter}');
-    expect(carrier).toHaveFocus();
-
-    // scanned first: the carrier is asked for
-    await user.click(tracking);
+    expect(tracking).toHaveFocus();
     await user.keyboard('AAA111{Enter}');
     expect(carrier).toHaveFocus();
     expect(screen.getByText('Enter the carrier')).toBeInTheDocument();
 
+    // back from the carrier the number is kept, not selected to be replaced by the next key
     await user.keyboard('UPS{Enter}');
     expect(tracking).toHaveFocus();
-    // a second scan replaces the first
-    await user.keyboard('BBB222{Enter}{Enter}');
+    await user.keyboard('9');
+    expect(tracking).toHaveValue('AAA1119');
+    // after Enter in the number itself, a second scan replaces the first
+    await user.keyboard('{Enter}BBB222{Enter}{Enter}');
     expect(tracking).toHaveValue('BBB222');
+
+    // also when the number was selected before the carrier was corrected
+    await user.click(carrier);
+    await user.keyboard('{Enter}3');
+    expect(tracking).toHaveValue('BBB2223');
 
     // focus on the button: the scan must not press it
     act(() => confirmShipment().focus());

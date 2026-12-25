@@ -87,8 +87,15 @@ yet; the quarantine location must be (retried, then dead-lettered). An existing 
 product dead-letters the whole event. A line gets one lot, also after a replay.
 
 `GET /api/v1/quarantine-lots[/{lotId}]` is the seller view (`SELLER`, `ADMIN`), without warehouse, location or staff
-data; `GET /api/v1/ops/quarantine-lots[/{lotId}]` is the staff view, limited to the caller's `warehouse_ids`. Decision,
-disposal, return and lots from `DAMAGED` adjustments are later issues.
+data; `GET /api/v1/ops/quarantine-lots[/{lotId}]` is the staff view, limited to the caller's `warehouse_ids`.
+Disposal, return and lots from `DAMAGED` adjustments are later issues.
+
+`POST /api/v1/quarantine-lots/{lotId}/decide` (UC-INVENTORY-006, `SELLER`, `Idempotency-Key` required) records the
+seller's final decision: `DISPOSE` sets `DISPOSAL_REQUESTED`, `RETURN_TO_SELLER` with a complete recipient sets
+`RETURN_REQUESTED`. The lot row is locked, so there is one decision per lot. It publishes
+`inventory.QuarantineDispositionDecided.v1` and the audit entry `QUARANTINE_DECISION_MADE`; counters and units do not
+change. The recipient is personal data: it is in the lot, the event and (24 hours) the idempotency record, never in logs
+or audit details.
 
 ## Availability check (UC-INVENTORY-011)
 

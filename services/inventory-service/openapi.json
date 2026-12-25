@@ -79,6 +79,113 @@
         }
       }
     },
+    "/api/v1/quarantine-lots/{lotId}/decide" : {
+      "post" : {
+        "tags" : [ "quarantine-lots" ],
+        "summary" : "Decide what happens to a lot (seller); the decision is final",
+        "operationId" : "decideQuarantineLot",
+        "parameters" : [ {
+          "name" : "lotId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "UUID of this request; a repeated request returns the first answer",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "maxLength" : 64
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DecideQuarantineLotRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "The lot, status DISPOSAL_REQUESTED or RETURN_REQUESTED",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/QuarantineLotDetailResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Malformed JSON, wrong types, invalid lotId, or a missing or invalid Idempotency-Key (MALFORMED_REQUEST, VALIDATION_FAILED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "UNAUTHENTICATED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Not a seller (ACCESS_DENIED)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Unknown or another seller's lot (RESOURCE_NOT_FOUND)",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "QUARANTINE_DECISION_ALREADY_MADE, CONCURRENT_MODIFICATION, IDEMPOTENCY_KEY_IN_PROGRESS",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          },
+          "422" : {
+            "description" : "RETURN_RECIPIENT_REQUIRED, VALIDATION_FAILED, IDEMPOTENCY_KEY_REUSED",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock-summaries" : {
       "get" : {
         "tags" : [ "stock-summaries" ],
@@ -1258,6 +1365,265 @@
         },
         "required" : [ "availableTotal", "productId", "reason", "requested" ]
       },
+      "DecideQuarantineLotRequest" : {
+        "type" : "object",
+        "properties" : {
+          "version" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "The current version of the lot"
+          },
+          "decision" : {
+            "type" : "string",
+            "enum" : [ "DISPOSE", "RETURN_TO_SELLER" ]
+          },
+          "returnRecipient" : {
+            "$ref" : "#/components/schemas/QuarantineReturnRecipientRequest",
+            "description" : "Required for RETURN_TO_SELLER, not allowed for DISPOSE"
+          }
+        },
+        "required" : [ "decision", "version" ]
+      },
+      "QuarantineReturnAddressRequest" : {
+        "type" : "object",
+        "properties" : {
+          "line1" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "line2" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "city" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "postalCode" : {
+            "type" : "string",
+            "maxLength" : 20,
+            "minLength" : 0
+          },
+          "region" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "country" : {
+            "type" : "string",
+            "description" : "ISO 3166-1 alpha-2",
+            "example" : "US"
+          }
+        },
+        "required" : [ "city", "country", "line1", "postalCode" ]
+      },
+      "QuarantineReturnRecipientRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "phone" : {
+            "type" : "string",
+            "description" : "E.164",
+            "example" : "+15551234567",
+            "pattern" : "^\\+[1-9][0-9]{1,14}$"
+          },
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0
+          },
+          "address" : {
+            "$ref" : "#/components/schemas/QuarantineReturnAddressRequest"
+          }
+        },
+        "required" : [ "address", "email", "name", "phone" ]
+      },
+      "QuarantineLotDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "lotId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lotNumber" : {
+            "type" : "string"
+          },
+          "productId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "trackingMode" : {
+            "type" : "string",
+            "enum" : [ "QUANTITY", "SERIALIZED" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "AWAITING_DECISION", "DISPOSAL_REQUESTED", "RETURN_REQUESTED", "DISPOSED", "RETURNED" ]
+          },
+          "sourceType" : {
+            "type" : "string",
+            "enum" : [ "INSPECTION", "ADJUSTMENT" ]
+          },
+          "sourceShipmentNumber" : {
+            "type" : "string",
+            "description" : "Lots from an inspection only"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "reasons" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/QuarantineLotReason"
+            }
+          },
+          "attachmentIds" : {
+            "type" : "array",
+            "description" : "Photos in attachment-service",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "units" : {
+            "type" : "array",
+            "description" : "Serialized lots only",
+            "items" : {
+              "$ref" : "#/components/schemas/QuarantineLotUnit"
+            }
+          },
+          "decision" : {
+            "type" : "string",
+            "enum" : [ "DISPOSE", "RETURN_TO_SELLER" ]
+          },
+          "decidedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "returnRecipient" : {
+            "$ref" : "#/components/schemas/QuarantineReturnRecipient",
+            "description" : "Only after the decision RETURN_TO_SELLER"
+          },
+          "returnedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "returnCarrier" : {
+            "type" : "string"
+          },
+          "returnTrackingNumber" : {
+            "type" : "string"
+          },
+          "disposedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "attachmentIds", "createdAt", "lotId", "lotNumber", "productId", "quantity", "reasons", "sku", "sourceType", "status", "trackingMode", "units", "version" ]
+      },
+      "QuarantineLotReason" : {
+        "type" : "object",
+        "properties" : {
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "note" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "quantity", "reasonCode" ]
+      },
+      "QuarantineLotUnit" : {
+        "type" : "object",
+        "properties" : {
+          "unitId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "barcode" : {
+            "type" : "string"
+          },
+          "manufacturerSerial" : {
+            "type" : "string"
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "RESERVED", "PICKED", "PACKED", "SHIPPED", "QUARANTINED", "DISPOSED", "RETURNED_TO_SELLER", "LOST" ]
+          }
+        },
+        "required" : [ "barcode", "status", "unitId" ]
+      },
+      "QuarantineReturnAddress" : {
+        "type" : "object",
+        "properties" : {
+          "line1" : {
+            "type" : "string"
+          },
+          "line2" : {
+            "type" : "string"
+          },
+          "city" : {
+            "type" : "string"
+          },
+          "postalCode" : {
+            "type" : "string"
+          },
+          "region" : {
+            "type" : "string"
+          },
+          "country" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "city", "country", "line1", "postalCode" ]
+      },
+      "QuarantineReturnRecipient" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "address" : {
+            "$ref" : "#/components/schemas/QuarantineReturnAddress"
+          }
+        },
+        "required" : [ "address", "email", "name", "phone" ]
+      },
       "PageMetadata" : {
         "type" : "object",
         "properties" : {
@@ -1477,184 +1843,6 @@
           }
         },
         "required" : [ "createdAt", "lotId", "lotNumber", "productId", "quantity", "sku", "sourceType", "status", "trackingMode", "version" ]
-      },
-      "QuarantineLotDetailResponse" : {
-        "type" : "object",
-        "properties" : {
-          "lotId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "lotNumber" : {
-            "type" : "string"
-          },
-          "productId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "sku" : {
-            "type" : "string"
-          },
-          "trackingMode" : {
-            "type" : "string",
-            "enum" : [ "QUANTITY", "SERIALIZED" ]
-          },
-          "quantity" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "status" : {
-            "type" : "string",
-            "enum" : [ "AWAITING_DECISION", "DISPOSAL_REQUESTED", "RETURN_REQUESTED", "DISPOSED", "RETURNED" ]
-          },
-          "sourceType" : {
-            "type" : "string",
-            "enum" : [ "INSPECTION", "ADJUSTMENT" ]
-          },
-          "sourceShipmentNumber" : {
-            "type" : "string",
-            "description" : "Lots from an inspection only"
-          },
-          "createdAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "version" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "reasons" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/QuarantineLotReason"
-            }
-          },
-          "attachmentIds" : {
-            "type" : "array",
-            "description" : "Photos in attachment-service",
-            "items" : {
-              "type" : "string",
-              "format" : "uuid"
-            }
-          },
-          "units" : {
-            "type" : "array",
-            "description" : "Serialized lots only",
-            "items" : {
-              "$ref" : "#/components/schemas/QuarantineLotUnit"
-            }
-          },
-          "decision" : {
-            "type" : "string",
-            "enum" : [ "DISPOSE", "RETURN_TO_SELLER" ]
-          },
-          "decidedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "returnRecipient" : {
-            "$ref" : "#/components/schemas/QuarantineReturnRecipient",
-            "description" : "Only after the decision RETURN_TO_SELLER"
-          },
-          "returnedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "returnCarrier" : {
-            "type" : "string"
-          },
-          "returnTrackingNumber" : {
-            "type" : "string"
-          },
-          "disposedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          }
-        },
-        "required" : [ "attachmentIds", "createdAt", "lotId", "lotNumber", "productId", "quantity", "reasons", "sku", "sourceType", "status", "trackingMode", "units", "version" ]
-      },
-      "QuarantineLotReason" : {
-        "type" : "object",
-        "properties" : {
-          "reasonCode" : {
-            "type" : "string",
-            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
-          },
-          "quantity" : {
-            "type" : "integer",
-            "format" : "int32"
-          },
-          "note" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "quantity", "reasonCode" ]
-      },
-      "QuarantineLotUnit" : {
-        "type" : "object",
-        "properties" : {
-          "unitId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "barcode" : {
-            "type" : "string"
-          },
-          "manufacturerSerial" : {
-            "type" : "string"
-          },
-          "reasonCode" : {
-            "type" : "string",
-            "enum" : [ "DAMAGED", "DEFECTIVE", "WRONG_ITEM", "EXPIRED", "MISSING_PARTS", "NOT_LABELED", "OTHER" ]
-          },
-          "status" : {
-            "type" : "string",
-            "enum" : [ "AVAILABLE", "RESERVED", "PICKED", "PACKED", "SHIPPED", "QUARANTINED", "DISPOSED", "RETURNED_TO_SELLER", "LOST" ]
-          }
-        },
-        "required" : [ "barcode", "status", "unitId" ]
-      },
-      "QuarantineReturnAddress" : {
-        "type" : "object",
-        "properties" : {
-          "line1" : {
-            "type" : "string"
-          },
-          "line2" : {
-            "type" : "string"
-          },
-          "city" : {
-            "type" : "string"
-          },
-          "postalCode" : {
-            "type" : "string"
-          },
-          "region" : {
-            "type" : "string"
-          },
-          "country" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "city", "country", "line1", "postalCode" ]
-      },
-      "QuarantineReturnRecipient" : {
-        "type" : "object",
-        "properties" : {
-          "name" : {
-            "type" : "string"
-          },
-          "phone" : {
-            "type" : "string"
-          },
-          "email" : {
-            "type" : "string"
-          },
-          "address" : {
-            "$ref" : "#/components/schemas/QuarantineReturnAddress"
-          }
-        },
-        "required" : [ "address", "email", "name", "phone" ]
       },
       "PagedModelStaffQuarantineLotResponse" : {
         "type" : "object",

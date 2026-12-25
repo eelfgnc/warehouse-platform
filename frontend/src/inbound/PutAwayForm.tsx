@@ -15,6 +15,7 @@ import {
   emptyPutAway,
   hasEntries,
   putAwayProblem,
+  putAwaySizeProblem,
   putAwayValidation,
   remaining,
   toPutAway,
@@ -139,6 +140,11 @@ export function PutAwayForm({ shipment, detailPath }: PutAwayFormProps) {
     const request = toPutAway(values, shipment);
     if (request.input.items.length === 0) {
       setMessages(['Enter at least one location with what you put there.']);
+      return;
+    }
+    const tooLarge = putAwaySizeProblem(request);
+    if (tooLarge) {
+      setMessages([tooLarge]);
       return;
     }
     // every new submit is its own put away, also with the same content as the one before

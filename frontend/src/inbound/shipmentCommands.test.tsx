@@ -849,3 +849,71 @@ describe('many products and large numbers', () => {
     expect(screen.getByText('At most 100,000')).toBeInTheDocument();
   });
 });
+
+describe('5,000 serialized units per shipment (TL-12a)', () => {
+  const serialized = (n: number, expectedQuantity: number) => ({
+    ...line(n),
+    trackingMode: 'SERIALIZED' as const,
+    expectedQuantity,
+  });
+  const large: Shipment = {
+    ...DRAFT,
+    lines: [
+      { ...line(1), expectedQuantity: 9000 },
+      serialized(2, 2000),
+      serialized(3, 2000),
+      serialized(4, 1000),
+    ],
+  };
+  const refusal = {
+    status: 422,
+    body: {
+      status: 422,
+      code: 'VALIDATION_FAILED',
+      errors: [{ field: 'lines', code: 'TOO_MANY_UNITS', message: 'Server text' }],
+    },
+  };
+
+  it('accepts 5,000 and refuses 5,001 before sending, naming limit and total', async () => {
+    shipment = large;
+    open(`${BASE}/${ID}/edit`);
+    const last = await screen.findByLabelText('Expected quantity of SKU-4');
+    expect(screen.getByText(/5,000 of at most 5,000\./)).toBeInTheDocument();
+    await userEvent.type(last, '{Backspace}1');
+    // shown while typing, but not announced
+    expect(screen.getByText(/this one has 5,001\. Split it/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await userEvent.click(button('Save changes'));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'at most 5,000 serialized units in total; this one has 5,001. Split it into several',
+    );
+    expect(sent('PUT')).toHaveLength(0);
+
+    await userEvent.type(last, '{Backspace}0');
+    await userEvent.click(button('Save changes'));
+    await waitFor(() => expect(sent('PUT')).toHaveLength(1));
+  }, 20000);
+
+  it('explains the refusal of the server in the form', async () => {
+    shipment = large;
+    respond = (c) => (c.method === 'PUT' ? refusal : undefined);
+    open(`${BASE}/${ID}/edit`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('serialized units in total. Split it into several');
+    expect(alert).not.toHaveTextContent('lines:');
+    expect(screen.queryByText('Server text')).not.toBeInTheDocument();
+  }, 20000);
+
+  it('explains it in the submit dialog with the total', async () => {
+    shipment = { ...large, lines: [...large.lines, serialized(5, 1)] };
+    respond = (c) => (c.path.endsWith('/submit') ? refusal : undefined);
+    open(`${BASE}/${ID}`);
+    await openDialog('Submit');
+    await userEvent.click(button('Submit shipment'));
+    const alert = await within(screen.getByRole('dialog')).findByRole('alert');
+    expect(alert).toHaveTextContent('this one has 5,001. Split it into several shipments.');
+    expect(alert).not.toHaveTextContent('lines');
+    expect(alert).not.toHaveTextContent('Server text');
+  });
+});

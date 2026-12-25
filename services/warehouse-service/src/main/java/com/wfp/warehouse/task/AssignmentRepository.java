@@ -63,6 +63,14 @@ class AssignmentRepository {
                 .query((rs, i) -> rs.getObject("id", UUID.class)).list().isEmpty();
     }
 
+    /** Locks the member until the end of the transaction, then tells whether an absence covers the day. */
+    boolean lockAndCheckAbsent(UUID staffMemberId, LocalDate day) {
+        jdbc.sql("SELECT id FROM staff_member WHERE id = ? FOR SHARE").param(staffMemberId).query(UUID.class).list();
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM staff_absence WHERE staff_member_id = ? "
+                        + "AND from_date <= ? AND to_date >= ?)")
+                .params(staffMemberId, day, day).query(Boolean.class).single();
+    }
+
     Optional<UUID> userIdOf(UUID staffMemberId) {
         return jdbc.sql("SELECT keycloak_user_id FROM staff_member WHERE id = ?").param(staffMemberId)
                 .query(UUID.class).optional();

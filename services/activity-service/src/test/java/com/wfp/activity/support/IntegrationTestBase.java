@@ -38,7 +38,8 @@ public abstract class IntegrationTestBase {
                 "inbound.inbound-shipment.events", "inbound.inbound-shipment.events.dlt",
                 "inventory.stock.events", "inventory.stock.events.dlt",
                 "inventory.quarantine-lot.events", "inventory.quarantine-lot.events.dlt",
-                "fulfillment.fulfillment-order.events", "fulfillment.fulfillment-order.events.dlt");
+                "fulfillment.fulfillment-order.events", "fulfillment.fulfillment-order.events.dlt",
+                "warehouse.task.events", "warehouse.task.events.dlt");
     }
 
     /** Created up front: on a busy machine the automatic creation can take longer than the producer waits. */
@@ -59,6 +60,8 @@ public abstract class IntegrationTestBase {
         registry.add("spring.flyway.user", () -> "activity_owner");
         registry.add("spring.flyway.password", () -> "owner");
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+        // Tests run the reminder job themselves, with a fixed clock.
+        registry.add("activity.reminders.initial-delay", () -> "PT24H");
     }
 
     /** Runs DDL as the owner role (the application role has DML only), for example a failure-injecting trigger. */

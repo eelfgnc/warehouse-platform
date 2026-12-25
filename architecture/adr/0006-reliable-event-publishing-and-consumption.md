@@ -61,6 +61,8 @@ Schema format:
 
 Rule 3 is refined by phase-4 decision **TL-9** ([`../use-cases/phase-4-decisions.md`](../use-cases/phase-4-decisions.md)): the 3 retries apply to **transient** errors only (database or broker unavailable, lock conflicts, a read-model row not yet replicated). **Non-transient** errors (unparseable payload, missing required field, unknown enum value, a state that should be impossible) go to `<topic>.dlt` without retries and are logged at `ERROR`. Late events whose effect has already happened or been superseded, as documented per use case, are acknowledged and ignored, not dead-lettered.
 
+One exception (#237, product owner, 2026-12-25): the consumer of `audit.events` retries **without limit** while its database is unavailable, so that audit entries are not moved to a dead-letter topic by an outage. See TL-9 and UC-ACTIVITY-001 E2.
+
 ## Open questions
 
 - None.

@@ -181,9 +181,8 @@ function answer(call: Call): Reply {
   if (call.path === '/api/v1/warehouses') return paged([{ id: WH, code: 'WH1', name: 'Main' }]);
   if (call.path === '/api/v1/products/p-1') return { body: { id: 'p-1', barcode: '4006381' } };
   if (call.path === '/api/v1/products/p-2') return { body: { id: 'p-2' } };
-  if (call.path === '/api/v1/staff-members') return paged([{ id: 's-9' }]);
-  if (call.path === '/api/v1/staff-members/s-9') {
-    return { body: { id: 's-9', keycloakUserId: PICKER, firstName: 'Pat', lastName: 'Sample' } };
+  if (call.path === '/api/v1/staff-members') {
+    return paged([{ id: 's-9', keycloakUserId: PICKER, firstName: 'Pat', lastName: 'Sample' }]);
   }
   return problem(404, 'RESOURCE_NOT_FOUND');
 }
@@ -338,6 +337,8 @@ describe('staff order detail', () => {
     await heading();
     await waitFor(() => expect(row('Order', 'Picked')).toHaveTextContent('by Pat Sample'));
     expect(row('Order', 'Packed')).toHaveTextContent('by User bbbbbbbb');
+    const lookups = calls.filter((c) => c.path.startsWith('/api/v1/staff-members'));
+    expect(lookups).toHaveLength(1);
     expect(row('Parcel', 'Weight')).toHaveTextContent('1,250 g');
     expect(row('Parcel', 'Packing photos')).toHaveTextContent('1');
   });

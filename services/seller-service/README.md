@@ -10,6 +10,8 @@ Onboards sellers (application, approval or rejection) and keeps the seller's bus
 | Local defaults | database `seller_db`, Kafka `localhost:9094`, realm `warehouse` |
 | Database roles | `seller_owner` (Flyway only), `seller_app` (runtime), ADR-0018 |
 
+Kafka messages: the producer (outbox relay and dead letters) accepts 10 MB (`max.request.size`), like the broker in `infra/docker-compose.yml` (`architecture/services/events.md`).
+
 ## Run locally
 
 Requires the infrastructure from `infra/` (PostgreSQL, Kafka, Keycloak) and `JAVA_HOME` pointing to JDK 25.

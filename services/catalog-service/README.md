@@ -10,6 +10,8 @@ Manages each seller's products (see `architecture/services/catalog-service.md`).
 | Local defaults | database `catalog_db`, Kafka `localhost:9094`, realm `warehouse` (infra, issue #10) |
 | Database roles | `catalog_owner` (Flyway only), `catalog_app` (runtime), ADR-0018 |
 
+Kafka messages: the producer (outbox relay and dead letters) accepts 10 MB (`max.request.size`), like the broker in `infra/docker-compose.yml` (`architecture/services/events.md`).
+
 ## Run locally
 
 Requires the infrastructure from `infra/` (PostgreSQL, Kafka, Keycloak) and `JAVA_HOME` pointing to JDK 25.

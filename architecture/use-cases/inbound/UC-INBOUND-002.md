@@ -56,13 +56,13 @@ sequenceDiagram
 - **E4 — Status is not `DRAFT`:** `409 INVALID_STATE_TRANSITION`; nothing changes.
 - **E5 — `version` mismatch:** `409 CONCURRENT_MODIFICATION`; the client must reload.
 - **E6 — Malformed body:** `400 MALFORMED_REQUEST`.
-- **E7 — Validation errors:** as in UC-INBOUND-001 (`422 VALIDATION_FAILED`, `PRODUCT_NOT_FOUND`, `PRODUCT_INACTIVE`, `DUPLICATE_PRODUCT_LINE`, `TOO_MANY_UNITS`).
+- **E7 — Validation errors:** as in UC-INBOUND-001 (`422 VALIDATION_FAILED`, `PRODUCT_NOT_FOUND`, `PRODUCT_INACTIVE`, `DUPLICATE_PRODUCT_LINE`, `TOO_MANY_UNITS`), including the 5,000 serialized units per shipment (E9a there).
 
 ## Business rules
 
 - **BR-1:** Only `DRAFT` shipments can be edited; from `SUBMITTED` on, lines and packages are frozen.
 - **BR-2:** `PUT` replaces the editable fields completely (lines, packages, expected arrival date). Line and package IDs may change while `DRAFT`.
-- **BR-3:** One line per product; SERIALIZED lines ≤ 2,000 units; products must exist, belong to the seller and be active.
+- **BR-3:** One line per product; SERIALIZED lines ≤ 2,000 units, together ≤ 5,000 (TL-12a); products must exist, belong to the seller and be active.
 - **BR-4:** The warehouse is not editable and not part of the schema.
 - **BR-5:** Snapshots (SKU, name, tracking mode, `shipTo`) are refreshed on every edit.
 - **BR-6:** Every successful edit that changes something increments `version` (optimistic locking, api-conventions section 7); a no-change `PUT` does not (TL-7).

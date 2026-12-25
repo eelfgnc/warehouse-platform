@@ -1,6 +1,6 @@
 # warehouse-service
 
-Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`), locations (UC-WAREHOUSE-006 to 009, package `location`), creating, listing and viewing staff members (UC-WAREHOUSE-010 and 011), changing, deactivating and reactivating them and the Keycloak sync (UC-WAREHOUSE-012 to 014 and 017), resetting a password and retrying a provisioning (UC-WAREHOUSE-015 and 016, package `staff`; moving the tasks of a changed member comes later), and the task queue with auto-assignment and the tasks of inbound shipments, fulfillment orders and quarantine lots (UC-WAREHOUSE-021 to 024, package `task`) and listing, viewing, starting and manually assigning tasks (UC-WAREHOUSE-025 to 027). Deactivating a location or changing its type needs inventory-service (`INVENTORY_SERVICE_URL`); without it these two answer `503`.
+Manages warehouses, locations, warehouse staff and the task queue (see `architecture/services/warehouse-service.md`). Implemented so far: warehouses and the default inbound warehouse (UC-WAREHOUSE-001 to 005, package `warehouse`), locations (UC-WAREHOUSE-006 to 009, package `location`), creating, listing and viewing staff members (UC-WAREHOUSE-010 and 011), changing, deactivating and reactivating them and the Keycloak sync (UC-WAREHOUSE-012 to 014 and 017), resetting a password and retrying a provisioning (UC-WAREHOUSE-015 and 016, package `staff`), and the task queue with auto-assignment and the tasks of inbound shipments, fulfillment orders and quarantine lots (UC-WAREHOUSE-021 to 024, package `task`) listing, viewing, starting and manually assigning tasks (UC-WAREHOUSE-025 to 027), recording, listing and removing staff absences (UC-WAREHOUSE-018 to 020, package `staff`), and the start-of-day job with the reassignment on staff changes (UC-WAREHOUSE-028). Deactivating a location or changing its type needs inventory-service (`INVENTORY_SERVICE_URL`); without it these two answer `503`.
 
 | Item | Value |
 |---|---|
@@ -9,6 +9,8 @@ Manages warehouses, locations, warehouse staff and the task queue (see `architec
 | Port | 8084 |
 | Local defaults | database `warehouse_db`, Kafka `localhost:9094`, realm `warehouse` |
 | Database roles | `warehouse_owner` (Flyway only), `warehouse_app` (runtime), ADR-0018 |
+
+Kafka messages: the producer (outbox relay and dead letters) accepts 10 MB (`max.request.size`), like the broker in `infra/docker-compose.yml` (`architecture/services/events.md`).
 
 ## Run locally
 
@@ -63,7 +65,17 @@ Tasks are opened and closed only by events, one listener per topic: `task/inboun
 
 `POST /api/v1/tasks/{taskId}/start` and `.../assign` lock the warehouse, the task and then the staff row. They do not take the decision lock: they choose nobody from the open-task counts. A worker sees the tasks of their warehouses of which they are the current assignee; a list filtered by `sourceId` alone still uses the index on `(source_type, source_id, type)`. The admin list without any filter sorts all tasks: the data model has no index on `created_at` alone.
 
+Absences (`staff/AbsenceService`) publish an application event, and `task/StaffAbsenceListener` moves tasks after the commit: a record takes the `ASSIGNED` tasks of the member in every warehouse where it covers today (that warehouse's time zone), a removal retries the unassigned tasks of the member's warehouses. Recording and removing lock the member row, which the engine share-locks before it assigns, so a decision either sees the absence or is committed before it and its task is moved. The note of an absence is in the API answers only, never in logs, events or audit entries.
+
 The stored status of a source (shipment, order, lot) only moves forward: an event that is replayed late still closes its own task but opens no work the source has already passed, and only fills context data that is still missing. The cancellation of an order that has no `warehouseId` yet writes nothing: it has no task, and a context row needs a warehouse. Reactivating a warehouse retries its unassigned tasks after the commit; if the service stops in between, they wait for the next trigger.
+
+## Staff changes and the start of day
+
+Deactivation, a changed set of warehouses, reactivation of a worker and the role change from manager to worker publish an application event; `task/StaffChangeListener` moves or retries tasks after the commit, like the absences. Each task is asked again under the locks, so a change that was undone meanwhile moves nothing.
+
+`task/StartOfDayJob` (UC-WAREHOUSE-028) ticks every minute on every instance (`warehouse.start-of-day.tick`, on its own thread). An active warehouse is due from its `dayStartTime` on, both in its own time zone, and `start_of_day_run` lets one instance run it once per local date: the lease (`warehouse.start-of-day.lease`) is renewed before every task, and the number of the attempt keeps an instance that lost the run from writing it. A warehouse that was missed (service down, created, reactivated) runs at the next tick of the same date. A run with a failed task is `FAILED` and the next tick runs it again, as long as the date lasts. Rows are purged after 90 days.
+
+The job first moves every `ASSIGNED` task whose assignee cannot do it today (absent on the business date, `INACTIVE`, or no member of the task's warehouse any more), with the reason `START_OF_DAY`, then retries the `UNASSIGNED` ones. So a reassignment that was interrupted after an absence, a deactivation or a removed membership is repeated at the next start of day.
 
 ## Compose profile `warehouse`
 

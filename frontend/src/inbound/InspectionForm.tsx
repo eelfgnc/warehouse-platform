@@ -3,6 +3,9 @@ import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
 import { useCallback, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AttachmentUploader } from '../attachments/AttachmentUploader';
+import { refusedFiles } from '../attachments/errors';
+import { useAttachmentUploads } from '../attachments/useAttachmentUploads';
 import { useReloadLocations } from '../locations/api';
 import { keepEnter, linesToCheck, useIsMounted } from './formHelpers';
 import { InspectionLine } from './InspectionLine';
@@ -47,24 +50,29 @@ export function InspectionForm({ shipment, current, detailPath, onReload }: Insp
   const saved = useRef(false);
   const [saving, setSaving] = useState(false);
   const mounted = useIsMounted();
+  const photos = useAttachmentUploads({ sellerId: shipment.sellerId });
+  // once a confirmation was tried, what still stands in the way of it is shown
+  const [tried, setTried] = useState(false);
+  const photoProblem = tried ? photos.problem() : undefined;
 
   const inspectable = current.status === 'RECEIVED';
   const stale = inspectable && current.version !== shipment.version;
   const [initial] = useState(() => JSON.stringify(emptyInspection(shipment)));
   const { getValues } = form;
+  const { hasFiles } = photos;
   const hasChanges = useCallback(
-    () => inspectable && !saved.current && JSON.stringify(getValues()) !== initial,
-    [inspectable, getValues, initial],
+    () => inspectable && !saved.current && (hasFiles() || JSON.stringify(getValues()) !== initial),
+    [inspectable, getValues, initial, hasFiles],
   );
   const values = form.getValues();
   const toCheck = linesToCheck(form.errors, shipment.lines);
 
   const save = async (entered: InspectionValues) => {
-    if (inFlight.current || saved.current) return;
+    if (inFlight.current || saved.current || photos.problem()) return;
     inFlight.current = true;
     setSaving(true);
     setMessages(undefined);
-    const input = toInspection(entered, shipment);
+    const input = toInspection(entered, shipment, photos.ids);
     const content = JSON.stringify(input);
     const key = keys.current.get(content) ?? crypto.randomUUID();
     keys.current.set(content, key);
@@ -83,7 +91,13 @@ export function InspectionForm({ shipment, current, detailPath, onReload }: Insp
         void navigate(labels ? `${detailPath}/barcodes` : detailPath, { replace: true });
       }
     } catch (error) {
-      setUnconfirmed(isUnconfirmed(error));
+      const unknown = isUnconfirmed(error);
+      setUnconfirmed(unknown);
+      // `lines[i].` of a refused file -> the files sent with that line
+      const sentAt = (prefix: string) =>
+        input.lines[Number(/^lines\[(\d+)\]\.$/.exec(prefix)?.[1])]?.attachmentIds;
+      if (unknown) photos.keep(input.lines.flatMap((line) => line.attachmentIds ?? []));
+      else photos.markInvalid(refusedFiles(error, sentAt));
       const problem = inspectionProblem(error, input);
       form.setErrors(problem.fieldErrors);
       setMessages(
@@ -106,6 +120,7 @@ export function InspectionForm({ shipment, current, detailPath, onReload }: Insp
       noValidate
       onSubmit={(event) => {
         setMessages(undefined);
+        setTried(true);
         form.onSubmit(save)(event);
       }}
       // Enter must not record the inspection: it can be done only once
@@ -139,7 +154,20 @@ export function InspectionForm({ shipment, current, detailPath, onReload }: Insp
           <Stack>
             <Text>Inspect every received unit: each line needs a result.</Text>
             {shipment.lines.map((line, index) => (
-              <InspectionLine key={line.id} form={form} line={line} index={index} />
+              <InspectionLine
+                key={line.id}
+                form={form}
+                line={line}
+                index={index}
+                photos={
+                  <AttachmentUploader
+                    uploads={photos}
+                    group={line.id}
+                    label={`Photos of line ${line.lineNo}`}
+                    disabled={saving || !inspectable}
+                  />
+                }
+              />
             ))}
             {hasRejections(values) && (
               <QuarantineLocationSelect
@@ -177,6 +205,12 @@ export function InspectionForm({ shipment, current, detailPath, onReload }: Insp
         {!messages && toCheck && (
           <Alert color="red" role="alert" title="Some entries are missing or do not fit">
             Check {toCheck}.
+          </Alert>
+        )}
+
+        {photoProblem && (
+          <Alert color="red" role="alert" title="The photos are not ready">
+            {photoProblem}
           </Alert>
         )}
 

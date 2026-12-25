@@ -13,11 +13,14 @@ import { LocationCreatePage, LocationEditPage } from '../locations/LocationFormP
 import { LocationListPage } from '../locations/LocationListPage';
 import { LOCATION_MANAGERS } from '../locations/paths';
 import StaffOrderRoutes from '../orders/StaffOrderRoutes';
+import { MyAbsencesPage } from '../staff/MyAbsencesPage';
 import { ProductDetailPage } from '../products/ProductDetailPage';
 import { ProductListPage } from '../products/ProductListPage';
 import { STAFF_SELLERS_PATH } from '../sellers/paths';
 import { SellerDetailPage } from '../sellers/SellerDetailPage';
 import { SellerListPage } from '../sellers/SellerListPage';
+import StaffStockRoutes from '../stock/StaffStockRoutes';
+import TaskRoutes from '../tasks/TaskRoutes';
 import { AreaPage } from './AreaPage';
 import { NotFound } from './NotFound';
 
@@ -28,6 +31,7 @@ export default function WarehouseArea() {
   return (
     <Routes>
       <Route index element={<AreaPage title="Warehouse worker area" areaId="warehouse" />} />
+      <Route path="tasks/*" element={<TaskRoutes />} />
       <Route path="inbound-shipments" element={<StaffShipmentListPage />} />
       <Route path="inbound-shipments/:shipmentId" element={<StaffShipmentDetailPage />} />
       <Route element={<RequireRole roles={RECEIVERS} />}>
@@ -36,7 +40,9 @@ export default function WarehouseArea() {
         <Route path="inbound-shipments/:shipmentId/put-away" element={<PutAwayShipmentPage />} />
       </Route>
       <Route path="inbound-shipments/:shipmentId/barcodes" element={<UnitBarcodesPage />} />
+      <Route path="absences" element={<MyAbsencesPage />} />
       <Route path="orders/*" element={<StaffOrderRoutes />} />
+      <Route path="stock/*" element={<StaffStockRoutes />} />
       <Route path="sellers" element={<SellerListPage basePath={STAFF_SELLERS_PATH} />} />
       <Route
         path="sellers/:sellerId"

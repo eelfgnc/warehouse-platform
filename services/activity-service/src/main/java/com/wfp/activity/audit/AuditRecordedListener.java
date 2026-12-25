@@ -20,7 +20,9 @@ class AuditRecordedListener {
     private final IdempotentConsumer inbox;
     private final AuditRecordingService service;
 
-    @KafkaListener(topics = TOPIC)
+    private final AuditOutageMonitor outage;
+
+    @KafkaListener(topics = TOPIC, containerFactory = AuditConsumerConfig.CONTAINER_FACTORY)
     void onMessage(String json) {
         inbox.handle(TOPIC, json, event -> {
             if (EVENT_TYPE.equals(event.type())) {
@@ -31,5 +33,6 @@ class AuditRecordedListener {
                 log.warn("Audit event {} of unexpected type {} is not recorded", event.id(), event.type());
             }
         });
+        outage.databaseReachable(); // the transaction has committed
     }
 }

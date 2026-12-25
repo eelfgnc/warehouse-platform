@@ -71,6 +71,7 @@ sequenceDiagram
 - **E7 — Product inactive:** `422 PRODUCT_INACTIVE`.
 - **E8 — Same product on two lines:** `422 DUPLICATE_PRODUCT_LINE`.
 - **E9 — SERIALIZED line with more than 2,000 units:** `422 TOO_MANY_UNITS`.
+- **E9a — More than 5,000 serialized units over all lines:** `422 VALIDATION_FAILED` with a field error on `lines` (code `TOO_MANY_UNITS`).
 - **E10 — No active default-for-inbound warehouse:** `422 NO_RECEIVING_WAREHOUSE`; the detail is seller-safe ("No receiving address is currently available; please try again later") and names no warehouse.
 - **E11 — Same `Idempotency-Key`, different body:** `422 IDEMPOTENCY_KEY_REUSED`.
 - **E12 — Same `Idempotency-Key` while the first request is still running:** `409 IDEMPOTENCY_KEY_IN_PROGRESS` (TL-2). A record `IN_PROGRESS` for more than 60 seconds is treated as abandoned and taken over.
@@ -84,7 +85,7 @@ sequenceDiagram
 - **BR-4:** Receiving warehouse selection (v1): active warehouses with `defaultForInbound = true` in the read model, ordered by the read model's `sourceOccurredAt` descending; the first one is used. The read model may briefly show two defaults while the flag moves; this rule picks the most recently flagged one. None → `NO_RECEIVING_WAREHOUSE`.
 - **BR-5:** `shipTo` is a snapshot of the warehouse's shipping address (`line1`, `line2`, `city`, `postalCode`, `region`, `country`). While `DRAFT` it is refreshed on every edit (UC-INBOUND-002) and at submit; afterwards it is frozen.
 - **BR-6:** SKU, product name and tracking mode are snapshotted on each line from the product read model; they are refreshed on edit and at submit and frozen from `SUBMITTED` on.
-- **BR-7:** A SERIALIZED line holds at most 2,000 units (ADR-0018).
+- **BR-7:** A SERIALIZED line holds at most 2,000 units (ADR-0018), all SERIALIZED lines of a shipment together at most 5,000 (TL-12a). QUANTITY lines do not count.
 - **BR-8:** The shipment number is `IN-` followed by 8 zero-padded digits from a global sequence, never reused.
 - **BR-9:** The seller response contains no warehouse ID, code or name and no location; the only warehouse-related data is `shipTo` (ADR-0017 C).
 - **BR-10:** `expectedArrivalDate`, if given, must be today or later, where "today" is the current date in the time zone of the default-for-inbound warehouse selected in BR-4 (PO-6).
@@ -101,6 +102,7 @@ sequenceDiagram
 | `lines[*].productId` | Unique within the request | `422 DUPLICATE_PRODUCT_LINE` |
 | `lines[i].expectedQuantity` | Required integer, 1–100 000 | `422 VALIDATION_FAILED` |
 | `lines[i].expectedQuantity` (SERIALIZED product) | ≤ 2,000 | `422 TOO_MANY_UNITS` |
+| `lines` (sum of the SERIALIZED quantities) | ≤ 5,000 | `422 VALIDATION_FAILED`, field `lines`, code `TOO_MANY_UNITS` |
 | `packages` | Array; may be empty in a draft; max 50 entries | `422 VALIDATION_FAILED` (`400 MALFORMED_REQUEST` if not an array) |
 | `packages[i].carrier` | Optional, max 100 characters | `422 VALIDATION_FAILED` |
 | `packages[i].trackingNumber` | Optional, max 100 characters | `422 VALIDATION_FAILED` |
@@ -145,6 +147,7 @@ sequenceDiagram
 - [ ] Two lines with the same `productId` return `422 DUPLICATE_PRODUCT_LINE`.
 - [ ] A product of another seller returns `422 PRODUCT_NOT_FOUND`; an inactive own product returns `422 PRODUCT_INACTIVE`.
 - [ ] A SERIALIZED line with `expectedQuantity = 2001` returns `422 TOO_MANY_UNITS`; `2000` is accepted.
+- [ ] SERIALIZED lines of 2,000 + 2,000 + 1,001 units return `422 VALIDATION_FAILED` on `lines`; 2,000 + 2,000 + 1,000 are accepted.
 - [ ] With no active default-for-inbound warehouse in the read model, the request returns `422 NO_RECEIVING_WAREHOUSE` and nothing is stored.
 - [ ] When the read model briefly holds two active defaults, the one with the newest `sourceOccurredAt` is assigned.
 - [ ] No event and no audit entry is written to the outbox.

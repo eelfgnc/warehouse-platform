@@ -38,7 +38,7 @@ class NotificationTemplateTest {
                     new InboundShipmentNotificationListener(null, INBOX).draft(incoming);
             case StockNotificationListener.TOPIC -> new StockNotificationListener(null, INBOX, TEXTS).draft(incoming);
             case QuarantineLotNotificationListener.TOPIC ->
-                    new QuarantineLotNotificationListener(null, INBOX).draft(incoming);
+                    new QuarantineLotNotificationListener(null, INBOX, null, null, null).draft(incoming);
             case FulfillmentOrderNotificationListener.TOPIC ->
                     new FulfillmentOrderNotificationListener(null, INBOX, TEXTS).draft(incoming);
             default -> throw new IllegalArgumentException(event.topic());
@@ -203,9 +203,15 @@ class NotificationTemplateTest {
         assertThat(body).isEqualTo("The seller application for {reason} $1 \\ 'x' was approved.");
     }
 
+    /**
+     * The task types (UC-ACTIVITY-005) are rendered in {@link TaskNotificationDraftTest}, the reminder
+     * (UC-ACTIVITY-006) in {@link QuarantineReminderIntegrationTest}: no event turns into it.
+     */
     @Test
     void everyTypeHasItsTexts() {
         assertThat(expected().map(a -> (NotificationType) a.get()[1]).distinct().toList())
-                .containsExactlyInAnyOrderElementsOf(List.of(NotificationType.values()));
+                .containsExactlyInAnyOrderElementsOf(Stream.of(NotificationType.values())
+                        .filter(type -> !type.getLinkResourceType().equals("TASK"))
+                        .filter(type -> type != NotificationType.QUARANTINE_DECISION_REMINDER).toList());
     }
 }

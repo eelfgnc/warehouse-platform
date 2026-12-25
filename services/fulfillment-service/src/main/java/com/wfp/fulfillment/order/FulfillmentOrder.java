@@ -208,6 +208,28 @@ public class FulfillmentOrder {
         return order;
     }
 
+    /**
+     * The return of a quarantine lot (UC-FULFILLMENT-007): ready for picking at once, without a reservation. A system
+     * action, so it has no creator.
+     */
+    static FulfillmentOrder returnToSeller(String orderNumber, UUID sellerId, UUID quarantineLotId, UUID warehouseId,
+                                           Recipient recipient, Instant now) {
+        var order = new FulfillmentOrder();
+        order.id = Ids.newId();
+        order.orderNumber = orderNumber;
+        order.sellerId = sellerId;
+        order.type = OrderType.RETURN_TO_SELLER;
+        order.status = OrderStatus.READY_FOR_PICKING;
+        order.quarantineLotId = quarantineLotId;
+        order.warehouseId = warehouseId;
+        order.reservationAttempts = 1; // the column's minimum; never shown, as the order is never on hold
+        order.readyForPickingAt = now;
+        order.createdAt = now;
+        order.updatedAt = now;
+        order.recipient = new OrderRecipient(order, recipient);
+        return order;
+    }
+
     /** UC-FULFILLMENT-005: inventory has reserved the stock and chosen the warehouse. A system action. */
     void readyForPicking(UUID warehouseId, UUID reservationId, Instant readyAt, Instant now) {
         require(OrderStatus.AWAITING_RESERVATION);
@@ -250,6 +272,46 @@ public class FulfillmentOrder {
         this.status = OrderStatus.PICKED;
         this.pickedAt = now;
         this.pickedBy = userId;
+        changed(userId, now);
+    }
+
+    /** UC-FULFILLMENT-011: the parcel is closed, weighed and measured. */
+    void pack(int weightGrams, int lengthMm, int widthMm, int heightMm, UUID userId, Instant now) {
+        require(OrderStatus.PICKED);
+        this.status = OrderStatus.PACKED;
+        this.parcelWeightGrams = weightGrams;
+        this.parcelLengthMm = lengthMm;
+        this.parcelWidthMm = widthMm;
+        this.parcelHeightMm = heightMm;
+        this.packedAt = now;
+        this.packedBy = userId;
+        changed(userId, now);
+    }
+
+    /** UC-FULFILLMENT-012: the parcel is handed to the carrier. SHIPPED is final (BR-4). */
+    void ship(String carrier, String trackingNumber, UUID userId, Instant now) {
+        require(OrderStatus.PACKED);
+        this.status = OrderStatus.SHIPPED;
+        this.carrier = carrier;
+        this.trackingNumber = trackingNumber;
+        this.shippedAt = now;
+        this.shippedBy = userId;
+        changed(userId, now);
+    }
+
+    /** Return-to-seller values are final: inventory-service has a copy of them on the quarantine lot (TL-29). */
+    boolean trackingCorrectable() {
+        return type == OrderType.STANDARD && status == OrderStatus.SHIPPED;
+    }
+
+    /** UC-FULFILLMENT-014: status, shipping time and shipping actor stay as they are (BR-1). */
+    void correctTracking(String carrier, String trackingNumber, UUID userId, Instant now) {
+        if (!trackingCorrectable()) {
+            throw new IllegalStateException("The tracking of order " + id + " (" + type + ") cannot be corrected in "
+                    + status);
+        }
+        this.carrier = carrier;
+        this.trackingNumber = trackingNumber;
         changed(userId, now);
     }
 

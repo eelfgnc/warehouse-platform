@@ -60,6 +60,8 @@ public abstract class IntegrationTestBase {
         registry.add("spring.flyway.user", () -> "activity_owner");
         registry.add("spring.flyway.password", () -> "owner");
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+        // Tests run the reminder job themselves, with a fixed clock.
+        registry.add("activity.reminders.initial-delay", () -> "PT24H");
     }
 
     /** Runs DDL as the owner role (the application role has DML only), for example a failure-injecting trigger. */

@@ -21,7 +21,7 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
                 """).query(String.class).list();
 
         assertThat(tables).containsExactly("audit_entry", "flyway_schema_history", "notification",
-                "notification_read", "processed_event");
+                "notification_read", "processed_event", "scheduled_reminder");
     }
 
     @Test
@@ -54,6 +54,15 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
         assertThat(indexes).containsExactlyInAnyOrder("pk_notification", "uq_notification_dedup_key",
                 "ix_notification_audience", "ix_notification_created_at", "pk_notification_read",
                 "ix_notification_read_notification");
+    }
+
+    @Test
+    void scheduledReminderHasTheIndexesOfTheDataModel() {
+        List<String> indexes = jdbc.sql("SELECT indexname FROM pg_indexes WHERE tablename = 'scheduled_reminder'")
+                .query(String.class).list();
+
+        assertThat(indexes).containsExactlyInAnyOrder("pk_scheduled_reminder", "uq_scheduled_reminder_subject",
+                "ix_scheduled_reminder_due", "ix_scheduled_reminder_finished", "ix_scheduled_reminder_notification");
     }
 
     @Test

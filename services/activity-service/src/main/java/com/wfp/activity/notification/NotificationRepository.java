@@ -1,6 +1,5 @@
 package com.wfp.activity.notification;
 
-import com.wfp.activity.common.inbox.IncomingEvent;
 import com.wfp.activity.notification.dto.NotificationResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -40,7 +39,7 @@ class NotificationRepository {
 
     /** Does nothing if a notification with this dedup key exists. */
     void insertIfAbsent(UUID id, String dedupKey, NotificationDraft draft, String title, String body,
-                        IncomingEvent event, Instant createdAt) {
+                        UUID sourceEventId, String sourceEventType, Instant createdAt) {
         Audience audience = draft.audience();
         jdbc.sql("""
                 INSERT INTO notification (id, dedup_key, type, audience_type, audience_user_id, audience_seller_id,
@@ -56,7 +55,8 @@ class NotificationRepository {
                 .param("warehouseId", audience.warehouseId(), Types.OTHER)
                 .param("title", title).param("body", body)
                 .param("linkType", draft.type().getLinkResourceType()).param("linkId", draft.linkId())
-                .param("eventId", event.id()).param("eventType", event.type())
+                .param("eventId", sourceEventId, Types.OTHER)
+                .param("eventType", sourceEventType, Types.VARCHAR)
                 .param("occurredAt", draft.occurredAt().atOffset(ZoneOffset.UTC))
                 .param("createdAt", createdAt.atOffset(ZoneOffset.UTC))
                 .update();

@@ -108,6 +108,9 @@ export const putAwayValidation = (shipment: StaffShipment) => (values: PutAwayVa
   return errors;
 };
 
+/** TL-12a: the entries (one per line and location) of one request. */
+const MAX_PUT_AWAY_ITEMS = 5_000;
+
 export interface PutAwayRequest {
   input: PutAwayInput;
   /** For each item of the request the form path of its row, which server errors rely on. */
@@ -135,6 +138,13 @@ export function toPutAway(values: PutAwayValues, shipment: StaffShipment): PutAw
     });
   });
   return { input: { items }, origins };
+}
+
+/** Why a request is too large to be sent, or undefined. */
+export function putAwaySizeProblem({ input }: PutAwayRequest): string | undefined {
+  const count = input.items.length;
+  if (count <= MAX_PUT_AWAY_ITEMS) return undefined;
+  return `One put away can hold at most ${MAX_PUT_AWAY_ITEMS.toLocaleString('en-US')} entries (one per line and location); this one has ${count.toLocaleString('en-US')}. Record it in several steps.`;
 }
 
 const SERVER_FIELDS = [

@@ -15,7 +15,7 @@ import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { applyProblemToForm } from '../api/problemForm';
+import { mapProblemErrors } from '../api/problemForm';
 import { TRACKING_MODE_LABELS } from '../products/labels';
 import { receiptFlagLabel } from './labels';
 import { codeOf, isUnconfirmed } from '../api/outcome';
@@ -27,6 +27,13 @@ import {
   toReceipt,
   type ReceiptValues,
 } from './receiptValues';
+import { SerializedTotal } from './SerializedTotal';
+import {
+  isTotalRefusal,
+  MAX_SHIPMENT_SERIALIZED_UNITS,
+  receiptLimitMessage,
+  serializedTotal,
+} from './serializedUnits';
 import { useReceiveShipment } from './staffApi';
 import type { PackageFlag, StaffShipment } from './types';
 import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard';
@@ -75,9 +82,22 @@ export function ReceiptForm({ shipment, current, detailPath, onReload }: Receipt
     [receivable, getValues, initial],
   );
   const values = form.getValues();
+  const serializedUnitsOf = (entered: ReceiptValues) =>
+    serializedTotal(
+      shipment.lines.map((line, index) => ({
+        trackingMode: line.trackingMode,
+        quantity: entered.lines[index]?.receivedQuantity ?? '',
+      })),
+    );
 
   const save = async (entered: ReceiptValues) => {
     if (inFlight.current || saved.current) return;
+    const units = serializedUnitsOf(entered);
+    if (units > MAX_SHIPMENT_SERIALIZED_UNITS) {
+      setUnconfirmed(false);
+      setErrors([receiptLimitMessage(units)]);
+      return;
+    }
     inFlight.current = true;
     setSaving(true);
     setErrors([]);
@@ -93,7 +113,12 @@ export function ReceiptForm({ shipment, current, detailPath, onReload }: Receipt
       if (mounted.current) void navigate(detailPath, { replace: true });
     } catch (error) {
       setUnconfirmed(isUnconfirmed(error));
-      const messages = applyProblemToForm(form, error, FIELDS);
+      // `lines` has no field of its own here: its message goes to the alert, without the name
+      const { fieldErrors, unmapped } = mapProblemErrors(error, [...FIELDS, 'lines']);
+      const { lines, ...fields } = fieldErrors;
+      form.setErrors(fields);
+      const onLines = isTotalRefusal(error) ? receiptLimitMessage(units) : lines;
+      const messages = onLines ? [...unmapped, onLines] : unmapped;
       setErrors(codeOf(error) === 'CONCURRENT_MODIFICATION' ? [CHANGED_MESSAGE] : messages);
     } finally {
       inFlight.current = false;
@@ -239,6 +264,9 @@ export function ReceiptForm({ shipment, current, detailPath, onReload }: Receipt
           </Stack>
         </Fieldset>
 
+        {shipment.lines.some((line) => line.trackingMode === 'SERIALIZED') && (
+          <SerializedTotal total={serializedUnitsOf(values)} overMessage={receiptLimitMessage} />
+        )}
         <Text>A receipt can be recorded only once. Check the counts before you confirm.</Text>
         <Group>
           <Button type="submit" loading={saving} disabled={!receivable || stale}>

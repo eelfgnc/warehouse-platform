@@ -26,7 +26,8 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
                 "inventory_unit_history", "location_summary", "low_stock_threshold", "order_cancellation",
                 "outbox_event", "processed_event", "product_stock",
                 "product_summary", "quarantine_lot", "quarantine_lot_attachment", "quarantine_lot_reason", "reservation", "reservation_allocation", "reservation_allocation_unit",
-                "reservation_attempt", "reservation_line", "stock_item", "stock_movement", "warehouse_summary");
+                "reservation_attempt", "reservation_line", "stock_adjustment", "stock_adjustment_unit", "stock_item",
+                "stock_movement", "warehouse_summary");
     }
 
     /** Data model section 1: history, ledger and reservation records are append-only for the application role. */
@@ -34,7 +35,8 @@ class FlywayMigrationIntegrationTest extends IntegrationTestBase {
     void applicationRoleCannotChangeAppendOnlyTables() {
         for (String table : List.of("inventory_unit_history", "stock_movement", "reservation_line",
                 "reservation_allocation", "reservation_allocation_unit", "reservation_attempt",
-                "order_cancellation", "quarantine_lot_reason", "quarantine_lot_attachment")) {
+                "order_cancellation", "quarantine_lot_reason", "quarantine_lot_attachment", "stock_adjustment",
+                "stock_adjustment_unit")) {
             assertThatThrownBy(() -> jdbc.sql("DELETE FROM " + table).update())
                     .rootCause().hasMessageContaining("permission denied");
             assertThatThrownBy(() -> jdbc.sql("UPDATE " + table + " SET seller_id = seller_id").update())

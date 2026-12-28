@@ -213,10 +213,11 @@ class StaffInventoryUnitIntegrationTest extends StaffViewTestBase {
         jdbc.sql("""
                         INSERT INTO quarantine_lot (id, lot_number, seller_id, product_id, sku, tracking_mode,
                                                     warehouse_id, location_id, quantity, source_type,
-                                                    source_adjustment_id)
-                        VALUES (?, ?, ?, ?, 'X', 'SERIALIZED', ?, ?, 1, 'ADJUSTMENT', ?)""")
+                                                    source_shipment_id, source_shipment_number,
+                                                    source_shipment_line_id)
+                        VALUES (?, ?, ?, ?, 'X', 'SERIALIZED', ?, ?, 1, 'INSPECTION', ?, 'IN-00000001', ?)""")
                 .params(id, "QL-%08d".formatted(java.util.concurrent.ThreadLocalRandom.current().nextInt(100_000_000)),
-                        seller, productId, warehouse, UUID.randomUUID(), UUID.randomUUID())
+                        seller, productId, warehouse, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())
                 .update();
         return id;
     }

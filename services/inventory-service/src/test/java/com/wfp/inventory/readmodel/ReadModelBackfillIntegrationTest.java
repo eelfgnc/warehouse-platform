@@ -67,7 +67,7 @@ class ReadModelBackfillIntegrationTest extends IntegrationTestBase {
     void start() throws IOException {
         // other test classes leave stock behind, which refers to product_stock; the ledger is append-only for the app
         executeAsOwner("TRUNCATE reservation_attempt, reservation_allocation_unit, reservation_allocation, "
-                + "reservation_line, reservation, stock_movement, inventory_unit_history, inventory_unit, stock_item");
+                + "reservation_line, reservation, stock_movement, inventory_unit_history, inventory_unit, stock_item CASCADE");
         for (String table : List.of("product_summary", "warehouse_summary", "location_summary", "product_stock")) {
             jdbc.sql("DELETE FROM " + table).update();
         }
